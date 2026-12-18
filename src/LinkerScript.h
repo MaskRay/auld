@@ -473,7 +473,7 @@ public:
   void processSectionCommands();
   // Per source of InputSources, per section index: nonzero if a script
   // command claimed the section. Null without input descriptions.
-  const uint32_t *claimedSections(size_t source) const {
+  const uint8_t *claimedSections(size_t source) const {
     return claims.empty() ? nullptr : claims[source];
   }
   // True if a KEEP description names the section. Thread-safe.
@@ -599,7 +599,7 @@ private:
   std::pair<MemoryRegion *, MemoryRegion *>
   findMemoryRegion(OutputSection *sec, MemoryRegion *hint);
 
-  SmallVector<uint32_t *, 0> claims;
+  SmallVector<uint8_t *, 0> claims;
 
   // What `.` is relative to outside an output section (lld's aether).
   OutputSection *aether = nullptr;

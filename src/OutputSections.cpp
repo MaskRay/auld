@@ -817,7 +817,7 @@ template <bool EmitRelocs> static bool addOrphanSectionsParallel(Ctx &ctx) {
     if (serial) {
       // Undo pass 1.
       parallelFor(ctx, 0, sources.size(), [&](size_t source) {
-        const uint32_t *claimed = script.claimedSections(source);
+        const uint8_t *claimed = script.claimedSections(source);
         sources.forEach(source, [&](InputSection *sec, uint32_t idx) {
           if (!(claimed && claimed[idx]))
             sec->parent = nullptr;
@@ -905,7 +905,7 @@ template <bool EmitRelocs> static bool addOrphanSectionsParallel(Ctx &ctx) {
   // Pass 2, place.
   parallelFor(ctx, 0, sources.size(), [&](size_t source) {
     unsigned tid = threadIndex;
-    const uint32_t *claimed = script.claimedSections(source);
+    const uint8_t *claimed = script.claimedSections(source);
     sources.forEach(source, [&](InputSection *sec, uint32_t idx) {
       OutputSection *os = sec->parent;
       if (!os || !sec->isLive())
@@ -928,7 +928,7 @@ template <bool EmitRelocs> static bool addOrphanSectionsParallel(Ctx &ctx) {
   if (script.hasSectionsCommand &&
       ctx.arg.orphanHandling != OrphanHandlingPolicy::Place)
     for (size_t source = 0, e = sources.size(); source != e; ++source) {
-      const uint32_t *claimed = script.claimedSections(source);
+      const uint8_t *claimed = script.claimedSections(source);
       sources.forEach(source, [&](InputSection *sec, uint32_t idx) {
         if (sec->parent && sec->isLive() && !(claimed && claimed[idx]))
           script.orphanSections.push_back(sec);
