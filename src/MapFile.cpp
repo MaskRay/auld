@@ -196,26 +196,14 @@ void MapWriter::collectSymbols() {
   diags.diags.insert(diags.diags.end(), first.begin(), first.end());
   ctx.e.replay(diags);
 
-  // Hand the foreign symbols to the buckets of their sections: a counting
-  // sort, so they stay in file order.
-  auto foreignOf = [&](size_t i) {
-    return ArrayRef(buckets[i].foreign, buckets[i].numForeign);
-  };
-  SmallVector<uint32_t, 0> start(numFiles + 2);
+  // Hand the foreign symbols to the buckets of their sections.
+  SmallVector<SmallVector<MapSymbol, 0>, 0> foreign(numFiles + 1);
   for (size_t i = 0; i != numFiles; ++i)
-    for (const MapSymbol &s : foreignOf(i))
-      ++start[bucketOf(s.sec) + 1];
-  for (size_t i = 0; i <= numFiles; ++i)
-    start[i + 1] += start[i];
-  SmallVector<MapSymbol, 0> foreign(start.back());
-  SmallVector<uint32_t, 0> next(start.begin(), start.end() - 1);
-  for (size_t i = 0; i != numFiles; ++i)
-    for (const MapSymbol &s : foreignOf(i))
-      foreign[next[bucketOf(s.sec)]++] = s;
-  parallelFor(ctx, 0, numFiles + 1, [&](size_t i) {
-    sortBucket(buckets[i],
-               ArrayRef(foreign).slice(start[i], start[i + 1] - start[i]));
-  });
+    for (const MapSymbol &s :
+         ArrayRef(buckets[i].foreign, buckets[i].numForeign))
+      foreign[bucketOf(s.sec)].push_back(s);
+  parallelFor(ctx, 0, numFiles + 1,
+              [&](size_t i) { sortBucket(buckets[i], foreign[i]); });
 }
 
 void MapWriter::sortBucket(Bucket &b, ArrayRef<MapSymbol> extra) {

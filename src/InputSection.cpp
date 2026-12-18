@@ -26,7 +26,7 @@ InputSection::InputSection(InputFile *file, const char *name, uint32_t type,
                            uint64_t size, Kind kind)
     : file(file), nameData(name), size(size), flags(flags), type(type),
       shndx(0), entsize(entsize), kind(kind), compressed(0), bss(0),
-      nopFiller(0) {
+      nopFiller(0), ordered(0) {
   // The ELF spec states that a value of 0 means the section has
   // no alignment constraints.
   uint32_t v = std::max<uint32_t>(addralign, 1);
@@ -44,7 +44,8 @@ InputSection::InputSection(ObjFile &file, const Elf_Shdr &hdr, uint32_t shndx,
                            const char *name, Kind kind)
     : file(&file), nameData(name), size(hdr.sh_size),
       flags(getFlags(file.ctx, hdr.sh_flags)), type(hdr.sh_type), shndx(shndx),
-      entsize(hdr.sh_entsize), kind(kind), compressed(0), bss(0), nopFiller(0) {
+      entsize(hdr.sh_entsize), kind(kind), compressed(0), bss(0), nopFiller(0),
+      ordered(0) {
   Ctx &ctx = file.ctx;
   if (LLVM_UNLIKELY(hdr.sh_flags >> 32))
     file.hasSectionFlagsAbove31 = true;

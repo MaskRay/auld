@@ -95,6 +95,8 @@ public:
   // The remaining bits are written at creation or in serial passes only.
   uint8_t bss : 1;
   uint8_t nopFiller : 1;
+  // Has a priority in sortSectionsByOrder's section order.
+  uint8_t ordered : 1;
 
   // A section described by header `shndx` of `file`; `name` is its validated
   // name (ObjFile::getSectionName).

@@ -117,25 +117,10 @@ void elf::readCallGraph(Ctx &ctx, MemoryBufferRef mb) {
     maybeWarnUnorderableSymbol(ctx, sym);
     return getDefinedSection(*sym);
   };
-  // A name that resolves without a warning is resolved once.
-  struct Resolved {
-    InputSection *sec = nullptr;
-    bool quiet = false;
-  };
-  std::unique_ptr<Resolved[]> resolved(new Resolved[table.keys.size()]);
-  auto resolve = [&](uint32_t idx) {
-    Resolved &r = resolved[idx];
-    if (!r.quiet) {
-      r.sec = findSection(idx);
-      r.quiet = !ctx.arg.warnSymbolOrdering || (r.sec && r.sec->isLive());
-    }
-    return r.sec;
-  };
-
   CallGraphProfile profile;
   for (const Line &line : lines)
-    if (InputSection *from = resolve(line.from))
-      if (InputSection *to = resolve(line.to))
+    if (InputSection *from = findSection(line.from))
+      if (InputSection *to = findSection(line.to))
         profile.add(from, to, line.count);
   profile.save(ctx);
   if (parseError)

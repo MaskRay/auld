@@ -116,73 +116,32 @@ void elf::eraseDeadShuffleCandidates(Ctx &ctx) {
 }
 
 namespace {
-// lld's DenseMap<const InputSectionBase *, int>. A stored priority is lld's
-// if that is negative and one more otherwise, so that 0 means "none".
-class SectionOrder {
-public:
-  explicit SectionOrder(Ctx &ctx) {
-    size_t n = ctx.internalFile->getSections().size();
-    for (ObjFile *f : ctx.objectFiles)
-      n += f->getSections().size();
-    auto *p = static_cast<std::atomic<int32_t> *>(mmapAnon(n * 4));
-    auto give = [&](InputFile *f) {
-      static_cast<ObjFile *>(f)->sectionPriority = p;
-      p += f->getSections().size();
-    };
-    for (ObjFile *f : ctx.objectFiles)
-      give(f);
-    give(ctx.internalFile);
-  }
-
-  static int32_t encode(int prio) { return prio < 0 ? prio : prio + 1; }
-  // The slot of a section that has a header; such a section is in an ObjFile.
-  static std::atomic<int32_t> &slot(const InputSection *s) {
-    return static_cast<const ObjFile *>(s->file)->sectionPriority[s->shndx];
-  }
-
-  bool empty() const { return !any.load(std::memory_order_relaxed); }
-  int32_t get(const InputSection *s) const {
-    if (LLVM_LIKELY(s->shndx != 0))
-      return slot(s).load(std::memory_order_relaxed);
-    if (LLVM_LIKELY(others.empty()))
-      return 0;
-    auto it = others.find(s);
-    return it == others.end() ? 0 : it->second;
-  }
-  // Serial phases only.
-  void set(const InputSection *s, int32_t v) {
-    any.store(true, std::memory_order_relaxed);
-    if (s->shndx != 0)
-      slot(s).store(v, std::memory_order_relaxed);
-    else
-      others[s] = v;
-  }
-  // priority = std::min(priority, v) for a negative v. Thread-safe for a
-  // section with a header; false for the others, which the caller queues.
-  bool lower(const InputSection *s, int32_t v) {
-    if (s->shndx == 0)
-      return false;
-    if (empty())
-      any.store(true, std::memory_order_relaxed);
-    std::atomic<int32_t> &a = slot(s);
-    for (int32_t cur = a.load(std::memory_order_relaxed);
-         (cur == 0 || v < cur) &&
-         !a.compare_exchange_weak(cur, v, std::memory_order_relaxed);)
-      ;
-    return true;
-  }
-  void lowerSerial(const InputSection *s, int32_t v) {
-    if (lower(s, v))
-      return;
-    any.store(true, std::memory_order_relaxed);
-    int32_t &cur = others[s];
-    cur = std::min(cur, v);
-  }
-
-private:
-  std::atomic<bool> any{false};
+// lld's DenseMap<const InputSectionBase *, int>: the priorities of the
+// sections with `ordered` set, by section index in their file.
+struct SectionOrder {
   // Sections without a header: COMMON symbols, synthetic and binary sections.
-  DenseMap<const InputSection *, int32_t> others;
+  DenseMap<const InputSection *, int> others;
+
+  int &operator[](InputSection *s) {
+    s->ordered = 1;
+    if (!s->shndx)
+      return others[s];
+    auto &f = *static_cast<ObjFile *>(s->file);
+    if (!f.sectionPriority)
+      f.sectionPriority = allocN<int32_t>(f.getSections().size());
+    return f.sectionPriority[s->shndx];
+  }
+  int get(const InputSection *s) const {
+    return s->shndx ? static_cast<const ObjFile *>(s->file)
+                          ->sectionPriority[s->shndx]
+                    : others.find(s)->second;
+  }
+  // Gives s the priority prio unless it has a lower one.
+  void lower(InputSection *s, int prio) {
+    bool had = s->ordered;
+    int &p = (*this)[s];
+    p = had ? std::min(p, prio) : prio;
+  }
 };
 } // namespace
 
@@ -193,7 +152,7 @@ static void buildSectionOrder(Ctx &ctx, SectionOrder &order) {
   if (!ctx.arg.callGraphProfile.empty()) {
     auto profileOrder = computeCallGraphProfileOrder(ctx);
     for (auto [sec, prio] : profileOrder)
-      order.set(sec, prio);
+      order[const_cast<InputSection *>(sec)] = prio;
     numProfiled = profileOrder.size();
   }
 
@@ -202,11 +161,11 @@ static void buildSectionOrder(Ctx &ctx, SectionOrder &order) {
   const NameTable &table = *ctx.symbolOrderTable;
   ArrayRef<StringRef> names = table.keys;
 
-  // Name i of the ordering file has the negative priority firstPriority + i;
-  // a section without a named symbol has the lowest priority, 0.
+  // Name i of the ordering file has the priority firstPriority + i.
   const int firstPriority = -numProfiled - names.size();
 
-  auto *present = static_cast<std::atomic<uint8_t> *>(mmapAnon(names.size()));
+  std::unique_ptr<std::atomic<uint8_t>[]> present(
+      new std::atomic<uint8_t>[names.size()]());
 
   // We want both global and local symbols. We get the global ones from the
   // symbol table (in chunks) and iterate the object files for the local ones.
@@ -214,21 +173,16 @@ static void buildSectionOrder(Ctx &ctx, SectionOrder &order) {
   constexpr size_t chunkSize = 4096;
   const size_t numChunks = (syms.size() + chunkSize - 1) / chunkSize;
   const size_t numWork = numChunks + ctx.objectFiles.size();
-  // By task: the priorities for sections without a header.
-  std::unique_ptr<ArenaVec<std::pair<InputSection *, int32_t>>[]> others(
-      new ArenaVec<std::pair<InputSection *, int32_t>>[numWork]);
+  // By task: the matched sections and their priorities.
+  SmallVector<SmallVector<std::pair<InputSection *, int>, 0>, 0> matched(
+      numWork);
   parallelForDiags(ctx, 0, numWork, [&](size_t w) {
     auto match = [&](StringRef name) -> int {
       uint32_t idx = table.find(name);
       if (!idx)
         return 0;
-      if (!present[idx - 1].load(std::memory_order_relaxed))
-        present[idx - 1].store(1, std::memory_order_relaxed);
+      present[idx - 1].store(1, std::memory_order_relaxed);
       return firstPriority + int(idx - 1);
-    };
-    auto lower = [&](InputSection *sec, int prio) {
-      if (!order.lower(sec, prio))
-        others[w].push_back({sec, prio});
     };
     if (w < numChunks) {
       size_t begin = w * chunkSize;
@@ -240,7 +194,7 @@ static void buildSectionOrder(Ctx &ctx, SectionOrder &order) {
         maybeWarnUnorderableSymbol(ctx, sym);
         if (sym->isDefined() && sym->section &&
             sym->section->kind != InputSection::Anchor)
-          lower(sym->section, prio);
+          matched[w].push_back({sym->section, prio});
       }
       return;
     }
@@ -256,12 +210,12 @@ static void buildSectionOrder(Ctx &ctx, SectionOrder &order) {
       LocalSym s = classifyLocal(f, i);
       warnUnorderableLocal(ctx, f, i, s.kind);
       if (s.kind == LocalSym::Defined)
-        lower(s.sec, prio);
+        matched[w].push_back({s.sec, prio});
     }
   });
-  for (size_t w = 0; w != numWork; ++w)
-    for (auto [sec, prio] : others[w])
-      order.lowerSerial(sec, prio);
+  for (auto &v : matched)
+    for (auto [sec, prio] : v)
+      order.lower(sec, prio);
 
   if (!ctx.arg.warnSymbolOrdering)
     return;
@@ -324,8 +278,8 @@ static void maybeShuffle(Ctx &ctx, SectionOrder &order) {
   // sections.
   int prio = 0;
   for (InputSection *sec : sections)
-    if (!order.get(sec))
-      order.set(sec, SectionOrder::encode(prio++));
+    if (!sec->ordered)
+      order[sec] = prio++;
 }
 
 // Sorts the sections in ISD according to the provided section order.
@@ -335,7 +289,7 @@ static void sortISDBySectionOrder(Ctx &ctx, LayoutCommand &cmd,
   MutableArrayRef<InputSection *> secs = cmd.sections;
   const size_t n = secs.size();
   size_t i = 0;
-  while (i != n && !order.get(secs[i]))
+  while (i != n && !secs[i]->ordered)
     ++i;
   if (i == n)
     return;
@@ -353,8 +307,8 @@ static void sortISDBySectionOrder(Ctx &ctx, LayoutCommand &cmd,
     InputSection *isec = secs[i];
     if (thunkSectionSpacing)
       totalSize += isec->size;
-    if (int32_t prio = order.get(isec)) {
-      ordered[numOrdered++] = {isec, prio};
+    if (isec->ordered) {
+      ordered[numOrdered++] = {isec, order.get(isec)};
       continue;
     }
     secs[numUnordered++] = isec;
@@ -389,13 +343,11 @@ void elf::sortSectionsByOrder(Ctx &ctx) {
                   ctx.arg.shuffleSections.empty()))
     return;
   Timer t("order");
-  SectionOrder order(ctx);
+  SectionOrder order;
   // Assign negative priorities.
   buildSectionOrder(ctx, order);
   // Assign non-negative priorities due to --shuffle-sections.
   maybeShuffle(ctx, order);
-  if (order.empty())
-    return;
 
   const uint64_t spacing = ctx.target->getThunkSectionSpacing();
   parallelFor(ctx, 0, ctx.sectionCommands.size(), [&](size_t i) {

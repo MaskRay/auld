@@ -334,9 +334,9 @@ public:
 
   // SHT_LLVM_CALL_GRAPH_PROFILE section index.
   uint32_t cgProfileSectionIndex = 0;
-  // By section index: the priority sortSectionsByOrder gave the section, 0
-  // if none. Allocated when a link orders its sections.
-  std::atomic<int32_t> *sectionPriority = nullptr;
+  // By section index: the priority sortSectionsByOrder gave a section that
+  // has `ordered` set.
+  int32_t *sectionPriority = nullptr;
 
   // True if the file defines functions compiled with
   // -fsplit-stack. Usually false.
