@@ -677,10 +677,8 @@ static void addOrphanSectionsSerial(Ctx &ctx) {
 }
 
 // Two parallel passes over the sources give the order of lld's serial loop:
-// count per (output section, source), then place. EmitRelocs: a relocation
-// section goes to the section named after its target's output section; false
-// if only the serial loop can place the sections, which then are untouched.
-template <bool EmitRelocs> static bool addOrphanSectionsParallel(Ctx &ctx) {
+// count per (output section, source), then place.
+static void addOrphanSectionsParallel(Ctx &ctx) {
   InputSources sources(ctx);
   OutputSectionTable table(ctx,
                            sources.numSections() + ctx.sectionCommands.size());
@@ -688,18 +686,9 @@ template <bool EmitRelocs> static bool addOrphanSectionsParallel(Ctx &ctx) {
   LinkerScript &script = *ctx.script;
   // The script's sections that may get orphans.
   SmallVector<OutputSection *, 0> seeded;
-  for (Command &cmd : ctx.sectionCommands) {
-    if (!cmd.osec)
-      continue;
-    if (table.seed(cmd.osec))
+  for (Command &cmd : ctx.sectionCommands)
+    if (cmd.osec && table.seed(cmd.osec))
       seeded.push_back(cmd.osec);
-    else if (EmitRelocs)
-      // Two output sections of one name have a relocation section each.
-      return false;
-  }
-  // --emit-relocs: set if a section needs lld's serial order.
-  std::atomic<bool> needsSerial{false};
-  OutputSection *const ehOut = EmitRelocs ? ctx.in.ehFrame->parent : nullptr;
 
   // Pass 1, count.
   parallelFor(ctx, 0, sources.size(), [&](size_t source) {
@@ -709,63 +698,23 @@ template <bool EmitRelocs> static bool addOrphanSectionsParallel(Ctx &ctx) {
       const char *name = nullptr;
       OutputSection *os;
     } cache[23];
-    // --emit-relocs: the name of a target's output section -> the output
-    // section of its relocation sections.
-    struct {
-      const char *outName = nullptr;
-      OutputSection *os;
-    } relCache[16];
     unsigned tid = threadIndex;
     uint64_t rank = uint64_t(source) << 32;
-    sources.forEach(source, [&](InputSection *sec, uint32_t idx) {
-      // --emit-relocs: the odd ranks, so that .eh_frame fits before one.
-      if constexpr (EmitRelocs)
-        rank = uint64_t(source) << 32 | (uint64_t(idx) * 2 + 1);
-      else
-        ++rank;
+    sources.forEach(source, [&](InputSection *sec, uint32_t) {
+      ++rank;
       if (!sec->isLive() || sec->parent)
         return;
       // --strip-debug and --strip-all drop the debug sections.
       if (LLVM_UNLIKELY(stripDebug) && isDebugSection(*sec))
         return;
-      OutputSection *os;
-      InputSection *relocated =
-          EmitRelocs ? sec->getRelocatedSection() : nullptr;
-      if (relocated) {
-        if (LLVM_UNLIKELY(stripDebug) && isDebugSection(*relocated))
-          return;
-        StringRef outName = ".eh_frame";
-        if (relocated->kind != InputSection::EHFrame) {
-          // lld places a target that follows its relocation section early.
-          if (!relocated->parent || relocated->shndx > sec->shndx) {
-            needsSerial.store(true, std::memory_order_relaxed);
-            return;
-          }
-          outName = relocated->parent->name;
-        } else if (ehOut) {
-          outName = ehOut->name;
-        }
-        auto &c = relCache[(uintptr_t(outName.data()) >> 3) & 15];
-        if (c.outName != outName.data()) {
-          c.outName = outName.data();
-          // ".rela" and the name, from the arena: this is a worker.
-          char *relName = allocN<char>(outName.size() + 6);
-          memcpy(relName, ".rela", 5);
-          memcpy(relName + 5, outName.data(), outName.size());
-          relName[outName.size() + 5] = 0;
-          c.os = table.get({relName, outName.size() + 5}, spare);
-        }
-        os = c.os;
-      } else {
-        unsigned slot;
-        StringRef name = getPlainOutputSectionName(ctx, sec, slot);
-        auto &c = cache[slot];
-        if (c.name != name.data() || c.os->name.size() != name.size()) {
-          c.name = name.data();
-          c.os = table.get(name, spare);
-        }
-        os = c.os;
+      unsigned slot;
+      StringRef name = getPlainOutputSectionName(ctx, sec, slot);
+      auto &c = cache[slot];
+      if (c.name != name.data() || c.os->name.size() != name.size()) {
+        c.name = name.data();
+        c.os = table.get(name, spare);
       }
+      OutputSection *os = c.os;
       OutputSection::PerThread &t = os->perThread[tid];
       if (t.source != source + 1) {
         // This thread's first section of this source in os.
@@ -792,50 +741,9 @@ template <bool EmitRelocs> static bool addOrphanSectionsParallel(Ctx &ctx) {
           sec->kind == InputSection::Synthetic ||
           LLVM_UNLIKELY(sec->getFlagsAbove31()))
         run->uniform = false;
-      if constexpr (EmitRelocs)
-        run->relKinds |= relocated ? 1 : 2;
       sec->parent = os;
     });
   });
-
-  if constexpr (EmitRelocs) {
-    // lld keeps the relocation sections apart from other sections of the
-    // same output section name.
-    auto isMixed = [&](OutputSection *os) {
-      unsigned kinds = 0;
-      for (size_t i = 0, e = ctx.pool.threadCount(); i != e; ++i)
-        for (InputRun *r = os->perThread[i].head; r; r = r->next)
-          kinds |= r->relKinds;
-      return kinds == 3;
-    };
-    bool serial = needsSerial.load(std::memory_order_relaxed);
-    for (OutputSection *os = table.created.load(); os && !serial;
-         os = os->nextCreated)
-      serial = isMixed(os);
-    for (size_t i = 0; i != seeded.size() && !serial; ++i)
-      serial = isMixed(seeded[i]);
-    if (serial) {
-      // Undo pass 1.
-      parallelFor(ctx, 0, sources.size(), [&](size_t source) {
-        const uint8_t *claimed = script.claimedSections(source);
-        sources.forEach(source, [&](InputSection *sec, uint32_t idx) {
-          if (!(claimed && claimed[idx]))
-            sec->parent = nullptr;
-        });
-      });
-      return false;
-    }
-    // The synthetic .eh_frame, if an orphan, is placed right before the
-    // first relocation section of an input .eh_frame.
-    if (OutputSection *os = ctx.in.ehFrame->parent; os && !ehOut) {
-      std::pair<size_t, uint32_t> first = findFirstEhRelSection(ctx);
-      if (first.first != SIZE_MAX)
-        os->firstInput.store(
-            std::min(os->firstInput.load(std::memory_order_relaxed),
-                     uint64_t(first.first) << 32 | uint64_t(first.second) * 2),
-            std::memory_order_relaxed);
-    }
-  }
 
   // Serial: sort the new output sections by their first input, which is the
   // order lld creates them in.
@@ -935,26 +843,16 @@ template <bool EmitRelocs> static bool addOrphanSectionsParallel(Ctx &ctx) {
       });
     }
   addOrphanCommands(ctx, v);
-  return true;
 }
 
 void elf::addOrphanSections(Ctx &ctx) {
-  if (LLVM_LIKELY(!ctx.arg.copyRelocs)) {
-    if (LLVM_UNLIKELY(ctx.arg.unique))
-      addOrphanSectionsSerial(ctx);
-    else
-      addOrphanSectionsParallel<false>(ctx);
-    return;
-  }
-  discardEhDependents(ctx);
-  // The parallel passes name the output section of a relocation section
-  // after its target's: that is lld's placement unless the link is -r or
-  // mixes relocation formats.
-  bool serial = ctx.arg.relocatable || ctx.arg.unique;
-  for (ObjFile *f : ctx.objectFiles)
-    serial |= f->hasRelSections || f->hasCrelSections;
-  if (serial || !addOrphanSectionsParallel<true>(ctx))
+  if (LLVM_UNLIKELY(ctx.arg.copyRelocs || ctx.arg.unique)) {
+    if (ctx.arg.copyRelocs)
+      discardEhDependents(ctx);
     addOrphanSectionsSerial(ctx);
+  } else {
+    addOrphanSectionsParallel(ctx);
+  }
 }
 
 int elf::getPriority(StringRef s) {

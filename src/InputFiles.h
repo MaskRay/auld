@@ -437,9 +437,8 @@ public:
   std::atomic<ObjDwarf *> dwarf{nullptr};
   // True if a section has sh_flags bits above 31 (getFlagsAbove31).
   bool hasSectionFlagsAbove31 = false;
-  // True if a kept section has relocations in a SHT_REL or SHT_CREL section.
+  // True if a kept section has relocations in a SHT_REL section.
   bool hasRelSections = false;
-  bool hasCrelSections = false;
   // PPC64: the scan found a small code model TOC relocation (R_PPC64_TOC16,
   // R_PPC64_TOC16_DS): the file's .toc goes first.
   bool ppc64SmallCodeModelTocRelocs = false;

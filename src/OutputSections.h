@@ -62,9 +62,6 @@ struct InputRun {
   uint32_t orFlags = 0;
   uint8_t p2align = 0;
   bool hasMerge = false;
-  // --emit-relocs: 1 if a copied relocation section is in the run, 2 if
-  // another section is.
-  uint8_t relKinds = 0;
   // True if every section has the run's type, entsize and SHF_TLS bit and is
   // neither mergeable nor synthetic: the run folds as one section.
   bool uniform = true;

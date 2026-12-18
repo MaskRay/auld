@@ -1214,7 +1214,6 @@ void ObjFile::initializeSections() {
         s->kind = InputSection::Regular;
 
       hasRelSections |= sec.sh_type == SHT_REL;
-      hasCrelSections |= sec.sh_type == SHT_CREL;
       if (s->relSecIdx != 0)
         ErrAlways(ctx) << s
                        << ": multiple relocation sections to one section are "
