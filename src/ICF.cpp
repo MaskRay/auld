@@ -725,34 +725,16 @@ void ICF::redirectSymbols() {
 
 // The input section lists were made before ICF. Remove what it made dead.
 void ICF::removeFolded() {
-  constexpr size_t chunkSize = 4096;
   for (Command &cmd : ctx.sectionCommands) {
     if (!cmd.osec)
       continue;
     for (LayoutCommand &lc : cmd.osec->commands) {
       if (!lc.isInput())
         continue;
-      // Each chunk moves its live sections to its start; then the chunks are
-      // joined.
       MutableArrayRef<InputSection *> v = lc.sections;
-      const size_t numChunks = (v.size() + chunkSize - 1) / chunkSize;
-      SmallVector<uint32_t, 0> counts(numChunks);
-      parallelFor(ctx, 0, numChunks, [&](size_t c) {
-        InputSection **begin = v.data() + c * chunkSize;
-        InputSection **end = v.data() + std::min(v.size(), (c + 1) * chunkSize);
-        counts[c] =
-            std::remove_if(begin, end,
-                           [](InputSection *s) { return !s->isLive(); }) -
-            begin;
-      });
-      size_t size = 0;
-      for (size_t c = 0; c != numChunks; ++c) {
-        if (size != c * chunkSize)
-          memmove(v.data() + size, v.data() + c * chunkSize,
-                  counts[c] * sizeof(InputSection *));
-        size += counts[c];
-      }
-      lc.sections = v.slice(0, size);
+      auto *end = std::remove_if(v.begin(), v.end(),
+                                 [](InputSection *s) { return !s->isLive(); });
+      lc.sections = v.slice(0, end - v.begin());
     }
   }
 }
