@@ -57,218 +57,122 @@ const OutputSectionDesc *LinkerScript::findOutputDesc(StringRef name) const {
   return nullptr;
 }
 
+// The tests of lld's computeInputSections other than the section name.
+static bool accepts(const InputSectionDescription &isd,
+                    const SectionPattern &pat, const InputSection &sec) {
+  return (uint64_t(sec.flags) & isd.withFlags) == isd.withFlags &&
+         (sec.flags & isd.withoutFlags) == 0 && isd.matchesFile(*sec.file) &&
+         !pat.excludesFile(*sec.file);
+}
+
 namespace {
-struct Pattern {
-  const SectionPattern *pat;
-  const InputSectionDescription *isd;
-  uint32_t unit;
-  uint32_t isdIndex;
-};
-
-// What a worker knows about the file whose sections it is matching.
-struct FileCache {
-  FileCache(size_t numIsds, size_t numPats) : isd(numIsds), pat(numPats) {}
-  void setFile(const InputFile *f) {
-    if (f == file)
-      return;
-    file = f;
-    std::fill(isd.begin(), isd.end(), 0);
-    std::fill(pat.begin(), pat.end(), 0);
-  }
-  const InputFile *file = nullptr;
-  // 0: not asked yet, 1: yes, 2: no.
-  SmallVector<uint8_t, 0> isd, pat;
-};
-
-// Finds the patterns that take a section. The name selects the candidates:
-// literal names by hash, globs by their literal prefix, and the globs without
-// one are tried on every section.
-class SectionMatcher {
-public:
-  // The patterns of an input description whose matches are in input order:
-  // one SORT pattern, or a maximal run of patterns without SORT. Per unit, its
-  // SORT pattern or null.
-  SmallVector<const SectionPattern *, 0> units;
-  SmallVector<Pattern, 0> pats;
-  // The units of each input description with patterns.
-  DenseMap<const InputSectionDescription *, std::pair<uint32_t, uint32_t>>
-      unitRange;
-  uint32_t numIsds = 0;
-
-  void add(const InputSectionDescription *isd);
-  void finish();
-  // The first pattern of every description that takes the section.
-  void matchAll(const InputSection &sec, StringRef name, FileCache &fc,
-                SmallVector<uint32_t, 0> &out) const;
-
-private:
+// The section patterns of the input descriptions, indexed by literal prefix.
+struct SectionMatcher {
+  struct Pattern {
+    const SectionPattern *pat;
+    const InputSectionDescription *isd;
+    // The patterns of a description whose matches keep their input order:
+    // one SORT pattern, or a maximal run of patterns without SORT.
+    uint32_t unit;
+  };
   struct Glob {
     uint32_t pat;
     // Null if the prefix is the whole test.
     const SingleStringMatcher *m;
   };
+  SmallVector<Pattern, 0> pats;
+  // Per unit: its SORT pattern, or null.
+  SmallVector<const SectionPattern *, 0> units;
+  DenseMap<const InputSectionDescription *, std::pair<uint32_t, uint32_t>>
+      unitRange;
+  // The globs by literal prefix (a literal name is its own), sorted; the
+  // globs of prefixes[i] are globs[begin, end).
   struct Prefix {
     StringRef str;
     // The longest proper prefix that is also in the list, or -1.
     int32_t parent;
     uint32_t begin, end;
   };
-  struct Literal {
-    StringRef name;
-    uint32_t pat;
-  };
-  struct PrefixedGlob {
-    StringRef prefix;
-    Glob glob;
-  };
-
-  bool accepts(uint32_t p, const InputSection &sec, FileCache &fc) const;
-
-  SmallVector<Literal, 0> literals;
-  // The lengths of the literal names: most section names have another.
-  uint64_t literalSizes = 0;
-  bool longLiterals = false;
-  SmallVector<PrefixedGlob, 0> prefixed;
-  DenseMap<StringRef, std::pair<uint32_t, uint32_t>> literalRanges;
+  SmallVector<std::pair<StringRef, Glob>, 0> prefixed;
   SmallVector<Prefix, 0> prefixes;
   SmallVector<Glob, 0> globs;
+  // The globs without a literal prefix.
   SmallVector<Glob, 0> always;
+
+  void add(const InputSectionDescription *isd) {
+    uint32_t first = units.size();
+    bool open = false;
+    for (const SectionPattern &pat : isd->sectionPatterns) {
+      bool sorted = pat.sortOuter != SortSectionPolicy::Default;
+      if (sorted || !open)
+        units.push_back(sorted ? &pat : nullptr);
+      open = !sorted;
+      uint32_t p = pats.size();
+      pats.push_back({&pat, isd, uint32_t(units.size() - 1)});
+      for (const SingleStringMatcher &m : pat.sectionPat.getPatterns()) {
+        StringRef prefix = m.prefix();
+        if (prefix.empty()) {
+          always.push_back({p, m.isTrivialMatchAll() ? nullptr : &m});
+          continue;
+        }
+        prefixed.push_back({prefix, {p, m.isPrefixOnly() ? nullptr : &m}});
+      }
+    }
+    unitRange[isd] = {first, units.size()};
+  }
+
+  void finish() {
+    std::stable_sort(prefixed.begin(), prefixed.end(),
+                     [](auto &a, auto &b) { return a.first < b.first; });
+    SmallVector<int32_t, 0> stack;
+    for (auto &[str, glob] : prefixed) {
+      if (prefixes.empty() || prefixes.back().str != str) {
+        while (!stack.empty() && !str.starts_with(prefixes[stack.back()].str))
+          stack.pop_back();
+        prefixes.push_back({str, stack.empty() ? -1 : stack.back(),
+                            uint32_t(globs.size()), 0});
+        stack.push_back(prefixes.size() - 1);
+      }
+      globs.push_back(glob);
+      prefixes.back().end = globs.size();
+    }
+  }
+
+  // The first pattern of every description that takes the section.
+  void matchAll(const InputSection &sec, SmallVector<uint32_t, 0> &out) const {
+    StringRef name = sec.name();
+    out.clear();
+    auto consider = [&](const Glob &g) {
+      if ((!g.m || g.m->match(name)) &&
+          accepts(*pats[g.pat].isd, *pats[g.pat].pat, sec))
+        out.push_back(g.pat);
+    };
+    // The largest prefix not above the name: the prefixes of the name in the
+    // list are that one and its ancestors.
+    auto it = std::partition_point(
+        prefixes.begin(), prefixes.end(),
+        [&](const Prefix &pre) { return pre.str <= name; });
+    for (int32_t i = int32_t(it - prefixes.begin()) - 1; i >= 0;
+         i = prefixes[i].parent)
+      if (name.starts_with(prefixes[i].str))
+        for (uint32_t j = prefixes[i].begin; j != prefixes[i].end; ++j)
+          consider(globs[j]);
+    for (const Glob &g : always)
+      consider(g);
+    std::sort(out.begin(), out.end());
+    out.erase(std::unique(out.begin(), out.end(),
+                          [&](uint32_t a, uint32_t b) {
+                            return pats[a].isd == pats[b].isd;
+                          }),
+              out.end());
+  }
 };
 } // namespace
 
-void SectionMatcher::add(const InputSectionDescription *isd) {
-  uint32_t isdIndex = numIsds++;
-  uint32_t first = units.size();
-  bool open = false;
-  for (const SectionPattern &pat : isd->sectionPatterns) {
-    bool sorted = pat.sortOuter != SortSectionPolicy::Default;
-    if (sorted || !open)
-      units.push_back(sorted ? &pat : nullptr);
-    open = !sorted;
-    uint32_t p = pats.size();
-    pats.push_back({&pat, isd, uint32_t(units.size() - 1), isdIndex});
-    for (const SingleStringMatcher &m : pat.sectionPat.getPatterns()) {
-      if (m.isLiteral())
-        literals.push_back({m.prefix(), p});
-      else if (m.prefix().empty())
-        always.push_back({p, m.isTrivialMatchAll() ? nullptr : &m});
-      else
-        prefixed.push_back({m.prefix(), {p, m.isPrefixOnly() ? nullptr : &m}});
-    }
-  }
-  unitRange[isd] = {first, units.size()};
-}
-
-void SectionMatcher::finish() {
-  std::stable_sort(
-      literals.begin(), literals.end(),
-      [](const Literal &a, const Literal &b) { return a.name < b.name; });
-  for (uint32_t i = 0, e = literals.size(); i != e;) {
-    uint32_t j = i;
-    while (j != e && literals[j].name == literals[i].name)
-      ++j;
-    literalRanges[literals[i].name] = {i, j};
-    size_t size = literals[i].name.size();
-    if (size < 64)
-      literalSizes |= uint64_t(1) << size;
-    else
-      longLiterals = true;
-    i = j;
-  }
-
-  std::stable_sort(prefixed.begin(), prefixed.end(),
-                   [](const PrefixedGlob &a, const PrefixedGlob &b) {
-                     return a.prefix < b.prefix;
-                   });
-  SmallVector<int32_t, 0> stack;
-  for (const PrefixedGlob &g : prefixed) {
-    if (prefixes.empty() || prefixes.back().str != g.prefix) {
-      while (!stack.empty() &&
-             !g.prefix.starts_with(prefixes[stack.back()].str))
-        stack.pop_back();
-      prefixes.push_back({g.prefix, stack.empty() ? -1 : stack.back(),
-                          uint32_t(globs.size()), 0});
-      stack.push_back(prefixes.size() - 1);
-    }
-    globs.push_back(g.glob);
-    prefixes.back().end = globs.size();
-  }
-}
-
-// The tests of lld's computeInputSections other than the section name.
-bool SectionMatcher::accepts(uint32_t p, const InputSection &sec,
-                             FileCache &fc) const {
-  const Pattern &pt = pats[p];
-  const InputSectionDescription &isd = *pt.isd;
-  if ((uint64_t(sec.flags) & isd.withFlags) != isd.withFlags ||
-      (sec.flags & isd.withoutFlags) != 0)
-    return false;
-  if (!isd.filePat.isTrivialMatchAll()) {
-    uint8_t &state = fc.isd[pt.isdIndex];
-    if (state == 0)
-      state = isd.matchesFile(*sec.file) ? 1 : 2;
-    if (state == 2)
-      return false;
-  }
-  if (!pt.pat->excludedFilePat.empty()) {
-    uint8_t &state = fc.pat[p];
-    if (state == 0)
-      state = pt.pat->excludesFile(*sec.file) ? 2 : 1;
-    if (state == 2)
-      return false;
-  }
-  return true;
-}
-
-void SectionMatcher::matchAll(const InputSection &sec, StringRef name,
-                              FileCache &fc,
-                              SmallVector<uint32_t, 0> &out) const {
-  out.clear();
-  auto consider = [&](const Glob &g) {
-    if ((!g.m || g.m->match(name)) && accepts(g.pat, sec, fc))
-      out.push_back(g.pat);
-  };
-  if (name.size() < 64 ? (literalSizes >> name.size()) & 1 : longLiterals)
-    if (auto it = literalRanges.find(name); it != literalRanges.end())
-      for (uint32_t i = it->second.first; i != it->second.second; ++i)
-        consider(Glob{literals[i].pat, nullptr});
-
-  // The largest prefix that is not above the name: every prefix of the name
-  // in the list is that one or among its ancestors.
-  size_t lo = 0, hi = prefixes.size();
-  while (lo != hi) {
-    size_t mid = (lo + hi) / 2;
-    if (prefixes[mid].str <= name)
-      lo = mid + 1;
-    else
-      hi = mid;
-  }
-  for (int32_t i = int32_t(lo) - 1; i >= 0; i = prefixes[i].parent) {
-    const Prefix &pre = prefixes[i];
-    if (name.starts_with(pre.str))
-      for (uint32_t j = pre.begin; j != pre.end; ++j)
-        consider(globs[j]);
-  }
-
-  for (const Glob &g : always)
-    consider(g);
-
-  std::sort(out.begin(), out.end());
-  // A description takes a section once, by its first pattern.
-  size_t n = 0;
-  for (uint32_t p : out)
-    if (n == 0 || pats[out[n - 1]].isdIndex != pats[p].isdIndex)
-      out[n++] = p;
-  out.resize(n);
-}
-
-// The tests of lld's computeInputSections, for a section the index did not see.
+// lld's computeInputSections for one section.
 static bool takes(const InputSectionDescription &isd, const InputSection &sec) {
-  if ((uint64_t(sec.flags) & isd.withFlags) != isd.withFlags ||
-      (sec.flags & isd.withoutFlags) != 0 || !isd.matchesFile(*sec.file))
-    return false;
   for (const SectionPattern &p : isd.sectionPatterns)
-    if (p.sectionPat.match(sec.name()) && !p.excludesFile(*sec.file))
+    if (p.sectionPat.match(sec.name()) && accepts(isd, p, sec))
       return true;
   return false;
 }
@@ -378,7 +282,6 @@ void LinkerScript::processSectionCommands() {
   const size_t numBlocks = std::min<size_t>(numSources, 256);
   SmallVector<SmallVector<InputSection *, 0>, 0> found(numBlocks * numUnits);
   parallelFor(ctx, 0, numBlocks, [&](size_t block) {
-    FileCache fc(m.numIsds, m.pats.size());
     SmallVector<uint32_t, 0> all;
     auto *out = found.data() + block * numUnits;
     for (size_t source = block * numSources / numBlocks,
@@ -394,8 +297,7 @@ void LinkerScript::processSectionCommands() {
         // --strip-debug and --strip-all drop the debug sections.
         if (LLVM_UNLIKELY(stripDebug) && isDebugSection(*sec))
           return;
-        fc.setFile(sec->file);
-        m.matchAll(*sec, sec->name(), fc, all);
+        m.matchAll(*sec, all);
         for (uint32_t p : all)
           out[m.pats[p].unit].push_back(sec);
       });
