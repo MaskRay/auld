@@ -1895,17 +1895,48 @@ bool EhFrameHeader::updateAllocSize() {
 
 // The table holds the FDEs sorted by PC. Usually there is only one FDE at an
 // address, but there can be more than one FDEs pointing to the address. Keep
-// the first in .eh_frame: of equal PCs, the one with the lowest address.
+// the first in .eh_frame.
 void EhFrameHeader::writeTo(uint8_t *buf, size_t) {
   EhFrameSection &ehFrame = *ctx.in.ehFrame;
-  const FdeData *fdes = fdeTable;
-  const size_t n = ehFrame.numFdes;
   // No write task of .eh_frame has run if it has no file contents.
   if (!ehFrame.parent->loc || ehFrame.parent->type == SHT_NOBITS)
     parallelFor(ctx, 0, ehFrame.sections.size(),
                 [&](size_t i) { fillFdeTable(i); });
 
+  // Stable sort by PC. The entries usually form ascending runs, so merge
+  // adjacent runs pairwise.
+  MutableArrayRef<FdeData> fdes(fdeTable, ehFrame.numFdes);
+  auto less = [](const FdeData &a, const FdeData &b) {
+    return a.pcRel < b.pcRel;
+  };
+  SmallVector<size_t, 0> runs = {0};
+  for (size_t i = 1, e = fdes.size(); i < e; ++i)
+    if (less(fdes[i], fdes[i - 1]))
+      runs.push_back(i);
+  runs.push_back(fdes.size());
+  const size_t numRuns = runs.size() - 1;
+  auto at = [&](size_t r) { return fdes.begin() + runs[std::min(r, numRuns)]; };
+  for (size_t w = 1; w < numRuns; w *= 2)
+    parallelFor(
+        ctx, 0, (numRuns + 2 * w - 1) / (2 * w),
+        [&](size_t i) {
+          size_t r = i * 2 * w;
+          std::inplace_merge(at(r), at(r + w), at(r + 2 * w), less);
+        },
+        std::max<size_t>(64 / w, 1));
+  size_t n = std::unique(fdes.begin(), fdes.end(),
+                         [](const FdeData &a, const FdeData &b) {
+                           return a.pcRel == b.pcRel;
+                         }) -
+             fdes.begin();
+  // The entries of zero-range FDEs sort last.
+  if (n && fdes[n - 1].pcRel == INT64_MAX)
+    --n;
+
   int64_t ehFramePtr = ehFrame.parent->addr - getVA() - 4;
+  auto writeField = [&](uint8_t *buf, uint64_t val) {
+    large ? write64(ctx, buf, val) : write32(ctx, buf, val);
+  };
   // version
   buf[0] = 1;
   // eh_frame_ptr_enc
@@ -1915,104 +1946,19 @@ void EhFrameHeader::writeTo(uint8_t *buf, size_t) {
   // table_enc
   buf[3] = DW_EH_PE_datarel | (large ? DW_EH_PE_sdata8 : DW_EH_PE_sdata4);
   buf += 4;
-  large ? write64(ctx, buf, ehFramePtr) : write32(ctx, buf, ehFramePtr);
+  writeField(buf, ehFramePtr);
   buf += large ? 8 : 4;
-  uint8_t *countBuf = buf;
+  write32(ctx, buf, n);
   buf += 4;
-  write32le(countBuf, 0);
-
-  // The range of the PCs, per chunk of the table in parallel.
-  constexpr size_t chunkSize = 16384, maxBuckets = 1024;
-  const size_t numChunks = (n + chunkSize - 1) / chunkSize;
-  auto forChunk = [&](size_t c, auto fn) {
-    for (size_t i = c * chunkSize, e = std::min(n, i + chunkSize); i != e; ++i)
-      if (fdes[i].pcRel != INT64_MAX)
-        fn(fdes[i]);
-  };
-  SmallVector<std::pair<int64_t, int64_t>, 0> ranges(numChunks);
-  parallelFor(ctx, 0, numChunks, [&](size_t c) {
-    int64_t lo = INT64_MAX, hi = INT64_MIN;
-    forChunk(c, [&](const FdeData &d) {
-      lo = std::min(lo, d.pcRel);
-      hi = std::max(hi, d.pcRel);
-    });
-    ranges[c] = {lo, hi};
-  });
-  int64_t lo = INT64_MAX, hi = INT64_MIN;
-  for (auto [l, h] : ranges) {
-    lo = std::min(lo, l);
-    hi = std::max(hi, h);
-  }
-  if (lo > hi)
-    return;
-  assert(large || (isInt<32>(lo) && isInt<32>(hi)));
-
-  // Up to 1024 buckets of increasing PC: count per chunk, place, then sort
-  // and deduplicate each bucket on its own.
-  const uint64_t span = uint64_t(hi) - uint64_t(lo);
-  unsigned shift = 0;
-  while (span >> shift >= maxBuckets)
-    ++shift;
-  const size_t numBuckets = (span >> shift) + 1;
-  auto bucket = [&](const FdeData &d) {
-    return (uint64_t(d.pcRel) - uint64_t(lo)) >> shift;
-  };
-  SmallVector<uint32_t, 0> counts(numChunks * numBuckets);
-  parallelFor(ctx, 0, numChunks, [&](size_t c) {
-    uint32_t *count = &counts[c * numBuckets];
-    forChunk(c, [&](const FdeData &d) { ++count[bucket(d)]; });
-  });
-  SmallVector<uint32_t, 0> bucketStart(numBuckets + 1);
-  uint32_t total = 0;
-  for (size_t b = 0; b != numBuckets; ++b) {
-    bucketStart[b] = total;
-    for (size_t c = 0; c != numChunks; ++c)
-      total += std::exchange(counts[c * numBuckets + b], total);
-  }
-  bucketStart[numBuckets] = total;
-  std::unique_ptr<FdeData[]> sorted(new FdeData[total]);
-  parallelFor(ctx, 0, numChunks, [&](size_t c) {
-    uint32_t *pos = &counts[c * numBuckets];
-    forChunk(c, [&](const FdeData &d) { sorted[pos[bucket(d)]++] = d; });
-  });
-  SmallVector<uint32_t, 0> outStart(numBuckets + 1);
+  const size_t entSize = large ? 16 : 8;
   parallelFor(
-      ctx, 0, numBuckets,
-      [&](size_t b) {
-        FdeData *first = &sorted[bucketStart[b]],
-                *last = &sorted[bucketStart[b + 1]];
-        std::sort(first, last, [](const FdeData &a, const FdeData &b) {
-          return a.pcRel != b.pcRel ? a.pcRel < b.pcRel
-                                    : a.fdeVARel < b.fdeVARel;
-        });
-        outStart[b + 1] = std::unique(first, last,
-                                      [](const FdeData &a, const FdeData &b) {
-                                        return a.pcRel == b.pcRel;
-                                      }) -
-                          first;
+      ctx, 0, n,
+      [&](size_t i) {
+        assert(large || isInt<32>(fdes[i].pcRel));
+        writeField(buf + i * entSize, fdes[i].pcRel);
+        writeField(buf + i * entSize + entSize / 2, fdes[i].fdeVARel);
       },
-      16);
-  for (size_t b = 0; b != numBuckets; ++b)
-    outStart[b + 1] += outStart[b];
-  write32(ctx, countBuf, outStart[numBuckets]);
-  size_t entSize = large ? 16 : 8;
-  invokeOnByteOrder(ctx, [&](auto be) {
-    auto writeField = [&](uint8_t *buf, uint64_t val) {
-      large ? writeE<uint64_t, be>(buf, val) : writeE<uint32_t, be>(buf, val);
-    };
-    parallelFor(
-        ctx, 0, numBuckets,
-        [&](size_t b) {
-          const FdeData *d = &sorted[bucketStart[b]];
-          uint8_t *p = buf + outStart[b] * entSize;
-          for (uint32_t i = outStart[b]; i != outStart[b + 1];
-               ++i, ++d, p += entSize) {
-            writeField(p, d->pcRel);
-            writeField(p + entSize / 2, d->fdeVARel);
-          }
-        },
-        16);
-  });
+      4096);
 }
 
 void elf::createSyntheticSections(Ctx &ctx) {
