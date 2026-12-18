@@ -1,0 +1,33 @@
+# Fix list 1, item 16: a non-SHF_ALLOC section that a script's TYPE= makes
+# SHT_CREL (0x40000014): lld writes the CREL header it has (none: one zero
+# byte) and skips the data commands.
+# TRIPLE: x86_64
+# LINK: a.o -T c.lds -o %o
+# LINK: a.o -T c.lds -o %o --emit-relocs
+# LINK: a.o -T c.lds -o %o -r
+# LINK: a.o -T c.lds -o %o -pie --build-id
+# LINK: a.o -T c.lds -o %o --oformat binary
+# LINK: a.o -T c.lds -o %o --compress-sections .empty=zlib
+# LINK: a.o -T alloc.lds -o %o
+#--- a.s
+.globl _start
+_start: ret
+.data
+.quad 1
+.section .bar,""
+.quad 2
+#--- c.lds
+SECTIONS {
+  .text : { *(.text) }
+  .data : { *(.data) }
+  .comment : { *(.comment) }
+  .empty (TYPE=0x40000014) : { BYTE(7) QUAD(0x1122334455667788) }
+  .empty2 (TYPE=0x40000014) : { . += 4; LONG(5) }
+  .bar : { *(.bar) }
+}
+#--- alloc.lds
+SECTIONS {
+  .text : { *(.text) }
+  .data : { *(.data) }
+  .empty (TYPE=0x40000014) : { BYTE(7) QUAD(0x1122334455667788) }
+}

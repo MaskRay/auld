@@ -1,0 +1,32 @@
+# Fix list 1, item 17: a reference into a mergeable debug section that
+# --strip-debug keeps out of the output: lld's address is 0 plus the offset
+# in the piece.
+# TRIPLE: x86_64
+# LINK: a.o -o %o
+# LINK: a.o -o %o --strip-debug
+# LINK: a.o -o %o --strip-all
+# LINK: a.o -o %o --strip-debug --gc-sections -M
+# LINK: a.o -o %o --strip-debug -O2
+# LINK: a.o -o %o --strip-debug -O0
+# LINK: a.o -o %o --strip-debug -r
+# LINK: a.o -o %o --strip-debug -pie
+#--- a.s
+.globl _start, glbl
+_start: ret
+.section .debug_str,"MS",@progbits,1
+.asciz "abcdefg"
+lbl:
+.asciz "hij"
+glbl:
+.asciz "k"
+.section .debug_info,"",@progbits
+dlbl:
+.quad 7
+.section .rodata.a,"a"
+.quad .debug_str + 8
+.quad lbl
+.quad glbl + 1
+.quad dlbl + 3
+.long lbl - .
+.section .data,"aw"
+.quad lbl + 2

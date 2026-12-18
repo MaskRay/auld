@@ -1,0 +1,133 @@
+## PPC32 dynamic linking: call stubs for -fno-pic, -fpic (r30 = GOT) and -fPIC
+## (r30 = .got2+0x8000) in several files, GOT16, copy relocations, canonical
+## PLT entries, undefined weak references, ifuncs (local, global, preemptible),
+## .eh_frame, big- and little-endian, -r and --emit-relocs with .got2.
+# TRIPLE: powerpc
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=powerpcle a.s -o a.le.o
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=powerpcle b.s -o b.le.o
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=powerpcle so.s -o so.le.o
+# PRE: $LD -shared so.o -o so.so -soname so.so
+# PRE: $LD -shared so.le.o -o so.le.so -soname so.le.so
+# PRE: $LD -r a.o b.o -o ab.ro
+# LINK: a.o b.o so.so -o %o
+# LINK: a.o b.o so.so -o %o -pie
+# LINK: a.o b.o so.so -o %o -pie -z now --pack-dyn-relocs=relr
+# LINK: a.o b.o so.so -o %o -shared
+# LINK: a.o b.o so.so -o %o -shared -z rel --apply-dynamic-relocs
+# LINK: a.o b.o so.so -o %o -shared -Bsymbolic --emit-relocs
+# LINK: a.o b.o so.so -o %o -pie --gc-sections --icf=all
+# LINK: a.o b.o so.so -o %o -z ifunc-noplt -z notext
+# LINK: a.o b.o so.o -o %o -static
+# LINK: a.o b.o so.o -o %o -static -pie
+# LINK: a.o b.o -o %o -r
+# LINK: b.o a.o -o %o -r
+# LINK: ab.ro so.so -o %o -pie
+# LINK: ab.ro so.so -o %o -shared --emit-relocs
+# LINK: a.le.o b.le.o so.le.so -o %o
+# LINK: a.le.o b.le.o so.le.so -o %o -shared --emit-relocs
+# LINK: a.le.o b.le.o so.le.o -o %o -static
+# LINK: abs.o so.so -o %o
+# LINK: abs.o so.so -o %o -pie
+# LINK: abs.o so.so -o %o -z nocopyreloc
+# LINK: err.o so.so -o %o -pie
+# LINK: err.o so.so -o %o -pie --noinhibit-exec
+
+#--- so.s
+.globl extfn, extfn2, extdata
+.type extfn,@function
+.type extfn2,@function
+extfn: blr
+extfn2: blr
+.data
+.type extdata,@object
+extdata: .long 1
+.size extdata, 4
+
+#--- a.s
+.globl _start, def, hid, gif
+.hidden hid
+.weak uw, uwh
+.hidden uwh
+.type gif,@gnu_indirect_function
+.type lif,@gnu_indirect_function
+.text
+_start:
+  .cfi_startproc
+  bl extfn
+  bl extfn@plt
+  bl extfn+32768@plt
+  bl def+32768@plt
+  bl def
+  bl hid@plt
+  bl uw
+  bl uwh
+  bl uw+32768@plt
+  bl gif
+  bl lif
+  bl gif+32768@plt
+  beq .L0
+  bcl 20,31,.L0
+.L0:
+  mflr 30
+  addis 30, 30, .got2+0x8000-.L0@ha
+  addi 30, 30, .got2+0x8000-.L0@l
+  lwz 3, extdata@got(30)
+  lwz 3, def@got(30)
+  lwz 3, gif@got(30)
+  lwz 3, lif@got(30)
+  lwz 3, uw@got(30)
+  addis 4, 4, uwh-.L0@ha
+  addi 4, 4, uwh-.L0@l
+  blr
+  .cfi_endproc
+def:
+hid:
+gif:
+lif:
+  blr
+.section .got2,"aw"
+.long extfn
+.long gif
+.long lif
+.data
+.long uw
+.long uwh
+.long gif
+.long hid
+.long extdata
+#--- b.s
+.globl g
+.text
+g:
+  .cfi_startproc
+  .cfi_personality 0x9b, DW.ref.pers
+  bl extfn+32768@plt
+  bl extfn2+32768@plt
+  bl extfn2@plt
+  bl g+32768@plt
+  blr
+  .cfi_endproc
+.section .got2,"aw"
+.long g
+.long 0
+.section .data.DW.ref.pers,"awG",@progbits,DW.ref.pers,comdat
+.weak DW.ref.pers
+.hidden DW.ref.pers
+DW.ref.pers:
+.long pers
+.weak pers
+
+#--- abs.s
+.globl _start
+_start:
+  lis 3, extfn@ha
+  addi 3, 3, extfn@l
+  lis 3, extdata@ha
+  lwz 3, extdata@l(3)
+  bl extfn2
+.data
+.long extfn
+
+#--- err.s
+.weak uw
+beq uw

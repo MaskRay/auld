@@ -1,0 +1,70 @@
+## A section that /DISCARD/ dropped is a dead section to lld, not the discarded
+## one: the spelling corrector still runs for its symbols ("did you mean"),
+## and "sh_link points to discarded section" names it. A symbol of a COMDAT
+## group that lost gets no hint.
+# TRIPLE: x86_64
+# LINK: a.o -T a.lds -o %o
+# LINK: a.o -T a.lds -o %o --noinhibit-exec
+# LINK: a.o -T a.lds -o %o -pie
+# LINK: a.o -T a.lds -o %o -r
+# LINK: a.o loc.o -T a.lds -o %o
+# LINK: a.o loc.o -T a.lds -o %o --gc-sections
+# LINK: grp1.o grp2.o -o %o
+# LINK: b.o -T b.lds -o %o
+# LINK: b.o -T b.lds -o %o -r
+# LINK: b.o -T b.lds -o %o --emit-relocs
+# LINK: b.o -T b.lds -o %o --noinhibit-exec
+# LINK: b.o -T b2.lds -o %o
+
+#--- a.s
+.globl _start, fox, foo
+_start: call foo
+fox: ret
+.section .t,"ax"
+foo: ret
+
+#--- a.lds
+SECTIONS { .text : { *(.text) } /DISCARD/ : { *(.t) } }
+
+#--- loc.s
+## A local symbol of the dropped section, and one whose name is near.
+.text
+.globl user
+user:
+  call lfoo
+  call .t
+lfox: ret
+.section .t,"ax"
+lfoo: ret
+
+#--- grp1.s
+.globl _start
+_start: ret
+.section .text.g,"axG",@progbits,grp,comdat
+.globl gfoo, gfox
+gfoo: ret
+gfox: ret
+
+#--- grp2.s
+.globl user2
+.text
+user2: call lgfoo
+lgfox: ret
+.section .text.g,"axG",@progbits,grp,comdat
+lgfoo: ret
+
+#--- b.s
+.globl _start
+_start: ret
+.section .t,"ax"
+t: ret
+.section .x,"awo",@progbits,.t
+.quad 1
+.section .y,"awo",@progbits,.t
+.quad 2
+
+#--- b.lds
+SECTIONS { .x : { *(.x) } .text : { *(.text) } /DISCARD/ : { *(.t) } }
+
+#--- b2.lds
+SECTIONS { .x : { *(.x) *(.y) } .text : { *(.text) } /DISCARD/ : { *(.t) } }

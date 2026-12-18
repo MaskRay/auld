@@ -1,0 +1,27 @@
+# --gc-sections: a mergeable section kept as a whole (a group member, a
+# __start_ reference, an SHF_LINK_ORDER dependent) keeps its first piece only
+# with --why-live, lld's serial marking.
+# TRIPLE: x86_64
+# LINK: a.o -o %o --gc-sections -z nostart-stop-gc
+# LINK: a.o -o %o --gc-sections -z nostart-stop-gc --why-live=f
+#--- a.s
+.globl _start
+_start:
+  call f
+  .quad __start_cnamed
+.weak __start_cnamed
+
+.section .text.f,"axG",@progbits,f,comdat
+.globl f
+f: ret
+.section .rodata.grp,"aMSG",@progbits,1,f,comdat
+.asciz "grp0"
+.asciz "grp1"
+
+.section cnamed,"aMS",@progbits,1
+.asciz "cn0"
+.asciz "cn1"
+
+.section .rodata.dep,"aMSo",@progbits,1,.text.f
+.asciz "dep0"
+.asciz "dep1"

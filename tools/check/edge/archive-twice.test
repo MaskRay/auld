@@ -1,0 +1,106 @@
+# A lazy archive that is named again is parsed once, and its second turn in
+# the resolution is skipped when it cannot change a symbol. It can: a shared
+# definition that a hidden reference demotes makes the second occurrence
+# extract its member (dem*), and it erases a --warn-backrefs record (back).
+# TRIPLE: x86_64
+# PRE: $TOOLS/llvm-ar rc a.a foo.o bar.o && $TOOLS/llvm-ar rc b.a baz.o && $TOOLS/llvm-ar rcT thin.a foo.o bar.o
+# PRE: $LD -shared so.o -o foo.so -soname foo.so
+# PRE: printf 'not an object\n' > junk.txt && $TOOLS/llvm-ar rc junk.a foo.o junk.txt
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=aarch64 other.s -o arm.o && $TOOLS/llvm-ar rc mixed.a arm.o foo.o
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=i386 other.s -o i386.o && $TOOLS/llvm-ar rc elf32.a i386.o foo.o
+# PRE: head -c 100 foo.o > cut.o && $TOOLS/llvm-ar rcS cut.a cut.o
+# PRE: $TOOLS/llvm-ar rc junkmid.a foo.o junk.txt bar.o && $TOOLS/llvm-ar rcS junkcut.a junk.txt cut.o foo.o
+# PRE: printf '!<arch>\nbogus' > corrupt.a && $TOOLS/llvm-as bc.ll -o bc.bc && $TOOLS/llvm-ar rc bc.a foo.o bc.bc junk.txt
+# LINK: main.o a.a a.a -o %o -t --why-extract=- --print-archive-stats=-
+# LINK: a.a a.a main.o a.a -o %o -t --why-extract=- --print-archive-stats=-
+# LINK: a.a foo.so hidden.o a.a -o %o -t --why-extract=- --print-archive-stats=- -y foo
+# LINK: a.a foo.so hidden.o a.a a.a main.o -o %o -t --why-extract=- --cref
+# LINK: a.a foo.so weakhidden.o a.a main.o -o %o -t --why-extract=-
+# LINK: foo.so a.a hidden.o thin.a a.a -o %o -t --why-extract=-
+# LINK: a.a main.o a.a -o %o --warn-backrefs -t
+# LINK: b.a a.a main.o b.a -o %o --warn-backrefs -t
+# LINK: a.a main.o -o %o --warn-backrefs -t
+# LINK: weak.o a.a a.a main.o -o %o -t --why-extract=-
+# LINK: main.o --start-group b.a a.a b.a a.a --end-group -o %o -t --print-archive-stats=-
+# LINK: main.o a.a --whole-archive a.a --no-whole-archive a.a -o %o -t --print-archive-stats=-
+# LINK: main.o --whole-archive a.a a.a -o %o -t
+# LINK: main.o thin.a a.a thin.a -o %o -t --print-archive-stats=-
+# LINK: main.o junk.a junk.a a.a -o %o -t
+# LINK: main.o mixed.a mixed.a a.a -o %o -t
+# LINK: main.o elf32.a elf32.a a.a -o %o -t
+# LINK: main.o cut.a cut.a a.a -o %o -t
+## Warnings for skipped members between the members' own diagnostics, per
+## occurrence; an archive that cannot be read stops the link at its place.
+# LINK: main.o junkmid.a junkmid.a -o %o -t --print-archive-stats=-
+# LINK: main.o junk.a junkcut.a junkcut.a a.a -o %o -t
+# LINK: main.o junk.a corrupt.a junk.a -o %o
+# XFAIL-LINK: main.o bc.a junk.a bc.a a.a -o %o
+## Dependent libraries are loaded during the resolution, without sharing.
+# LINK: dep.o main.o junk.a -o %o -t --print-archive-stats=- --why-extract=-
+# LINK: junkmid.a dep.o main.o junkmid.a -o %o -t --print-archive-stats=-
+# LINK: depok.o main.o junk.a -o %o -t --print-archive-stats=- --why-extract=-
+# LINK: main.o a.a a.a -o %o --wrap=bar -t --emit-relocs
+# LINK: main.o a.a a.a -o %o -shared --version-script=v.ver -t
+# LINK: main.o a.a a.a -o %o -r
+#--- main.s
+.globl _start
+_start:
+  call foo
+  call baz
+#--- foo.s
+.globl foo, __wrap_bar
+.section .text.foo,"axG",@progbits,foo,comdat
+foo:
+  call bar
+__wrap_bar:
+  ret
+.symver foo, foo@@V1, remove
+#--- bar.s
+.globl bar, baz
+.weak wk
+bar:
+  ret
+.section .text.baz,"axG",@progbits,baz,comdat
+baz:
+wk:
+  call foo
+#--- baz.s
+.globl qux
+qux:
+  call bar
+#--- so.s
+.globl foo, bar
+foo:
+bar:
+  ret
+#--- hidden.s
+.globl _start
+.hidden foo
+_start:
+  call foo
+#--- weakhidden.s
+.weak foo
+.hidden foo
+.hidden bar
+  call foo
+  call bar
+#--- weak.s
+.weak foo, baz
+  call foo
+  call baz
+#--- dep.s
+.section ".deplibs","MS",@llvm_dependent_libraries,1
+  .asciz "junkmid.a"
+  .asciz "junkcut.a"
+#--- depok.s
+.section ".deplibs","MS",@llvm_dependent_libraries,1
+  .asciz "junkmid.a"
+  .asciz "b.a"
+#--- bc.ll
+target triple = "x86_64-unknown-linux-gnu"
+define void @bc() { ret void }
+#--- other.s
+.globl other
+other:
+#--- v.ver
+V1 { foo; };

@@ -1,0 +1,420 @@
+# TRIPLE: x86_64
+## SHT_REL input on x86-64: llvm-mc only writes SHT_RELA, so the relocations
+## are .reloc directives without addends and the addends are in the contents;
+## obj2yaml, sed and yaml2obj then change the section type.
+# PRE: for f in a pic abs bad; do $TOOLS/obj2yaml $f.o | sed 's/\.rela/.rel/;s/SHT_RELA/SHT_REL/' > $f.yaml && $TOOLS/yaml2obj $f.yaml -o ${f}r.o || exit 1; done
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=x86_64 -crel b.s -o bc.o
+# PRE: $LD -shared so.o -o so.so
+# PRE: $LD -r ar.o picr.o -o rr.o
+# PRE: $TOOLS/yaml2obj unk.yaml -o unk.o
+# LINK: ar.o picr.o -o %o
+# LINK: ar.o picr.o absr.o -o %o
+# LINK: ar.o picr.o absr.o -o %o --no-relax
+# LINK: ar.o picr.o absr.o -o %o --image-base=0x100000000
+# LINK: ar.o picr.o -o %o -pie
+# LINK: ar.o picr.o -o %o -pie -z rel
+# LINK: ar.o picr.o -o %o -pie -z pack-relative-relocs
+# LINK: ar.o picr.o -o %o -shared
+# LINK: ar.o picr.o -o %o -shared -Bsymbolic
+# LINK: ar.o picr.o -o %o -shared -Bsymbolic -z rel --apply-dynamic-relocs
+# LINK: ar.o picr.o so.so -o %o
+# LINK: ar.o picr.o absr.o -o %o -pie
+# LINK: ar.o picr.o -o %o --gc-sections --print-gc-sections
+# LINK: ar.o picr.o -o %o --gc-sections -shared -Bsymbolic
+# LINK: ar.o picr.o -o %o --gc-sections --why-live=kept --why-live=tls
+# LINK: ar.o picr.o -o %o -e unused --gc-sections --print-gc-sections
+# LINK: ar.o picr.o absr.o -o %o -r
+# LINK: picr.o ar.o -o %o -r
+# LINK: ar.o picr.o -o %o -r --gc-sections -e _start
+# LINK: ar.o picr.o -o %o -r -S
+# LINK: ar.o picr.o -o %o -r --discard-all
+# LINK: ar.o picr.o b.o -o %o -r
+# LINK: b.o ar.o picr.o -o %o -r
+# LINK: ar.o picr.o bc.o -o %o -r
+# LINK: bc.o ar.o picr.o -o %o -r
+# LINK: ar.o picr.o absr.o -o %o --emit-relocs
+# LINK: ar.o picr.o -o %o --emit-relocs -pie
+# LINK: ar.o picr.o -o %o --emit-relocs --gc-sections
+# LINK: ar.o picr.o bc.o -o %o --emit-relocs
+# LINK: rr.o -o %o
+# LINK: rr.o -o %o -pie --gc-sections
+# LINK: rr.o -o %o --emit-relocs
+# LINK: rr.o absr.o -o %o -r
+# LINK: ar.o picr.o -o %o -T xref.lds
+# LINK: ar.o picr.o -o %o -O2
+# LINK: ar.o picr.o -o %o -O2 --emit-relocs -pie
+# LINK: ar.o picr.o -o %o -O2 --gc-sections -shared -Bsymbolic
+# LINK: ar.o picr.o -o %o -Map=-
+# LINK: ar.o picr.o b.o -o %o
+# LINK: ar.o picr.o b.o -o %o -pie --gc-sections
+# LINK: ar.o picr.o b.o -o %o --emit-relocs
+# LINK: ar.o picr.o badr.o -o %o
+# LINK: ar.o picr.o badr.o -o %o --gc-sections
+# LINK: ar.o picr.o badr.o -o %o -shared -Bsymbolic
+# LINK: ar.o picr.o badr.o -o %o --emit-relocs --noinhibit-exec
+# LINK: ar.o picr.o badr.o -o %o --emit-relocs --noinhibit-exec --branch-to-branch
+# LINK: ar.o picr.o badr.o -o %o --emit-relocs --branch-to-branch
+## A type without an implicit addend, and one without a name.
+# LINK: unk.o -o %o --emit-relocs -e _start
+#--- a.s
+.globl _start, kept, data, tls, unused
+.text
+_start:
+  # call kept
+  .byte 0xe8
+  .reloc ., R_X86_64_PLT32, kept
+  .long -4
+  # call ext@PLT
+  .byte 0xe8
+  .reloc ., R_X86_64_PLT32, ext
+  .long -4
+  # call .text.local+1
+  .byte 0xe8
+  .reloc ., R_X86_64_PC32, .text.local
+  .long -3
+  # leaq data+8(%rip), %rax
+  .byte 0x48, 0x8d, 0x05
+  .reloc ., R_X86_64_PC32, data
+  .long 4
+  # movq kept@GOTPCREL(%rip), %rax
+  .byte 0x48, 0x8b, 0x05
+  .reloc ., R_X86_64_REX_GOTPCRELX, kept
+  .long -4
+  # movq ext@GOTPCREL(%rip), %rax
+  .byte 0x48, 0x8b, 0x05
+  .reloc ., R_X86_64_REX_GOTPCRELX, ext
+  .long -4
+  # addq kept@GOTPCREL(%rip), %rbx
+  .byte 0x48, 0x03, 0x1d
+  .reloc ., R_X86_64_REX_GOTPCRELX, kept
+  .long -4
+  # call *kept@GOTPCREL(%rip)
+  .byte 0xff, 0x15
+  .reloc ., R_X86_64_GOTPCRELX, kept
+  .long -4
+  # movl kept@GOTPCREL+4(%rip), %eax: the addend is not -4
+  .byte 0x8b, 0x05
+  .reloc ., R_X86_64_GOTPCRELX, kept
+  .long 0
+  # movq data@GOTPCREL(%rip), %rax
+  .byte 0x48, 0x8b, 0x05
+  .reloc ., R_X86_64_GOTPCREL, data
+  .long -4
+  # leaq .Lstr3(%rip), %rdi
+  .byte 0x48, 0x8d, 0x3d
+  .reloc ., R_X86_64_PC32, .Lstr3
+  .long -4
+  # movq tls@gottpoff(%rip), %rax
+  .byte 0x48, 0x8b, 0x05
+  .reloc ., R_X86_64_GOTTPOFF, tls
+  .long -4
+  # leaq tls@tlsgd(%rip), %rdi; call __tls_get_addr@PLT
+  .byte 0x66, 0x48, 0x8d, 0x3d
+  .reloc ., R_X86_64_TLSGD, tls
+  .long -4
+  .byte 0x66, 0x66, 0x48, 0xe8
+  .reloc ., R_X86_64_PLT32, __tls_get_addr
+  .long -4
+  # leaq tls@tlsld(%rip), %rdi; call __tls_get_addr@PLT; leaq tls@dtpoff+8(%rax), %rax
+  .byte 0x48, 0x8d, 0x3d
+  .reloc ., R_X86_64_TLSLD, tls
+  .long -4
+  .byte 0xe8
+  .reloc ., R_X86_64_PLT32, __tls_get_addr
+  .long -4
+  .byte 0x48, 0x8d, 0x80
+  .reloc ., R_X86_64_DTPOFF32, tls
+  .long 8
+  .reloc ., R_X86_64_NONE, unused
+  # call tramp: --branch-to-branch sends it to kept
+  .byte 0xe8
+  .reloc ., R_X86_64_PLT32, tramp
+  .long -4
+  ret
+
+.section .text.tramp,"ax",@progbits
+tramp:
+  .byte 0xe9
+  .reloc ., R_X86_64_PLT32, kept
+  .long -4
+
+.section .text.kept,"ax",@progbits
+kept:
+  .cfi_startproc
+  ret
+  .cfi_endproc
+
+.section .text.local,"ax",@progbits
+  .cfi_startproc
+  nop
+  ret
+  .cfi_endproc
+
+.section .text.unused,"ax",@progbits
+unused:
+  .cfi_startproc
+  # leaq .rodata.str1.1+19(%rip), %rax
+  .byte 0x48, 0x8d, 0x05
+  .reloc ., R_X86_64_PC32, .rodata.str1.1
+  .long 15
+  ret
+  .cfi_endproc
+
+.data
+data:
+  .reloc ., R_X86_64_64, kept
+  .quad 0x10
+  .reloc ., R_X86_64_64, .rodata.str1.1
+  .quad 6
+  .reloc ., R_X86_64_64, .rodata.str1.1
+  .quad 12
+  .reloc ., R_X86_64_PC32, .text
+  .long 2
+  .reloc ., R_X86_64_PC64, .text.kept
+  .quad -9
+  .reloc ., R_X86_64_64, ext
+  .quad -8
+  .reloc ., R_X86_64_64, .data
+  .quad 0x100
+  .reloc ., R_X86_64_PC16, data
+  .short 0x7f
+  .reloc ., R_X86_64_PC8, data
+  .byte 0x40
+  .byte 0
+  .reloc ., R_X86_64_DTPOFF64, tls
+  .quad 1
+  .reloc ., R_X86_64_SIZE64, data
+  .quad 3
+  .reloc ., R_X86_64_SIZE32, data
+  .long -3
+  .reloc ., R_X86_64_GOTOFF64, kept
+  .quad 5
+  .reloc ., R_X86_64_GOTPC64, kept
+  .quad 7
+  .reloc ., R_X86_64_GOTPC32, kept
+  .long 9
+.size data, . - data
+
+.section .rodata.str1.1,"aMS",@progbits,1
+  .ascii "hel"
+.Lstr3:
+  .asciz "lo"
+  .asciz "world"
+  .asciz "unused"
+  .asciz "never referenced by a live section"
+
+.section .tdata,"awT",@progbits
+tls:
+  .quad 1, 2
+
+.section .init_array,"aw",@init_array
+  .reloc ., R_X86_64_64, .text.kept
+  .quad 0
+
+.section .text.comdat,"axG",@progbits,inl,comdat
+.weak inl
+inl:
+  .cfi_startproc
+  ret
+  .cfi_endproc
+
+.section .debug_foo,"",@progbits
+  .reloc ., R_X86_64_64, kept
+  .quad 5
+  .reloc ., R_X86_64_64, .text.kept
+  .quad 1
+  .reloc ., R_X86_64_64, unused
+  .quad 2
+  .reloc ., R_X86_64_64, .text.unused
+  .quad 3
+  .reloc ., R_X86_64_32, .debug_str
+  .long 2
+  .reloc ., R_X86_64_DTPOFF64, tls
+  .quad 4
+  .reloc ., R_X86_64_64, .text.comdat
+  .quad 6
+.section .debug_str,"MS",@progbits,1
+  .asciz "dbg"
+.section .debug_ranges,"",@progbits
+  .reloc ., R_X86_64_64, .text.unused
+  .quad 7
+.section nonalloc,"",@progbits
+  .reloc ., R_X86_64_64, .text.kept
+  .quad 0x20
+  .reloc ., R_X86_64_64, .text.unused
+  .quad 0x30
+  .reloc ., R_X86_64_32, .rodata.str1.1
+  .long 7
+
+#--- pic.s
+## A second REL file with a COMDAT copy and its own strings.
+.globl second, ext, bglob
+.text
+ext:
+  .byte 0xe8
+  .reloc ., R_X86_64_PLT32, kept
+  .long -4
+  .byte 0x48, 0x8b, 0x05
+  .reloc ., R_X86_64_REX_GOTPCRELX, bglob
+  .long -4
+  ret
+second:
+  .byte 0xe8
+  .reloc ., R_X86_64_PLT32, inl
+  .long -4
+  .byte 0x48, 0x8d, 0x3d
+  .reloc ., R_X86_64_PC32, .rodata.str1.1
+  .long 2
+  ret
+.section .text.comdat,"axG",@progbits,inl,comdat
+.weak inl
+inl:
+  .cfi_startproc
+  ret
+  .cfi_endproc
+.section .rodata.str1.1,"aMS",@progbits,1
+  .asciz "world"
+  .asciz "hello"
+.data
+bglob:
+  .reloc ., R_X86_64_64, .rodata.str1.1
+  .quad 6
+  .reloc ., R_X86_64_64, ext
+  .quad 0
+.section .debug_foo,"",@progbits
+  .reloc ., R_X86_64_64, .text.comdat
+  .quad 9
+.section .debug_loc,"",@progbits
+  .reloc ., R_X86_64_64, inl
+  .quad 1
+
+#--- abs.s
+## What only a position-dependent link accepts.
+.text
+  .byte 0x48, 0xc7, 0xc0
+  .reloc ., R_X86_64_32S, data
+  .long -16
+  .byte 0xb8
+  .reloc ., R_X86_64_32, .rodata.str1.1
+  .long 1
+  .byte 0x48, 0xb8
+  .reloc ., R_X86_64_64, kept
+  .quad 7
+  .reloc ., R_X86_64_16, absval
+  .short 3
+  .reloc ., R_X86_64_8, absval
+  .byte 0xff
+  # movq %fs:0, %rax; leaq tls@tpoff(%rax), %rax
+  .byte 0x64, 0x48, 0x8b, 0x04, 0x25, 0, 0, 0, 0
+  .byte 0x48, 0x8d, 0x80
+  .reloc ., R_X86_64_TPOFF32, tls
+  .long 4
+  .reloc ., R_X86_64_TPOFF64, tls
+  .quad -4
+.globl absval
+absval = 0x12
+.section .rodata.str1.1,"aMS",@progbits,1
+  .asciz "ld"
+.section nonalloc,"",@progbits
+  .reloc ., R_X86_64_PC32, data
+  .long 4
+
+#--- bad.s
+## Types without an implicit addend, and a type lld does not know.
+.text
+  .reloc ., R_X86_64_COPY, kept
+  .quad 0
+  .reloc ., R_X86_64_COPY, .text.kept2
+  .quad 0
+.section .text.kept2,"ax",@progbits
+  ret
+.data
+  .reloc ., R_X86_64_GOTPLT64, .text.kept2
+  .quad 0
+.section .rodata.str1.1,"aMS",@progbits,1
+  .asciz "bad"
+.section .debug_foo,"",@progbits
+  .reloc ., R_X86_64_COPY, kept
+  .quad 0
+  .reloc ., R_X86_64_GOTPCREL64, .text.kept2
+  .quad 0
+.section .data.merge,"aw",@progbits
+  .reloc ., R_X86_64_GOTPCREL64, .rodata.str1.1
+  .quad 0
+
+#--- b.s
+## SHT_RELA, for the links that mix formats.
+.globl bfn, bdata
+.text
+bfn:
+  .cfi_startproc
+  call kept@PLT
+  movq bdata@GOTPCREL(%rip), %rax
+  leaq .Lbstr(%rip), %rdi
+  ret
+  .cfi_endproc
+.data
+bdata:
+  .quad ext
+  .quad .Lbstr
+.section .rodata.str1.1,"aMS",@progbits,1
+  .asciz "world"
+.Lbstr:
+  .asciz "hello"
+.section .debug_foo,"",@progbits
+  .quad ext
+
+#--- so.s
+.globl __tls_get_addr
+__tls_get_addr:
+  ret
+
+#--- xref.lds
+SECTIONS {
+  .text : { *(.text .text.*) }
+  .data : { *(.data .data.*) }
+  .rodata : { *(.rodata*) }
+}
+NOCROSSREFS(.text .data)
+NOCROSSREFS_TO(.rodata .text)
+#--- unk.yaml
+--- !ELF
+FileHeader:
+  Class: ELFCLASS64
+  Data: ELFDATA2LSB
+  Type: ET_REL
+  Machine: EM_X86_64
+Sections:
+  - Name: .text
+    Type: SHT_PROGBITS
+    Flags: [SHF_ALLOC, SHF_EXECINSTR]
+    AddressAlign: 4
+    Size: 64
+  - Name: .data
+    Type: SHT_PROGBITS
+    Flags: [SHF_ALLOC, SHF_WRITE]
+    Content: '11111111111111111111111111111111'
+  - Name: .rel.text
+    Type: SHT_REL
+    Link: .symtab
+    Info: .text
+    Relocations:
+      - Offset: 0
+        Symbol: .data
+        Type: 99
+      - Offset: 16
+        Symbol: .data
+        Type: R_X86_64_TLSDESC_CALL
+      - Offset: 8
+        Symbol: g
+        Type: 99
+Symbols:
+  - Name: .data
+    Type: STT_SECTION
+    Section: .data
+  - Name: _start
+    Section: .text
+    Binding: STB_GLOBAL
+  - Name: g
+    Section: .data
+    Binding: STB_GLOBAL

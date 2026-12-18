@@ -1,0 +1,21 @@
+# Fix list 1, item 11: the diagnostics of computing the addends of .rela.dyn
+# come in scan order (lld computes them before it writes any section), here
+# a.o's .data2 before b.o's .rodata2, which is first in the output.
+# TRIPLE: x86_64
+# LINK: -pie -z notext a.o b.o -o %o
+# LINK: -pie -z notext b.o a.o -o %o
+# LINK: -pie -z notext a.o b.o -o %o --apply-dynamic-relocs --noinhibit-exec
+# LINK: -shared -z notext a.o b.o -o %o
+# LINK: -pie -z notext a.o b.o -o %o --pack-dyn-relocs=android --noinhibit-exec
+#--- a.s
+.globl _start
+_start: ret
+.section .rodata.str1.1,"aMS",@progbits,1
+.asciz "abc"
+.section .data2,"aw"
+.quad .rodata.str1.1 + 100
+#--- b.s
+.section .rodata.str1.1,"aMS",@progbits,1
+.asciz "xyz"
+.section .rodata2,"a"
+.quad .rodata.str1.1 + 200

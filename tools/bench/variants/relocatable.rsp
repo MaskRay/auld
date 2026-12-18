@@ -1,0 +1,12 @@
+-r
+src/llvm-project/build-release/tools/clang/tools/driver/CMakeFiles/clang.dir/driver.cpp.o
+src/llvm-project/build-release/tools/clang/tools/driver/CMakeFiles/clang.dir/cc1_main.cpp.o
+src/llvm-project/build-release/tools/clang/tools/driver/CMakeFiles/clang.dir/cc1as_main.cpp.o
+src/llvm-project/build-release/tools/clang/tools/driver/CMakeFiles/clang.dir/cc1gen_reproducer_main.cpp.o
+src/llvm-project/build-release/tools/clang/tools/driver/CMakeFiles/clang.dir/clang-driver.cpp.o
+--whole-archive
+src/llvm-project/build-release/lib/libLLVMSupport.a
+src/llvm-project/build-release/lib/libLLVMDemangle.a
+src/llvm-project/build-release/lib/libLLVMOption.a
+-o
+/dev/null

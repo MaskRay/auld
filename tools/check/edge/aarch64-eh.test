@@ -1,0 +1,95 @@
+# PRE: $LD -shared so.o -o so.so
+# LINK: a.o b.o so.so -o %o --eh-frame-hdr
+# LINK: a.o b.o so.so -o %o -pie --eh-frame-hdr
+# LINK: a.o b.o so.so -o %o -shared --eh-frame-hdr
+# LINK: a.o b.o so.so -o %o -shared
+# LINK: a.o b.o so.so -o %o -shared -z pack-relative-relocs
+# LINK: a.o abs.o so.so -o %o
+# LINK: a.o abs.o so.so -o %o -pie -z notext
+# LINK: a.o abs.o so.so -o %o -shared -z notext --apply-dynamic-relocs
+# LINK: a.o abs.o so.so -o %o -shared -z notext --pack-dyn-relocs=android
+# LINK: a.o prop.o -o %o
+# LINK: prop.o prop.o -o %o -z pac-plt
+# LINK: prop.o prop2.o -o %o -shared
+# LINK: prop.o prop2.o -o %o -shared -z force-bti -z gcs=never -z bti-report=error
+# LINK: prop2.o -o %o -z gcs=implicit -z gcs-report=warning
+#--- a.s
+.globl _start, pers
+_start:
+  .cfi_startproc
+  .cfi_personality 0x9b, DW.ref.pers
+  .cfi_lsda 0x1b, .Llsda
+  bl extfn
+  ret
+  .cfi_endproc
+pers: ret
+.section .gcc_except_table,"a"
+.Llsda: .xword 0
+.data
+.hidden DW.ref.pers
+.weak DW.ref.pers
+DW.ref.pers: .xword pers
+#--- b.s
+.globl f2
+.weak wk
+f2:
+  .cfi_startproc
+  .cfi_personality 0x9b, DW.ref.pers2
+  ret
+  .cfi_endproc
+f3:
+  .cfi_startproc
+  .cfi_personality 0x1c, f2
+  .cfi_lsda 0x1c, f3
+  ret
+  .cfi_endproc
+.data
+.hidden DW.ref.pers2
+DW.ref.pers2: .xword extfn
+#--- abs.s
+.globl f4
+f4:
+  .cfi_startproc
+  .cfi_personality 0x00, extfn
+  .cfi_lsda 0x00, f4
+  ret
+  .cfi_endproc
+f5:
+  .cfi_startproc
+  .cfi_personality 0x03, f4
+  ret
+  .cfi_endproc
+#--- prop.s
+.globl pf
+pf: ret
+.section .note.gnu.property,"a"
+.balign 8
+.long 4
+.long 0x10
+.long 0x5
+.asciz "GNU"
+.long 0xc0000000
+.long 4
+.long 7
+.long 0
+#--- prop2.s
+.globl pf2
+pf2: bl pf
+.section .note.gnu.property,"a"
+.balign 8
+.long 4
+.long 0x10
+.long 0x5
+.asciz "GNU"
+.long 0xc0000000
+.long 4
+.long 5
+.long 0
+#--- so.s
+.globl ext, extfn
+.type extfn, @function
+extfn: ret
+.data
+.type ext, @object
+ext: .xword 0
+.size ext, 8

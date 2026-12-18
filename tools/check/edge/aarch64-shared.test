@@ -1,0 +1,94 @@
+# PRE: $LD -shared so.o -o so.so
+# LINK: a.o so.so -o %o -shared
+# LINK: a.o so.so -o %o -shared -z force-bti -z pac-plt
+# LINK: a.o so.so -o %o -shared -z pack-relative-relocs
+# LINK: a.o so.so -o %o -shared --pack-dyn-relocs=android+relr
+# LINK: a.o so.so -o %o -shared --pack-dyn-relocs=android
+# LINK: a.o so.so -o %o -shared --apply-dynamic-relocs
+# LINK: a.o so.so -o %o -shared -Bsymbolic -z now
+# LINK: a.o so.so -o %o -shared -z nocombreloc --hash-style=both
+# LINK: a.o so.so -o %o -shared --no-relax -z separate-code
+# LINK: a.o so.so -o %o -pie
+# LINK: a.o so.so -o %o -pie -z pack-relative-relocs -z force-bti
+# LINK: a.o so.so -o %o
+# LINK: a.o so.so -o %o -z ifunc-noplt -z notext -pie
+# LINK: a.o so.so -o %o -z ifunc-noplt -z notext -shared --apply-dynamic-relocs
+# LINK: a.o so.so -o %o -z ifunc-noplt -z notext
+# LINK: a.o so.so -o %o --execute-only -shared
+# LINK: a.o so.so -o %o -shared --gc-sections
+# LINK: a.o so.so -o %o -pie --icf=all
+#--- a.s
+.globl _start, gdef, gdata, gifn
+.hidden hid
+.protected prot
+_start:
+  bl gdef
+  bl extfn
+  b hid
+  bl prot
+  bl gifn
+  bl lifn
+  adrp x0, :got:gdata
+  ldr x0, [x0, :got_lo12:gdata]
+  adrp x0, :got:ext
+  ldr x0, [x0, :got_lo12:ext]
+  adrp x0, :got:hid
+  ldr x0, [x0, :got_lo12:hid]
+  adrp x0, :got:lifn
+  ldr x0, [x0, :got_lo12:lifn]
+  adrp x1, hid
+  add x1, x1, :lo12:hid
+  adrp x1, .Llocal
+  add x1, x1, :lo12:.Llocal
+  ldr x2, [x1, :lo12:.Llocal]
+  adr x3, hid
+  adrp x0, :tlsdesc:tv
+  ldr x1, [x0, :tlsdesc_lo12:tv]
+  add x0, x0, :tlsdesc_lo12:tv
+  .tlsdesccall tv
+  blr x1
+  adrp x3, :gottprel:tv
+  ldr x3, [x3, :gottprel_lo12:tv]
+  ret
+gdef: ret
+hid: ret
+prot: ret
+.type gifn, @gnu_indirect_function
+gifn: ret
+.type lifn, @gnu_indirect_function
+lifn: ret
+.data
+.p2align 3
+gdata: .xword 0
+  .xword gdef
+  .xword gdata + 8
+  .xword ext
+  .xword extfn + 4
+  .xword .Llocal
+  .xword hid
+  .xword gifn
+  .xword lifn
+  .byte 0
+  .xword gdata
+  .p2align 3
+.Llocal:
+  .word hid - .
+  .xword .Llocal - .
+  .word %pltpcrel(gdef)
+  .word %pltpcrel(extfn)
+  .word %gotpcrel(gdata)
+.section .tdata,"awT"
+.globl tv
+tv: .xword 1
+.section .rodata,"a"
+  .word %pltpcrel(prot)
+.section .init_array,"aw"
+  .xword hid
+#--- so.s
+.globl ext, extfn
+.type extfn, @function
+extfn: ret
+.data
+.type ext, @object
+ext: .xword 0
+.size ext, 8

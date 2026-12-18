@@ -1,0 +1,32 @@
+# --gdb-index and --debug-names drop the input .debug_gnu_pub{names,types}
+# and .debug_names: their local symbols ($d, a named label) leave .symtab and
+# references to them see a symbol of a discarded section.
+# PRE: S=$LLVM_SRC/lld/test/ELF/Inputs; for f in a b; do sed -E -e 's/#.*//' -e '/^[[:space:]]+[a-z]/d' $S/debug-names-$f.s > dn$f.asm; done
+# PRE: cat $LLVM_SRC/lld/test/ELF/Inputs/gdb-index.s pub.asm nonalloc.asm > gi.asm; cat $LLVM_SRC/lld/test/ELF/Inputs/gdb-index.s pub.asm alloc.asm > gia.asm
+# PRE: cat dna.asm names.asm nonalloc.asm > dn.asm; cat dna.asm names.asm alloc.asm > dnalloc.asm
+# PRE: for f in gi gia dn dnalloc dnb; do $TOOLS/llvm-mc -filetype=obj -triple=aarch64 $f.asm -o $f.o; done
+# PRE: cat $LLVM_SRC/lld/test/ELF/Inputs/gdb-index.s pub.asm nonalloc.asm | $TOOLS/llvm-mc -filetype=obj -triple=x86_64 -o gix.o
+# PRE: cat $LLVM_SRC/lld/test/ELF/Inputs/debug-names-a.s names.asm nonalloc.asm | $TOOLS/llvm-mc -filetype=obj -triple=x86_64 -o dnx.o
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=x86_64 $LLVM_SRC/lld/test/ELF/Inputs/debug-names-b.s -o dnbx.o
+# LINK: gi.o -o %o --gdb-index
+# LINK: gi.o -o %o --gdb-index --emit-relocs
+# LINK: gi.o -o %o
+# LINK: gia.o -o %o --gdb-index
+# LINK: dn.o dnb.o -o %o --debug-names
+# LINK: dnalloc.o dnb.o -o %o --debug-names
+# LINK: gix.o -o %o --gdb-index
+# LINK: dnx.o dnbx.o -o %o --debug-names
+#--- pub.asm
+.section .debug_gnu_pubnames,"",%progbits
+pub:
+.section .debug_gnu_pubtypes,"",%progbits
+pubtype:
+#--- names.asm
+.section .debug_names,"",%progbits
+pub:
+#--- nonalloc.asm
+.section .nonalloc,"",%progbits
+.8byte pub
+#--- alloc.asm
+.data
+.8byte pub

@@ -1,0 +1,42 @@
+## R_AARCH64_FUNCINIT64 in several files and sections: the order of their
+## IRELATIVE relocations, addends, local and undefined weak resolvers.
+# LINK: a.o b.o -o %o
+# LINK: b.o a.o -o %o -pie
+# LINK: a.o b.o -o %o -pie -z rel
+# LINK: a.o b.o -o %o -pie --pack-dyn-relocs=android
+# LINK: a.o b.o -o %o --gc-sections -pie
+# LINK: a.o b.o c.o -o %o
+# LINK: a.o b.o c.o -o %o --unresolved-symbols=ignore-all
+# LINK: a.o b.o c.o -o %o --noinhibit-exec
+
+#--- a.s
+.data
+.8byte %funcinit(f1)
+.8byte %funcinit(loc + 4)
+.section .data.x,"aw"
+.8byte %funcinit(f2)
+.8byte %funcinit(undef)
+.weak undef
+
+.text
+.globl _start, f1
+_start: ret
+f1: ret
+loc: ret
+ret
+
+#--- b.s
+.section .data.y,"aw"
+.8byte %funcinit(f2)
+.8byte %funcinit(f1 + 8)
+.section .data.dead,"aw"
+.8byte %funcinit(f2)
+.text
+.globl f2
+f2: ret
+
+#--- c.s
+.data
+.8byte %funcinit(f2)
+.8byte %funcinit(missing)
+.8byte %funcinit(f1)

@@ -1,0 +1,248 @@
+## REL addends at the limits of each instruction field, rewritten by -r for
+## section symbols; --emit-relocs, --gc-sections, --icf=all, .eh_frame and
+## debug sections; unsorted relocation tables; .ARM.attributes (v4T, v6-M,
+## VFP arguments); undefined symbols under --noinhibit-exec; range errors.
+# TRIPLE: armv7a-linux-gnueabi
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=armv7aeb-linux-gnueabi lim.s -o lim.be.o
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=armv7aeb-linux-gnueabi limb.s -o limb.be.o
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=thumbv6m-none-eabi --arm-add-build-attributes v6m.s -o v6m.o
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=armv4t-none-eabi --arm-add-build-attributes v4t.s -o v4t.o
+# LINK: limb.o -o %o -r
+# LINK: limb.o limb.o -o %o -r
+# LINK: limb.be.o -o %o -r
+# LINK: lim.o -o %o -r
+# LINK: lim.o limb.o lim.o -o %o -r
+# LINK: lim.be.o -o %o -r
+# LINK: lim.o -o %o -r --gc-sections
+# LINK: lim.o -o %o -T far.lds
+# LINK: lim.o -o %o -T far.lds --emit-relocs --noinhibit-exec
+# LINK: lim.be.o -o %o -T far.lds --be8
+# LINK: gc.o -o %o --gc-sections --icf=all --print-icf-sections
+# LINK: gc.o -o %o --gc-sections --emit-relocs --icf=all
+# LINK: gc.o -o %o -shared --eh-frame-hdr --icf=all
+# LINK: gc.o -o %o -r
+# LINK: gc.o -o %o --gc-sections -z dead-reloc-in-nonalloc=.debug_info=0xaaaaaaaa
+# LINK: unsorted.o -o %o -pie
+# LINK: unsorted.o -o %o -shared --emit-relocs
+# LINK: undef.o -o %o --noinhibit-exec
+## lld's ARM scan skips R_ARM_NONE before it checks the symbol.
+# LINK: none.o -o %o
+# LINK: undef.o -o %o -shared --noinhibit-exec -z defs
+# LINK: v6m.o -o %o
+# LINK: v4t.o -o %o
+# LINK: hard.o soft.o -o %o
+# LINK: hard.o hard.o -o %o -r
+# LINK: soft.o v4t.o -o %o
+# LINK: attrbad.o soft.o -o %o
+
+#--- far.lds
+SECTIONS {
+  .text 0x10000 : { *(.text) }
+  .lo 0x20000 : { *(.lo) }
+  .hi 0x1020000 : { *(.hi) }
+}
+
+#--- limb.s
+## Branches with the largest or smallest addend their field encodes, to
+## section symbols (.Llo, .Lhi are local labels): -r rewrites the addends.
+.syntax unified
+.eabi_attribute 6, 10
+.text
+.reloc ., R_ARM_CALL, .Lhi
+.inst 0xeb7fffff
+.reloc ., R_ARM_CALL, .Llo
+.inst 0xeb800000
+.reloc ., R_ARM_JUMP24, .Llo
+.inst 0xea7fffff
+.thumb
+.reloc ., R_ARM_THM_CALL, .Lhi
+.inst.w 0xf3ffd7ff
+.reloc ., R_ARM_THM_CALL, .Llo
+.inst.w 0xf400d000
+.reloc ., R_ARM_THM_JUMP24, .Llo
+.inst.w 0xf3ff97ff
+.reloc ., R_ARM_THM_JUMP19, .Llo
+.inst.w 0xf03fafff
+.reloc ., R_ARM_THM_JUMP8, .Llo
+.inst.n 0xd080
+.reloc ., R_ARM_THM_JUMP11, .Llo
+.inst.n 0xe3ff
+.section .lo,"ax",%progbits
+  .space 8
+.Llo:
+  bx lr
+.section .hi,"ax",%progbits
+  .space 4
+.Lhi:
+  bx lr
+
+#--- lim.s
+## The other instructions with the largest or smallest addend their field
+## encodes, to section symbols.
+.syntax unified
+.eabi_attribute 6, 10
+.text
+.reloc ., R_ARM_MOVW_ABS_NC, .Llo
+.inst 0xe30f0fff
+.reloc ., R_ARM_MOVT_ABS, .Llo
+.inst 0xe34f0fff
+.reloc ., R_ARM_MOVW_PREL_NC, .Lhi
+.inst 0xe3070fff
+.reloc ., R_ARM_ALU_PC_G0_NC, .Llo
+.inst 0xe28f0eff
+.reloc ., R_ARM_ALU_PC_G1_NC, .Llo
+.inst 0xe24f0eff
+.reloc ., R_ARM_LDR_PC_G0, .Llo
+.inst 0xe51f0fff
+.reloc ., R_ARM_LDRS_PC_G0, .Llo
+.inst 0xe1df0fbf
+.thumb
+.reloc ., R_ARM_THM_PC8, .Llo
+.inst.n 0x48ff
+.reloc ., R_ARM_THM_PC12, .Llo
+.inst.w 0xf85f0fff
+.reloc ., R_ARM_THM_ALU_PREL_11_0, .Llo
+.inst.w 0xf6af70ff
+.reloc ., R_ARM_THM_MOVW_ABS_NC, .Lhi
+.inst.w 0xf64f70ff
+.reloc ., R_ARM_THM_MOVT_PREL, .Lhi
+.inst.w 0xf2c770ff
+  bx lr
+.section .lo,"ax",%progbits
+  .space 8
+.Llo:
+  bx lr
+.section .hi,"ax",%progbits
+  .space 4
+.Lhi:
+  bx lr
+.data
+.reloc ., R_ARM_PREL31, .Llo
+.word 0x3fffffff
+.reloc ., R_ARM_PREL31, .Lhi
+.word 0x40000000
+.reloc ., R_ARM_REL32, .Lhi
+.word 0x7fffffff
+.reloc ., R_ARM_ABS32, .Lhi
+.word 0x80000000
+
+#--- gc.s
+.syntax unified
+.eabi_attribute 6, 10
+.globl _start
+.section .text._start,"ax",%progbits
+.type _start,%function
+_start:
+  .cfi_startproc
+  bl f1
+  bl f2
+  blx t1
+  bx lr
+  .cfi_endproc
+.section .text.f1,"ax",%progbits
+.type f1,%function
+f1:
+  .cfi_startproc
+  ldr r0, [pc]
+  bx lr
+  .cfi_endproc
+.section .text.f2,"ax",%progbits
+.type f2,%function
+f2:
+  .cfi_startproc
+  ldr r0, [pc]
+  bx lr
+  .cfi_endproc
+.section .text.dead,"ax",%progbits
+.type dead,%function
+dead:
+  bl f1
+  bx lr
+.section .text.t1,"ax",%progbits
+.thumb
+.type t1,%function
+t1:
+  bl f2
+  bx lr
+.section .data.d1,"aw",%progbits
+d1: .word f1, f2, t1
+.section .debug_info,"",%progbits
+  .word f1, f2, dead, t1, d1
+
+#--- unsorted.s
+.syntax unified
+.globl _start, g
+_start:
+  bx lr
+.type g,%function
+g: bx lr
+.data
+.reloc 12, R_ARM_ABS32, g
+.reloc 0, R_ARM_ABS32, _start
+.reloc 8, R_ARM_REL32, g
+.reloc 4, R_ARM_ABS32, l
+.reloc 16, R_ARM_TARGET1, g
+.word 0, 4, 8, 12, 16
+l:
+
+#--- undef.s
+.syntax unified
+.eabi_attribute 6, 10
+.globl _start
+_start:
+  bl undef
+  b undef
+  movw r0, :lower16:undef
+  bx lr
+.thumb
+  bl undef
+  bx lr
+.data
+  .word undef
+
+#--- v6m.s
+.syntax unified
+.globl _start
+.thumb
+.type _start,%function
+_start:
+  bl f
+  bx lr
+.type f,%function
+f: bx lr
+
+#--- v4t.s
+.syntax unified
+.globl _start
+.type _start,%function
+_start:
+  bl f
+  bx lr
+.type f,%function
+f: bx lr
+
+#--- hard.s
+.eabi_attribute 6, 10
+.eabi_attribute 28, 1
+_start:
+  bx lr
+
+#--- soft.s
+.eabi_attribute 6, 1
+.eabi_attribute 28, 0
+.eabi_attribute 9, 1
+.eabi_attribute 8, 1
+
+#--- attrbad.s
+.section .ARM.attributes,"",%0x70000003
+.byte 0x41
+.word 13
+.asciz "aeabi"
+.byte 1
+.word 3
+
+#--- none.s
+.globl _start
+_start:
+.reloc ., R_ARM_NONE, undef
+  bx lr

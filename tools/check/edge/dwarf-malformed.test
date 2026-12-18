@@ -1,0 +1,54 @@
+# Malformed DWARF in the inputs of the diagnostics that read it: the source
+# location of a duplicate symbol (line table, then DW_TAG_variable) and
+# --gdb-index. A failed read of an abbreviation code is a null DIE that does
+# not advance: lld never sees the variable after an overlong code.
+# TRIPLE: x86_64
+# LINK: a.o b.o -o %o
+# LINK: a.o -o %o --gdb-index
+#--- a.s
+.globl _start, x
+_start:
+  ret
+.data
+x: .quad 0
+.section .debug_abbrev,"",@progbits
+  .byte 1, 0x11, 1, 0x11, 0x01, 0x12, 0x06, 0x10, 0x17, 0, 0
+  .byte 2, 0x2e, 1, 0, 0
+  .byte 3, 0x34, 0, 0x03, 0x08, 0x3f, 0x19, 0x3a, 0x0b, 0x3b, 0x0b, 0, 0
+  .byte 0
+.section .debug_info,"",@progbits
+  .long .Lend - .Lstart
+.Lstart:
+  .short 4
+  .long .debug_abbrev
+  .byte 8
+  .byte 1
+  .quad _start
+  .long 1
+  .long .Lline
+  .byte 2
+  .byte 0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0x7f
+  .byte 3
+  .asciz "x"
+  .byte 1, 7
+  .byte 0, 0
+.Lend:
+.section .debug_line,"",@progbits
+.Lline:
+  .long .Lline_end - .Lline_start
+.Lline_start:
+  .short 4
+  .long .Lprologue_end - .Lprologue_start
+.Lprologue_start:
+  .byte 1, 1, 1, -5, 14, 13
+  .byte 0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 1
+  .byte 0
+  .asciz "a.c"
+  .byte 0, 0, 0
+  .byte 0
+.Lprologue_end:
+.Lline_end:
+#--- b.s
+.data
+.globl x
+x: .quad 0

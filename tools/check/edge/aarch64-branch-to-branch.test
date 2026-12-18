@@ -1,0 +1,264 @@
+# PRE: $LD -shared so.o -o so.so -soname so.so
+# LINK: chain.o -o %o --branch-to-branch
+# LINK: chain.o -o %o -O2
+# LINK: chain.o -o %o --branch-to-branch -pie
+# LINK: chain.o -o %o --branch-to-branch -shared
+# LINK: chain.o -o %o --branch-to-branch -shared -Bsymbolic --emit-relocs
+# LINK: chain.o -o %o --branch-to-branch --emit-relocs
+# LINK: chain.o -o %o --branch-to-branch --emit-relocs -pie
+# LINK: chain.o -o %o --branch-to-branch -z force-bti --emit-relocs
+# LINK: dest.o so.so -o %o --branch-to-branch
+# LINK: dest.o so.so -o %o --branch-to-branch --emit-relocs
+# LINK: dest.o so.so -o %o --branch-to-branch -pie --emit-relocs
+# LINK: dest.o so.so -o %o --branch-to-branch -shared
+# LINK: dest.o so.so -o %o --branch-to-branch -shared -Bsymbolic --emit-relocs
+# LINK: dest.o so.so -o %o --branch-to-branch -pie -z ifunc-noplt -z notext
+# LINK: kept.o -o %o --branch-to-branch --emit-relocs
+# LINK: kept.o -o %o --branch-to-branch --emit-relocs -pie
+# LINK: kept.o -o %o --branch-to-branch --emit-relocs -pie -z pack-relative-relocs
+# LINK: kept.o -o %o --branch-to-branch --emit-relocs -pie --apply-dynamic-relocs
+# LINK: kept.o -o %o --branch-to-branch --emit-relocs -shared
+## A redirected branch is the one that may need a thunk.
+# LINK: far.o -o %o --branch-to-branch -Ttext=0x210000 --section-start=.far=0x20000000
+# LINK: far.o -o %o --no-branch-to-branch -Ttext=0x210000 --section-start=.far=0x20000000
+# LINK: far.o -o %o --branch-to-branch -Ttext=0x210000 --section-start=.far=0x20000000 -pie
+# LINK: far.o -o %o --branch-to-branch -Ttext=0x210000 --section-start=.far=0x20000000 -z force-bti
+# LINK: far.o -o %o --branch-to-branch -Ttext=0x210000 --section-start=.far=0x20000000 --emit-relocs
+# LINK: far.o -o %o --branch-to-branch -Ttext=0x210000 --section-start=.far=0x20000000 --emit-relocs -pie
+# LINK: e.o -o %o --branch-to-branch --fix-cortex-a53-843419 -Ttext=0x210000
+# LINK: e.o -o %o --branch-to-branch --fix-cortex-a53-843419 -Ttext=0x210000 --section-start=.far=0x20000000
+# LINK: e.o -o %o --branch-to-branch --fix-cortex-a53-843419 -Ttext=0x210000 --emit-relocs
+# LINK: e.o -o %o --branch-to-branch --fix-cortex-a53-843419 -Ttext=0x210000 --section-start=.far=0x20000000 --emit-relocs
+## lld appends a record to those of a section whose instruction had no
+## relocation, and writes it over what follows .rela.text.
+# XFAIL-LINK: e4.o -o %o --branch-to-branch --fix-cortex-a53-843419 -Ttext=0x210000 --emit-relocs
+# LINK: e4.o -o %o --branch-to-branch --fix-cortex-a53-843419 -Ttext=0x210000
+## A range error of a redirected branch names its new destination: a section
+## symbol, a local or a global of another file.
+# LINK: ra.o rb.o -T rfar.lds --branch-to-branch -o %o
+# LINK: ra.o rb.o -T rfar.lds --branch-to-branch -o %o --noinhibit-exec
+# LINK: ra.o rb.o -T rfar.lds --no-branch-to-branch -o %o
+
+#--- ra.s
+.globl _start
+_start: ret
+.data
+.4byte %pltpcrel(tramp)
+.4byte %pltpcrel(tramp2)
+.4byte %pltpcrel(tramp3)
+
+#--- rb.s
+.globl tramp, tramp2, tramp3, gfar
+.text
+tramp: b lfar
+tramp2: b gfar
+tramp3: b ffar
+.section .text.far,"ax"
+lfar: ret
+gfar: ret
+.type ffar, %function
+ffar: ret
+
+#--- rfar.lds
+SECTIONS { .text 0x10000 : { *(.text) } .data 0x20000 : { *(.data) } .far 0x200000000 : { *(.text.far) } }
+
+#--- chain.s
+.globl _start, c0, c1, c2, c3, c4, c5, c6, c7, c8, c9, end, self1, cyca, cycb
+.section .text._start,"ax"
+_start:
+  bl c0
+  b c0
+  bl c3
+  bl c9
+  b.eq c0
+  cbz x0, c0
+  tbz x0, #1, c0
+  bl c0 + 4
+  bl .Lmid
+  bl self1
+  bl cyca
+  .4byte %pltpcrel(c0)
+  .4byte %pltpcrel(c0 + 8)
+.section .text.c0,"ax"
+c0: b c1
+  ret
+.section .text.c1,"ax"
+c1: b c2
+.section .text.c2,"ax"
+c2: b c3
+.section .text.c3,"ax"
+c3: b c4
+.section .text.c4,"ax"
+c4: b c5
+.section .text.c5,"ax"
+c5: b c6
+.section .text.c6,"ax"
+c6: b c7
+.section .text.c7,"ax"
+c7: b c8
+.section .text.c8,"ax"
+c8: b c9
+.section .text.c9,"ax"
+c9: b end
+.section .text.end,"ax"
+  nop
+.Lmid:
+  b c5
+end:
+  ret
+.section .text.cyc,"ax"
+self1: b self1
+cyca: b cycb
+cycb: b cyca
+.section .rodata.vt,"a"
+  .4byte %pltpcrel(c0)
+  .4byte %pltpcrel(c7 + 4)
+
+#--- so.s
+.globl ext
+.type ext, @function
+ext: ret
+
+#--- dest.s
+.globl _start, toext, toifunc, toweak, topre, pre, ifn, wr, ro, hid, tobl, tocond, toaddend
+.weak weakundef
+.hidden hid
+.section .text._start,"ax"
+_start:
+  bl toext
+  bl toifunc
+  bl toweak
+  bl topre
+  bl wr
+  bl ro
+  bl tobl
+  bl tocond
+  bl toaddend
+  bl tolocalifunc
+  b tohid
+  .4byte %pltpcrel(toext)
+  .4byte %pltpcrel(toifunc + 4)
+.section .text.toext,"ax"
+toext: b ext
+.section .text.toifunc,"ax"
+toifunc: b ifn
+.section .text.toweak,"ax"
+toweak: b weakundef
+.section .text.topre,"ax"
+topre: b pre
+.section .text.pre,"ax"
+pre: ret
+.section .text.hid,"ax"
+hid: ret
+tohid: b hid
+.section .wtext,"awx"
+wr: b hid
+.section .rodata.ro,"a"
+ro: b hid
+.section .text.tobl,"ax"
+tobl: bl hid
+.section .text.tocond,"ax"
+tocond: b.eq hid
+.section .text.toaddend,"ax"
+toaddend: b hid + 4
+.section .text.ifn,"ax"
+.type ifn, @gnu_indirect_function
+ifn: ret
+.type lifn, @gnu_indirect_function
+lifn: ret
+tolocalifunc: b lifn
+
+#--- kept.s
+.globl _start, f1, f2, tlsv, pre
+.section .text._start,"ax"
+_start:
+  bl f1
+  .reloc ., R_AARCH64_NONE, f1
+  adrp x0, :tlsdesc:tlsv
+  ldr x1, [x0, :tlsdesc_lo12:tlsv]
+  add x0, x0, :tlsdesc_lo12:tlsv
+  .tlsdesccall tlsv
+  blr x1
+  b f1
+  adrp x0, :gottprel:tlsv
+  ldr x0, [x0, :gottprel_lo12:tlsv]
+  adrp x0, :got:f2
+  ldr x0, [x0, :got_lo12:f2]
+.section .text.f1,"ax"
+f1:
+  b f2
+.section .text.f2,"ax"
+f2:
+  ret
+.section .data,"aw"
+d:
+  .xword f1
+  .xword d
+  .xword f1 + 8
+  .byte 0
+  .xword d + 1
+  .xword pre
+pre:
+  .4byte %pltpcrel(f1)
+.section .tdata,"awT"
+tlsv: .xword 0
+.section .nonalloc,"",@progbits
+  .xword f1
+
+#--- far.s
+.globl _start, near, far1, far2, nearfn
+.section .text,"ax"
+_start:
+  bl near
+  bl far1
+  b near
+  .4byte %pltpcrel(near)
+near:
+  b far2
+nearfn:
+  ret
+.section .far,"ax"
+far1:
+  b nearfn
+far2:
+  ret
+  bl far1
+  bl near
+
+#--- e.s
+.globl _start, t1, t2
+.section .text.a,"ax"
+.balign 0x1000
+_start:
+  bl t1
+  .space 0xff8 - 4
+  adrp x0, dat
+  ldr x1, [x1, #0]
+  ldr x0, [x0, :lo12:dat]
+  bl t1
+  ret
+.section .text.t,"ax"
+t1: b t2
+t2: ret
+.section .far,"ax"
+  bl t1
+.data
+dat: .xword 0
+
+#--- e4.s
+.globl _start, t1, t2
+.section .text.a,"ax"
+.balign 0x1000
+_start:
+  bl t1
+  .space 0xff8 - 4
+  adrp x0, dat
+  ldr x1, [x1, #0]
+  ldr x0, [x0, #8]
+  bl t1
+  ret
+.section .text.t,"ax"
+t1: b t2
+t2: ret
+.data
+dat: .xword 0

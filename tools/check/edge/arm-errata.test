@@ -1,0 +1,104 @@
+## --fix-cortex-a8: patches of branches without relocations (Case 2) in a
+## section that has none, of a branch to a local label with a REL addend, of a
+## BL to a local non-function (an ARM-state patch), of a branch that goes to a
+## reused thunk (the patch goes to the thunk); none for a sequence in $d;
+## patches placed before the end of an input section description over 1 MiB;
+## --emit-relocs, -pie, --icf=all (folds .text.t2 into .text.t).
+# TRIPLE: armv7a-linux-gnueabihf
+# LINK: --fix-cortex-a8 a.o -o %o
+# LINK: --fix-cortex-a8 a.o -o %o -pie --emit-relocs
+# LINK: --fix-cortex-a8 a.o -o %o --icf=all
+# LINK: --fix-cortex-a8 thunk.o -o %o -T thunk.lds --emit-relocs
+# LINK: --fix-cortex-a8 big.o -o %o
+
+#--- a.s
+.syntax unified
+.eabi_attribute 6, 10
+.eabi_attribute 7, 65
+.thumb
+.section .text.norel, "ax", %progbits
+.balign 4096
+.globl _start
+.type _start, %function
+_start:
+  bx lr
+  .space 0xff8
+1:
+  nop.w
+  b.w 1b
+  .space 0xff8
+2:
+  nop.w
+  beq.w 2b
+  .space 0xff8
+3:
+  nop.w
+  bl 3b
+
+## Each .text.t* is placed right before .text.s*, in the page of its branch.
+.section .text.t, "ax", %progbits
+.balign 4096
+.Ltl:
+  nop.w
+.section .text.s, "ax", %progbits
+  .space 0xff6
+  nop.w
+  b.w .Ltl+2
+  .space 0xff8
+  .short 0xf3af, 0x8000, 0xf7ff, 0xbffe
+  nop.w
+.section .text.t2, "ax", %progbits
+.balign 4096
+tl2:
+  nop.w
+.section .text.s2, "ax", %progbits
+  .space 0xff6
+  nop.w
+  bl tl2
+
+#--- thunk.lds
+SECTIONS {
+  .text.a 0x10000 : { *(.text.a) }
+  .text.b 0x10100 : { *(.text.b) }
+  .far 0x3000000 : { *(.far) }
+}
+
+#--- thunk.s
+.syntax unified
+.eabi_attribute 6, 10
+.eabi_attribute 7, 65
+.thumb
+## The thunk of the first BL goes after .text.a; the BL at 0x10ffe reuses it.
+.section .text.a, "ax", %progbits
+.globl _start
+.type _start, %function
+_start:
+  bl far
+.section .text.b, "ax", %progbits
+  .space 0xefa
+  nop.w
+  bl far
+.section .far, "ax", %progbits
+.globl far
+.type far, %function
+far:
+  bx lr
+
+#--- big.s
+.syntax unified
+.eabi_attribute 6, 10
+.eabi_attribute 7, 65
+.thumb
+.section .text.0, "ax", %progbits
+.balign 4096
+.globl _start
+.type _start, %function
+_start:
+  .space 0xffa
+1:
+  nop.w
+  bne.w 1b
+.section .text.1, "ax", %progbits
+  .space 0x100000
+.section .text.2, "ax", %progbits
+  .space 0x1000

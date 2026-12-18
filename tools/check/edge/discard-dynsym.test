@@ -1,0 +1,43 @@
+# The names of .dynsym are written by .dynsym's write tasks into .dynstr:
+# either section, or .gnu.hash, may be discarded by a linker script.
+# TRIPLE: x86_64
+# PRE: $LD -shared --version-script=c.ver c.o -o c.so
+# LINK: -shared a.o c.so -o %o
+# LINK: -shared -T sym.lds a.o c.so -o %o
+# LINK: -shared -T str.lds a.o c.so -o %o
+# LINK: -shared -T both.lds a.o c.so -o %o
+# LINK: -shared -T hash.lds a.o c.so -o %o --hash-style=both
+# LINK: -pie --export-dynamic -T sym.lds a.o c.so -o %o
+# LINK: -shared -T noload.lds a.o c.so -o %o
+# LINK: -shared -T noloadstr.lds a.o c.so -o %o
+# LINK: -shared --oformat binary a.o c.so -o %o
+# LINK: -shared --oformat binary -T sym.lds a.o c.so -o %o
+#--- a.s
+.globl foo, bar, _start
+.weak undef_weak
+_start:
+  call ext@PLT
+  movq var@GOTPCREL(%rip), %rax
+  movq undef_weak@GOTPCREL(%rip), %rax
+.data
+foo: .quad foo
+bar: .quad bar
+#--- c.s
+.globl ext, var
+ext: ret
+.data
+var: .quad 0
+#--- c.ver
+V1 { ext; };
+#--- sym.lds
+SECTIONS { /DISCARD/ : { *(.dynsym) } }
+#--- str.lds
+SECTIONS { /DISCARD/ : { *(.dynstr) } }
+#--- both.lds
+SECTIONS { /DISCARD/ : { *(.dynsym .dynstr) } }
+#--- hash.lds
+SECTIONS { /DISCARD/ : { *(.gnu.hash) } }
+#--- noload.lds
+SECTIONS { .dynsym (NOLOAD) : { *(.dynsym) } }
+#--- noloadstr.lds
+SECTIONS { .dynstr (NOLOAD) : { *(.dynstr) } }

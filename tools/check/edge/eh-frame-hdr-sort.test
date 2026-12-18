@@ -1,0 +1,112 @@
+# .eh_frame_hdr's table: 60,003 FDEs (four 16,384-entry chunks) that are not
+# in address order, two FDEs for one address, zero-range FDEs, and the cases
+# where the entries do not fit 32 bits.
+# TRIPLE: x86_64
+# PRE: printf 'SECTIONS { .text : { *(.text.c) *(.text.a) *(.text) *(.text.b) } }' > order.lds
+# PRE: printf 'SECTIONS { . = 0x1000; .eh_frame_hdr : {} .eh_frame : {} .text 0x100002000 : AT(0x400000) { *(.text*) } }' > high.lds
+# PRE: printf 'SECTIONS { . = 0x1000; .eh_frame_hdr : {} .eh_frame : {} .text 0x7ff00000 : AT(0x400000) { *(.text*) } }' > near.lds
+# LINK: a.o -o %o --eh-frame-hdr
+# LINK: a.o -o %o --eh-frame-hdr -T order.lds
+# LINK: a.o -o %o --eh-frame-hdr -pie
+# LINK: dup.o a.o dup.o -o %o --eh-frame-hdr
+# LINK: a.o dup.o -o %o --eh-frame-hdr -T order.lds
+# LINK: a.o -o %o --eh-frame-hdr --icf=all
+# LINK: a.o -o %o --eh-frame-hdr --gc-sections -z nokeep-text-section-prefix
+# LINK: a.o -o %o --eh-frame-hdr --image-base=0x100000000
+# LINK: a.o -o %o --eh-frame-hdr -T high.lds
+# LINK: a.o -o %o --eh-frame-hdr -T near.lds
+# LINK: a.o -o %o
+## An FDE for an address 8 GiB after the image, whose own field is 64 bits
+## wide: the table gets 64-bit entries.
+# LINK: a.o far.o -o %o --eh-frame-hdr
+## An FDE for a function in a non-SHF_ALLOC section, at address 0.
+# LINK: a.o na.o -o %o --eh-frame-hdr --image-base=0x100000000
+#--- a.s
+.globl _start
+.section .text.a,"ax"
+.rept 20000
+ .cfi_startproc
+ nop
+ .cfi_endproc
+.endr
+.section .text.b,"ax"
+.rept 20000
+ .cfi_startproc
+ ret
+ .cfi_endproc
+.endr
+.text
+_start:
+ .cfi_startproc
+ .cfi_endproc
+ .cfi_startproc
+ nop
+ .cfi_endproc
+ .cfi_startproc
+ nop
+ nop
+ .cfi_endproc
+.section .text.c,"ax"
+.rept 20000
+ .cfi_startproc
+ int3
+ .cfi_endproc
+.endr
+#--- far.s
+.text
+far:
+ nop
+.section .eh_frame,"a",@unwind
+.Lcie:
+ .long .Lcie_end - .Lcie - 4
+ .long 0
+ .byte 1
+ .asciz "zR"
+ .uleb128 1
+ .sleb128 -8
+ .uleb128 16
+ .uleb128 1
+ .byte 0x1c
+ .balign 8
+.Lcie_end:
+.Lfde:
+ .long .Lfde_end - .Lfde - 4
+ .long .Lfde + 4 - .Lcie
+ .quad far + 0x200000000 - .
+ .quad 1
+ .uleb128 0
+ .balign 8
+.Lfde_end:
+#--- dup.s
+## Two FDEs for the address of `dup`: the first one in .eh_frame stays.
+.section .text.d,"ax"
+dup:
+ nop
+.section .eh_frame,"a",@unwind
+.Lcie:
+ .long .Lcie_end - .Lcie - 4
+ .long 0
+ .byte 1
+ .asciz "zR"
+ .uleb128 1
+ .sleb128 -8
+ .uleb128 16
+ .uleb128 1
+ .byte 0x1b
+ .balign 8
+.Lcie_end:
+.rept 2
+0:
+ .long 1f - 0b - 4
+ .long 0b + 4 - .Lcie
+ .long dup - .
+ .long 1
+ .uleb128 0
+ .balign 8
+1:
+.endr
+#--- na.s
+.section .nonalloc,"",@progbits
+ .cfi_startproc
+ nop
+ .cfi_endproc

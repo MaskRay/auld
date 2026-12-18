@@ -1,0 +1,19 @@
+# --wrap leaves __real_foo a copy of foo, name included: diagnostics that walk
+# the symbols (spelling suggestions, the ordering file) see foo twice, never
+# __real_foo.
+# TRIPLE: x86_64
+# LINK: a.o -o %o --wrap=foo
+# LINK: a.o -o %o --wrap=foo --unresolved-symbols=ignore-all --symbol-ordering-file=order.txt
+#--- order.txt
+__real_foo
+foo
+#--- a.s
+.globl _start, foo, __wrap_foo
+_start:
+  call foo
+  call __real_foo
+  call __REAL_foo
+foo:
+  ret
+__wrap_foo:
+  ret

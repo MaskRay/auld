@@ -1,0 +1,437 @@
+# i386 links: the paths lld's i386 tests leave out. Every relocation type of
+# the target in static, -pie and -shared links, against local, global,
+# preemptible, absolute and ifunc symbols; dynamic relocations of other types
+# than R_386_32 (R_386_PC32, R_386_16, R_386_GOTOFF, R_386_TLS_TPOFF in a
+# writable section); R_GOT as a relative relocation in .rel.dyn or .relr.dyn;
+# REL, RELA and CREL output and input; the PLT variants; TLS relaxations;
+# .eh_frame; tombstones of non-SHF_ALLOC sections; -r and --emit-relocs.
+# TRIPLE: i686
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=i686 -crel a.s -o ac.o
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=i686 -crel pic.s -o picc.o
+# PRE: $LD -shared so.o -soname=so.so -o so.so
+# PRE: $LD -r a.o pic.o -o r.o
+# PRE: $TOOLS/llvm-objcopy --input-target=elf32-i386 --output-target=elf32-i386 a.o a2.o
+# LINK: a.o so.o -o %o
+# LINK: small.o so.o -o %o -e small --image-base=0 -Ttext=0x1000 -Tdata=0x2000
+# LINK: small.o so.so -o %o -e small --image-base=0 -Ttext=0x1000 -Tdata=0x2000 -z notext
+# LINK: small.o so.so -o %o -e small --image-base=0 -Ttext=0x1000 -Tdata=0x2000 -z notext -z rela
+# LINK: small.o so.so -o %o -e small --image-base=0 -Ttext=0x1000 -Tdata=0x2000 -shared -z notext
+# LINK: small.o so.so -o %o -e small --image-base=0 -Ttext=0x1000 -Tdata=0x2000 -shared -z notext --apply-dynamic-relocs -z rela
+# LINK: small.o so.o -o %o -e small --image-base=0 -Ttext=0x8000 -Tdata=0x20000
+# LINK: small.o so.o -o %o -e small -r
+# LINK: eh.o a.o so.o -o %o
+# LINK: eh.o a.o so.so -o %o
+# LINK: eh.o a.o so.so -o %o -pie -z notext
+# LINK: eh.o pic.o so.so -o %o -shared -z notext
+# LINK: eh.o a.o so.o -o %o --emit-relocs --gc-sections
+# LINK: a.o so.o -o %o --gc-sections
+# LINK: a.o so.o -o %o --icf=all --print-icf-sections
+# LINK: a.o so.o -o %o --emit-relocs
+# LINK: a.o so.o -o %o -z rela
+# LINK: a.o so.o -o %o -Map=-
+# LINK: a.o so.so -o %o
+# LINK: a.o so.so -o %o -z rela
+# LINK: a.o so.so -o %o --apply-dynamic-relocs -z rela
+# LINK: a.o so.so -o %o -z notext
+# LINK: a.o so.so -o %o -z notext -z rela
+# LINK: a.o so.so -o %o -z nocopyreloc
+# LINK: a.o so.so -o %o -z retpolineplt
+# LINK: a.o so.so -o %o -z retpolineplt -z now
+# LINK: a.o so.so -o %o -z force-ibt
+# LINK: a.o so.so -o %o -z ifunc-noplt
+# LINK: a.o so.so -o %o -z ifunc-noplt -z notext
+# LINK: a.o so.so -o %o --gc-sections --emit-relocs
+# LINK: a.o so.so -o %o --pack-dyn-relocs=android
+# LINK: a.o so.so -o %o --export-dynamic
+# LINK: a.o so.so -o %o -pie
+# LINK: a.o so.so -o %o -pie -z notext
+# LINK: a.o so.so -o %o -pie -z notext -z pack-relative-relocs
+# LINK: pic.o so.so -o %o -pie
+# LINK: pic.o so.so -o %o -pie -z retpolineplt
+# LINK: pic.o so.so -o %o -pie -z force-ibt
+# LINK: pic.o so.so -o %o -pie -z pack-relative-relocs
+# LINK: pic.o so.so -o %o -pie -z rela --pack-dyn-relocs=android
+# LINK: pic.o so.so -o %o -shared
+# LINK: pic.o so.so -o %o -shared -z rela
+# LINK: pic.o so.so -o %o -shared -z notext
+# LINK: pic.o so.so -o %o -shared -z notext -z pack-relative-relocs
+# LINK: pic.o so.so -o %o -shared -Bsymbolic
+# LINK: pic.o so.so -o %o -shared -Bsymbolic -z rela
+# LINK: pic.o so.so -o %o -shared -Bsymbolic -z pack-relative-relocs
+# LINK: pic.o so.so -o %o -shared -Bsymbolic -z retpolineplt
+# LINK: pic.o so.so -o %o -shared -Bsymbolic -z force-ibt
+# LINK: pic.o so.so -o %o -shared -Bsymbolic --icf=all --gc-sections --emit-relocs
+# LINK: pic.o so.so -o %o -shared -Bsymbolic -z rela --pack-dyn-relocs=android+relr
+# LINK: pic.o so.so -o %o -shared -Bsymbolic -z ifunc-noplt
+# LINK: picc.o so.so -o %o -shared -Bsymbolic
+# LINK: pic.o so.so -o %o -shared -z retpolineplt
+# LINK: pic.o so.so -o %o -shared -z force-ibt
+# LINK: pic.o so.so -o %o -shared -z ifunc-noplt -z notext
+# LINK: pic.o so.so -o %o -shared --gc-sections --emit-relocs
+# LINK: pic.o so.so -o %o -shared --icf=all
+# LINK: pic.o so.so -o %o -shared -z rela --pack-dyn-relocs=android+relr
+# LINK: pic.o so.o -o %o
+# LINK: pic.o so.o -o %o -pie
+# LINK: ac.o so.so -o %o
+# LINK: ac.o so.so -o %o -pie -z notext
+# LINK: picc.o so.so -o %o -shared
+# LINK: picc.o so.so -o %o -shared -z rela
+# LINK: a.o pic.o -o %o -r
+# LINK: a.o pic.o -o %o -r -z rela
+# LINK: a.o picc.o -o %o -r
+# LINK: a.o pic.o -o %o -r --gc-sections -e _start
+# LINK: r.o so.so -o %o
+# LINK: r.o so.so -o %o -shared -z notext
+# LINK: r.o so.so -o %o --emit-relocs
+# LINK: a2.o so.o -o %o
+# LINK: a.o so.o abs.o -o %o
+# LINK: a.o so.so abs.o -o %o -pie -z notext
+# LINK: pic.o so.so abs.o -o %o -shared
+# LINK: bad.o so.o -o %o
+# LINK: bad.o so.so -o %o -shared
+# LINK: bad.o so.o -o %o --noinhibit-exec
+# LINK: a.o so.so -o %o -shared
+# LINK: a.o so.so -o %o -pie
+# LINK: tls.o so.so -o %o
+# LINK: tls.o so.so -o %o -pie
+# LINK: tls.o so.so -o %o -pie -z notext
+# LINK: tls.o so.so -o %o -shared
+# LINK: tls.o so.so -o %o -shared -z notext -z rela
+# LINK: tls.o so.o -o %o
+# LINK: tlspic.o so.so -o %o -shared
+# LINK: tlspic.o so.so -o %o -shared -z notext
+# LINK: tlspic.o so.so -o %o -shared -z notext -z pack-relative-relocs
+# LINK: tlspic.o so.so -o %o -shared -z notext -z rela
+# LINK: tlspic.o so.so -o %o -shared -z notext -z rela --apply-dynamic-relocs
+# LINK: tlspic.o so.so -o %o -shared -z notext -Bsymbolic
+# LINK: tlspic.o so.so -o %o -pie -z notext -e tpstart
+# LINK: tlspic.o so.so -o %o -e tpstart
+# LINK: tlspic.o so.o -o %o -e tpstart -static
+# LINK: tlspic.o so.o -o %o -e tpstart -pie --no-dynamic-linker
+# LINK: tls.o so.o -o %o -r
+# LINK: tls.o so.o -o %o --emit-relocs
+#--- a.s
+## Position-dependent code.
+.globl _start, func, data, ifn, local_tls
+.type ifn, @gnu_indirect_function
+.type func, @function
+.text
+_start:
+  call func
+  call func@PLT
+  call ext_func
+  call ext_func@PLT
+  call ifn
+  call ifn@PLT
+  call .Llocal
+  movl $ext_data, %eax
+  movl $ext_func, %eax
+  movl $ifn, %eax
+  movl $data+8, %eax
+  movl ext_data@GOT, %eax
+  movl func@GOT, %eax
+  movl ifn@GOT, %eax
+  movl ext_data@GOT(%ebx), %eax
+  movl func@GOT(%ebx), %ecx
+  leal data@GOTOFF(%ebx), %eax
+  leal .Lstr@GOTOFF(%ebx), %eax
+  addl $_GLOBAL_OFFSET_TABLE_, %ebx
+  .reloc ., R_386_GOT32, data
+  .long 0
+  .reloc ., R_386_PC8, .Llocal
+  .byte 1
+.Llocal:
+  ret
+.section .text.func,"ax",@progbits
+func:
+  ret
+.section .text.ifn,"ax",@progbits
+ifn:
+  ret
+.section .text.dup1,"ax",@progbits
+dup1:
+  movl $data, %eax
+  ret
+.section .text.dup2,"ax",@progbits
+dup2:
+  movl $data, %eax
+  ret
+.section .text.dead,"ax",@progbits
+dead:
+  call ext_func
+  ret
+
+.section .rodata.str,"aMS",@progbits,1
+.Lstr:
+  .asciz "hello"
+  .asciz "world"
+
+.data
+data:
+  .long func, ext_data, data+4, ifn, ext_func, .Lstr+6, dead
+  .long ext_data - .
+  .long func - .
+  .long data@GOTOFF
+  .long ext_data@GOTOFF
+
+.section .tdata,"awT",@progbits
+local_tls:
+  .long 5
+
+.section .debug_macinfo,"",@progbits
+  .long func, dead, data+3, .Lstr, ext_data
+  .long local_tls@dtpoff
+.section .debug_loc,"",@progbits
+  .long dead, func
+.section .debug_ranges,"",@progbits
+  .long dead, dead+1
+.section .debug_line,"",@progbits
+  .long dup1, dup2
+
+.section .eh_frame_user,"a",@progbits
+.cfi_startproc
+.cfi_endproc
+
+.text
+.cfi_startproc
+.cfi_lsda 0x1b, .Lstr
+nop
+.cfi_endproc
+
+#--- eh.s
+## .eh_frame with an absolute personality: an error in PIC unless -z notext
+## allows a dynamic relocation there (it does not: .eh_frame is never
+## writable to lld).
+.globl ehfunc
+.text
+ehfunc:
+.cfi_startproc
+.cfi_personality 0, ext_data
+.cfi_lsda 0x1b, .Lehstr
+nop
+.cfi_endproc
+.cfi_startproc
+.cfi_personality 0x9b, ext_func
+nop
+.cfi_endproc
+.section .rodata,"a",@progbits
+.Lehstr:
+  .long 0
+
+#--- small.s
+## 8- and 16-bit types, for a layout below 64 KiB.
+.globl small
+.text
+small:
+  .reloc ., R_386_PC16, sdata
+  .short 0
+  .reloc ., R_386_16, sdata
+  .short 2
+  .reloc ., R_386_8, lowabs
+  .byte 0
+  .reloc ., R_386_PC8, small
+  .byte 1
+  .reloc ., R_386_16, ext_data
+  .short 0
+.set lowabs, 0x40
+.data
+sdata:
+  .short sdata, small - .
+  .byte lowabs + 1, ext_byte
+  .reloc ., R_386_PC16, ext_data
+  .short 0
+  .reloc ., R_386_PC8, sdata
+  .byte 0
+
+#--- pic.s
+## Position-independent code: every reference goes through %ebx.
+.globl pic_start, pdata, pfunc, pifn
+.type pifn, @gnu_indirect_function
+.type pfunc, @function
+.hidden hfunc
+.text
+pic_start:
+  call .Lpc
+.Lpc:
+  popl %ebx
+  addl $_GLOBAL_OFFSET_TABLE_+(.-.Lpc), %ebx
+  call pfunc@PLT
+  call ext_func@PLT
+  call hfunc
+  call pifn@PLT
+  call *ext_func@GOT(%ebx)
+  movl ext_data@GOT(%ebx), %eax
+  movl pdata@GOT(%ebx), %eax
+  movl pifn@GOT(%ebx), %eax
+  leal pdata@GOTOFF(%ebx), %eax
+  leal hdata@GOTOFF(%ebx), %eax
+  movl .Lstr2@GOTOFF(%ebx), %eax
+  ret
+.section .text.pfunc,"ax",@progbits
+pfunc:
+  ret
+hfunc:
+  ret
+.section .text.pifn,"ax",@progbits
+pifn:
+  ret
+.data
+pdata:
+  .long pfunc, ext_data, pdata+4, pifn, ext_func, hfunc
+hdata:
+  .long hdata - ., ext_func - .
+.section .rodata.str,"aMS",@progbits,1
+.Lstr2:
+  .asciz "x"
+.section .data.rel.ro,"aw",@progbits
+  .long hfunc, ext_data+4
+
+#--- tls.s
+## Every TLS model, and the TLS relaxations.
+.globl tstart, tls_g
+.text
+tstart:
+  ## Local Exec
+  movl %gs:0, %eax
+  movl tls_g@ntpoff(%eax), %ecx
+  leal tls_l@ntpoff(%eax), %ecx
+  movl $tls_g@tpoff, %edx
+  subl $tls_l@tpoff, %edx
+  ## Initial Exec, absolute and %ebx-relative
+  movl tls_g@indntpoff, %eax
+  movl tls_ext@indntpoff, %ecx
+  addl tls_l@indntpoff, %edx
+  movl tls_g@gotntpoff(%ebx), %eax
+  addl tls_ext@gotntpoff(%ebx), %ecx
+  movl tls_l@gotntpoff(%ebx), %edx
+  ## General Dynamic, both call forms
+  leal tls_g@tlsgd(,%ebx,1), %eax
+  call ___tls_get_addr@PLT
+  leal tls_ext@tlsgd(%ebx), %eax
+  call *___tls_get_addr@GOT(%ebx)
+  leal tls_l@tlsgd(,%ebx,1), %eax
+  call ___tls_get_addr@PLT
+  ## Local Dynamic, both call forms
+  leal tls_l@tlsldm(%ebx), %eax
+  call ___tls_get_addr@PLT
+  leal tls_l@dtpoff(%eax), %edx
+  movl tls_g@dtpoff+4(%eax), %edx
+  leal tls_l@tlsldm(%ebx), %eax
+  call *___tls_get_addr@GOT(%ebx)
+  ## TLSDESC
+  leal tls_g@tlsdesc(%ebx), %eax
+  call *tls_g@tlscall(%eax)
+  leal tls_ext@tlsdesc(%ebx), %eax
+  call *tls_ext@tlscall(%eax)
+  leal tls_l@tlsdesc(%ebx), %eax
+  call *tls_l@tlscall(%eax)
+  ret
+.section .tbss,"awT",@nobits
+  .zero 12
+tls_g:
+  .zero 4
+tls_l:
+  .zero 8
+.data
+  .long tls_l@ntpoff, tls_g@ntpoff, tls_ext@ntpoff
+  .reloc ., R_386_TLS_LE_32, tls_ext
+  .long 0
+  .reloc ., R_386_TLS_LE_32, tls_g
+  .long 0
+.section .debug_macinfo,"",@progbits
+  .long tls_l@dtpoff, tls_g@dtpoff+4
+
+#--- tlspic.s
+## The TLS models of a shared object: an absolute Initial Exec load gets a
+## relative relocation in .rel.dyn (never .relr.dyn).
+.globl tpstart, tp_g
+.text
+tpstart:
+  movl tp_g@indntpoff, %eax
+  addl tls_ext@indntpoff, %ecx
+  movl tp_l@indntpoff, %edx
+  movl tp_g@gotntpoff(%ebx), %eax
+  movl tls_ext@gotntpoff(%ebx), %eax
+  leal tp_g@tlsgd(,%ebx,1), %eax
+  call ___tls_get_addr@PLT
+  leal tls_ext@tlsgd(%ebx), %eax
+  call *___tls_get_addr@GOT(%ebx)
+  leal tp_l@tlsldm(%ebx), %eax
+  call ___tls_get_addr@PLT
+  leal tp_l@dtpoff(%eax), %edx
+  leal tp_g@tlsdesc(%ebx), %eax
+  call *tp_g@tlscall(%eax)
+  leal tls_ext@tlsdesc(%ebx), %eax
+  call *tls_ext@tlscall(%eax)
+  leal tp_l@tlsdesc(%ebx), %eax
+  call *tp_l@tlscall(%eax)
+  ret
+.section .tdata,"awT",@progbits
+  .long 1
+tp_g:
+  .long 2
+tp_l:
+  .long 3
+.section .data.rel.ro,"aw",@progbits
+  .long tp_l@dtpoff, tp_g@dtpoff
+
+#--- so.s
+.globl ext_func, ext_data, ext_byte, tls_ext, ___tls_get_addr
+.type ext_func, @function
+.type ext_data, @object
+.type tls_ext, @tls_object
+ext_func:
+___tls_get_addr:
+  ret
+.data
+ext_data:
+  .long 1
+  .size ext_data, 4
+ext_byte:
+  .byte 1
+.section .tbss,"awT",@nobits
+tls_ext:
+  .zero 4
+
+#--- abs.s
+## References to an absolute symbol: PC-relative ones in PIC are errors.
+.globl absref
+.set abs_sym, 0x1234
+.globl abs_sym
+.data
+absref:
+  .long abs_sym
+  .long abs_sym - .
+  .reloc ., R_386_GOTOFF, abs_sym
+  .long 0
+.text
+  call abs_sym
+  call abs_sym@PLT
+
+#--- bad.s
+## Relocations lld rejects: an unknown type, a TLSDESC on the wrong
+## instruction, IE_32 and GD_32 (no scan support), in alloc and non-alloc
+## sections; .debug_info is parsed for the locations of the errors.
+.globl _start
+.text
+_start:
+  .reloc ., R_386_TLS_IE_32, ext_data
+  .long 0
+  .reloc ., R_386_TLS_GD_32, ext_data
+  .long 0
+  .reloc ., BFD_RELOC_NONE, ext_data
+  .long 0
+  movl tls@tlsdesc(%ebx), %eax
+  movl ext_data, %eax
+.section .tbss,"awT",@nobits
+tls:
+  .zero 4
+.section .debug_info,"",@progbits
+  .reloc ., R_386_PLT32, ext_data
+  .long 0
+  .reloc ., R_386_PC32, ext_data
+  .long 0
+  .reloc ., R_386_GOTPC, _GLOBAL_OFFSET_TABLE_
+  .long 0
+  .reloc ., R_386_GOT32, ext_data
+  .long 0

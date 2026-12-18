@@ -1,0 +1,20 @@
+# TRIPLE: aarch64
+# A hidden reference demotes foo.so's foo, so the second occurrence of a.a
+# extracts its member: a copy that reads the first's converted group tables
+# (--be, transcode). --gc-sections keeps .data.foo with its group.
+# PRE: $TOOLS/llvm-ar rc a.a foo.o && $LD -shared so.o -o foo.so -soname foo.so
+# LINK: a.a foo.so hidden.o a.a -o %o -t --gc-sections
+# LINK: a.a foo.so hidden.o a.a -o %o --gc-sections --emit-relocs
+#--- foo.s
+.globl foo
+.section .text.foo,"axG",@progbits,foo,comdat
+foo: ret
+.section .data.foo,"awG",@progbits,foo,comdat
+.quad 7
+#--- so.s
+.globl foo
+foo: ret
+#--- hidden.s
+.hidden foo
+.globl _start
+_start: bl foo

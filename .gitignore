@@ -1,0 +1,4 @@
+.omc/
+/build*/
+*.pyc
+__pycache__/

@@ -1,0 +1,153 @@
+# TRIPLE: x86_64
+# PRE: $LD -shared so.o -o so.so
+# LINK: b.o so.o -o %o --oformat binary
+# LINK: b.o so.o -o %o --oformat binary -z norelro
+# LINK: c.o so.o -o %o --oformat=binary -M -z norelro
+# LINK: b.o so.o -o - --oformat=binary -z norelro
+# LINK: b.o so.o -o %o --oformat binary -z norelro -Ttext=0x1000
+# LINK: b.o so.o -o %o --oformat binary -z norelro -Ttext=0x1000 --image-base=0
+# LINK: b.o so.o -o %o --oformat binary -z norelro -Ttext=0x1000 -Tdata=0x50 -Tbss=0x3000 --image-base=0
+# LINK: b.o so.o -o %o --oformat binary -z norelro -Ttext=0x1000 -Tdata=0x1002 --image-base=0
+# LINK: b.o so.o -o %o --oformat binary -z norelro --image-base=0x10000
+# LINK: b.o so.o -o %o --oformat binary -z norelro --image-base=0x10 --section-start=.mysec=0x20
+# LINK: b.o so.o -o %o --oformat binary -z norelro --build-id
+# LINK: b.o so.o -o %o --oformat binary -z norelro --build-id=sha1 -z separate-code
+# LINK: b.o so.o -o %o --oformat binary -z norelro -z nosectionheader
+# LINK: b.o so.o -o %o --oformat binary -N
+# LINK: b.o so.o -o %o --oformat binary -n
+# LINK: b.o so.o -o %o --oformat binary -pie -z norelro
+# LINK: c.o so.o -o %o --oformat binary -shared -z norelro
+# LINK: c.o so.o -o %o --oformat binary -shared -z norelro -M --build-id
+# LINK: b.o so.so -o %o --oformat binary -z norelro
+# LINK: b.o so.so -o %o --oformat binary -pie -z now --hash-style=both -z norelro
+# LINK: b.o so.so -o %o --oformat binary -pie -z now
+# LINK: b.o -o %o --oformat binary -z norelro
+# LINK: b.o -o %o --oformat binary --noinhibit-exec -z norelro
+# LINK: bss.o -o %o --oformat binary
+# LINK: b.o so.o -o %o --oformat elf
+# LINK: b.o so.o -o %o --oformat elf64-x86-64 --oformat=binary --oformat elf
+# LINK: b.o so.o -o %o --oformat foo
+# LINK: b.o so.o -o %o -T fmt.lds -z norelro
+# LINK: c.o so.o -o %o -T fmt2.lds
+# LINK: c.o so.o -o %o -T fmt2.lds --oformat elf
+# LINK: c.o so.o -o %o -T fmt3.lds
+# LINK: c.o so.o -o %o -T fmt4.lds --oformat binary
+# LINK: c.o so.o -o %o -T lma.lds --oformat binary -M
+# LINK: c.o so.o -o %o -T lma.lds
+# LINK: c.o so.o -o %o -T mem.lds --oformat binary -M
+# LINK: c.o so.o -o %o -T phdrs.lds --oformat binary
+# LINK: c.o so.o -o %o -T back.lds --oformat binary
+# LINK: c.o so.o -o %o -T hdr.lds --oformat binary
+# LINK: c.o so.o -o %o -T hdr.lds --oformat binary --compress-sections '*=zlib' --noinhibit-exec
+# LINK: c.o so.o -o %o -T hdr.lds --oformat binary -pie
+#--- b.s
+.globl _start
+_start:
+  .cfi_startproc
+  nop
+  call foo
+  mov %fs:tls1@tpoff, %eax
+  mov tls2@gottpoff(%rip), %rax
+  mov bssv(%rip), %eax
+  lea _end(%rip), %rax
+  lea __ehdr_start(%rip), %rax
+  lea __executable_start(%rip), %rax
+  lea etext(%rip), %rax
+  lea edata(%rip), %rax
+  lea __bss_start(%rip), %rax
+  lea __init_array_start(%rip), %rax
+  lea _DYNAMIC(%rip), %rax
+  mov foo@GOTPCREL(%rip), %rax
+  .cfi_endproc
+.weak _DYNAMIC
+.section .rodata,"a"
+.asciz "hello"
+.data
+d: .quad _start, d
+.bss
+bssv: .space 100
+.section .tdata,"awT",@progbits
+tls1: .long 5
+.section .tbss,"awT",@nobits
+tls2: .space 8
+.section .init_array,"aw",@init_array
+.quad _start
+.section .mysec,"a"
+.byte 0x11,0x22
+.section nonalloc,""
+.quad _start
+#--- c.s
+.globl _start
+_start:
+  nop
+  call foo
+  mov bssv(%rip), %eax
+  mov foo@GOTPCREL(%rip), %rax
+.section .rodata,"a"
+.asciz "hello"
+.data
+d: .quad _start, d
+.bss
+bssv: .space 100
+.section .mysec,"a"
+.byte 0x11,0x22
+.section nonalloc,""
+.quad _start
+#--- so.s
+.globl foo
+.type foo,@function
+foo: ret
+#--- bss.s
+.globl _start
+.bss
+_start: .space 64
+#--- fmt.lds
+OUTPUT_FORMAT(binary)
+#--- fmt2.lds
+OUTPUT_FORMAT("binary") OUTPUT_FORMAT(elf64-x86-64)
+SECTIONS { . = 0x1000 + SIZEOF_HEADERS; .text : { *(.text) } }
+#--- fmt4.lds
+OUTPUT_FORMAT(elf64-x86-64)
+SECTIONS { . = 0x1000; }
+#--- fmt3.lds
+OUTPUT_FORMAT(binary-freebsd)
+#--- lma.lds
+SECTIONS {
+  .text 0x100 : { *(.text) }
+  .mysec ALIGN(8) : AT(0x10) { *(.mysec*) LONG(0x11223344) }
+  .data 0x400 : AT(ADDR(.text) + 0x80) { *(.data) } =0x90909090
+  .nl 0x500 (NOLOAD) : { BYTE(1) }
+  .rodata : { *(.rodata) . = ALIGN(32); }
+  .bss : { *(.bss) }
+  end = .;
+}
+#--- mem.lds
+MEMORY {
+  rom (rx) : ORIGIN = 0x8000, LENGTH = 0x1000
+  ram (rw) : ORIGIN = 0x20000, LENGTH = 0x1000
+}
+SECTIONS {
+  .text : { *(.text) } > rom
+  .rodata : { *(.rodata) *(.mysec) } > rom
+  .data : { *(.data) } > ram AT> rom
+  .bss : { *(.bss) } > ram
+}
+#--- phdrs.lds
+PHDRS { text PT_LOAD; data PT_LOAD AT(0x9000); }
+SECTIONS {
+  . = 0x1000;
+  .text : { *(.text) } :text
+  .data : { *(.data) } :data
+}
+#--- back.lds
+SECTIONS {
+  .text 0x1000 : { *(.text) }
+  .data 0x1004 : { *(.data) }
+  .mysec 0x800 : { *(.mysec) }
+}
+#--- hdr.lds
+SECTIONS {
+  . = 0x1000 + SIZEOF_HEADERS;
+  .text : { *(.text) }
+  .data : { hdr = __ehdr_start; *(.data) QUAD(SIZEOF_HEADERS) }
+}

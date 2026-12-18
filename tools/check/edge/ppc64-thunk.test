@@ -1,0 +1,110 @@
+## PowerPC64 thunks: long branch thunks of REL24 and REL14 to globals, to
+## local labels and with addends, to a local entry point; their .branch_lt
+## entries and, in PIC links, R_PPC64_RELATIVE records next to the input's
+## (-z nocombreloc, -z pack-relative-relocs); R2 save stubs short, long and
+## past 34 bits; R12 setup stubs to non-PLT destinations; big-endian;
+## --emit-relocs; calls back from the far section.
+# TRIPLE: powerpc64le-linux-gnu
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=powerpc64-linux-gnu a.s -o a.be.o
+# LINK: a.o -o %o -T far.lds
+# LINK: a.be.o -o %o -T far.lds --emit-relocs
+# LINK: a.o -o %o -T far.lds -pie --no-power10-stubs
+# LINK: a.be.o -o %o -T far.lds -pie -z nocombreloc
+# LINK: a.o -o %o -T far.lds -pie -z pack-relative-relocs
+# LINK: a.o -o %o -T far.lds -shared
+## lld adds the entry of an R2 save stub past 34 bits after .branch_lt's
+## size is final: the stub loads from the slot past its end.
+# LINK: huge.o -o %o -T huge.lds
+# LINK: huge.o -o %o -T huge.lds -pie
+
+#--- far.lds
+SECTIONS {
+  .text 0x10000000 : { *(.text) }
+  .data : { *(.data) }
+  .far 0x14000000 : { *(.far) }
+}
+
+#--- huge.lds
+PHDRS {
+  text PT_LOAD;
+  far PT_LOAD;
+}
+SECTIONS {
+  .text 0x10000000 : { *(.text) } :text
+  .far 0x510000000 : { *(.far) } :far
+}
+
+#--- a.s
+.abiversion 2
+.globl _start
+.text
+_start:
+  bl farg
+  nop
+  bl farg
+  nop
+  bl farg+8
+  nop
+  bl .Lfarl
+  nop
+  bl farlep
+  nop
+  bc 12, 0, farg
+  nop
+  bl save
+  nop
+  bc 12, 0, save
+  nop
+  bl farsave
+  nop
+  bl farg@notoc
+  bl farlep@notoc
+  bl undefweak
+  nop
+  addis 3, 2, farg@got@ha
+  ld 3, farg@got@l(3)
+  blr
+save:
+  .localentry save, 1
+  blr
+.weak undefweak
+
+.data
+.quad _start
+.quad farg
+
+.section .far,"ax",@progbits
+.globl farg, farlep, farsave
+farg:
+  bl _start
+  nop
+  bl save
+  nop
+  blr
+.Lfarl:
+  blr
+farlep:
+  nop
+  nop
+  .localentry farlep, 8
+  blr
+farsave:
+  .localentry farsave, 1
+  blr
+
+#--- huge.s
+.abiversion 2
+.globl _start
+_start:
+  bl farsave
+  nop
+  bl farg
+  nop
+  blr
+.section .far,"ax",@progbits
+.globl farg, farsave
+farg:
+  blr
+farsave:
+  .localentry farsave, 1
+  blr

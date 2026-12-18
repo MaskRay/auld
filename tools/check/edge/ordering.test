@@ -1,0 +1,337 @@
+# TRIPLE: x86_64
+# PRE: for i in 1 2 3; do python3 gen.py $i > g$i.s && $TOOLS/llvm-mc -filetype=obj -triple=x86_64 g$i.s -o g$i.o; done
+# PRE: python3 gen.py order > ties.txt
+# PRE: python3 gen.py missing 60 > miss60.txt; python3 gen.py missing 200 > miss200.txt; python3 gen.py missing 5000 > miss5000.txt
+# PRE: python3 gen.py cg > cg.txt
+# PRE: printf 'f3\nf1\nl2\nabs\ncom2\nundef\nnosuch\ndead1\nstr\nl1\ngrp\nfile.c\nd2\n_start\ninit9\nl2\n' > ord.txt
+# PRE: printf 'f3 f1 10\nl1 f2 30\nf1 l2 5\nnosuch f1 1\nf1 nosuch2 1\nabs f1 7\ndead1 dead2 100\ndead2 dl 50\ngrp f3 9\nf2 f2 4\nf3 undef 8\n' > cgf.txt
+# PRE: printf 'f3 f1 10\nf1 10\nf2 f3 1\n' > cgbad.txt; printf 'f3 f1 x\n' > cgbad2.txt; printf ' f1 3\nf1  3\n' > cgempty.txt; printf 'f1  3\n f1 3\n' > cgempty2.txt
+# Symbol ordering file: kinds of symbols, warnings, ties of local names.
+# LINK: a.o b.o -o %o --symbol-ordering-file ord.txt
+# LINK: a.o b.o -o %o --symbol-ordering-file ord.txt --no-warn-symbol-ordering -M
+# LINK: a.o b.o -o %o --symbol-ordering-file ord.txt --gc-sections --print-gc-sections
+# LINK: a.o b.o -o %o --symbol-ordering-file ord.txt --unresolved-symbols=ignore-all
+# LINK: a.o b.o -o %o --symbol-ordering-file ord.txt -shared -Bsymbolic
+# LINK: a.o b.o -o %o --symbol-ordering-file ord.txt -pie -z keep-text-section-prefix
+# LINK: a.o b.o -o %o --symbol-ordering-file ord.txt -T s.lds
+# LINK: a.o b.o -o %o --symbol-ordering-file ord.txt -T discard.lds
+# LINK: a.o b.o g1.o -o %o --symbol-ordering-file ord.txt -T spill.lds --enable-non-contiguous-regions -M
+# LINK: a.o b.o g1.o -o %o --shuffle-sections '*=3' --call-graph-profile-sort=none -T spill.lds --enable-non-contiguous-regions -M
+# LINK: g3.o -o %o --symbol-ordering-file ties.txt -r
+# LINK: a.o b.o -o %o --symbol-ordering-file ord.txt --emit-relocs
+# LINK: a.o b.o -o %o --symbol-ordering-file ord.txt --wrap f1 --defsym __wrap_f1=f3 --defsym f9=f2
+# LINK: g1.o g2.o g3.o a.o b.o -o %o --symbol-ordering-file ties.txt
+# LINK: g3.o a.o g2.o b.o g1.o -o %o --symbol-ordering-file ties.txt --gc-sections -e g1_0
+# LINK: g1.o g2.o g3.o a.o b.o -o %o --symbol-ordering-file miss60.txt
+# LINK: g1.o g2.o g3.o a.o b.o -o %o --symbol-ordering-file miss200.txt
+# LINK: g1.o g2.o g3.o a.o b.o -o %o --symbol-ordering-file miss5000.txt
+# LINK: g1.o g2.o g3.o a.o b.o -o %o --symbol-ordering-file miss5000.txt --symbol-ordering-file miss200.txt --fatal-warnings
+# Linker-defined symbols, a copy-relocated symbol, a versioned symbol.
+# PRE: printf '_GLOBAL_OFFSET_TABLE_\n_DYNAMIC\n__bss_start\n_end\n__ehdr_start\n_etext\n__init_array_start\n__start_cid\n__stop_cid\n__rela_iplt_start\ncopied\nsofn\nvsym\nvsym2\ncom1\n__dso_handle\nlf\nscr\n' > lds.txt
+# PRE: $LD -shared so.o -o so.so --version-script so.ver
+# LINK: syn.o so.so -o %o --symbol-ordering-file lds.txt
+# LINK: syn.o so.o -o %o --symbol-ordering-file lds.txt -shared -Bsymbolic -z notext --version-script so.ver
+# LINK: syn.o so.so -o %o --symbol-ordering-file lds.txt -T syn.lds --unresolved-symbols=ignore-all
+# LINK: syn.o so.so -o %o --call-graph-ordering-file lcg.txt
+# LINK: syn.o so.so -o %o --shuffle-sections '*=5' --call-graph-profile-sort=none
+# LINK: syn.o so.so -o %o --shuffle-sections '*=6' --randomize-section-padding=5 --call-graph-profile-sort=none
+# LINK: syn.o so.so a.o g1.o -o %o --shuffle-sections '*=7' --randomize-section-padding=5 --call-graph-profile-sort=none -z nocopyreloc --noinhibit-exec
+# Shuffle: dead and discarded sections, synthetic sections, several patterns.
+# LINK: a.o b.o g1.o -o %o --shuffle-sections '*=1'
+# LINK: a.o b.o g1.o -o %o --shuffle-sections '*=1' --call-graph-profile-sort=none
+# LINK: a.o b.o g1.o -o %o --shuffle-sections '*=1' --gc-sections --call-graph-profile-sort=none
+# LINK: a.o b.o g1.o -o %o --shuffle-sections '*=7' --gc-sections -pie --call-graph-profile-sort=none
+# LINK: a.o b.o g1.o -o %o --shuffle-sections '*=7' -shared -Bsymbolic -z nosectionheader --call-graph-profile-sort=none
+# LINK: a.o b.o g1.o -o %o --shuffle-sections '*=-1' --gc-sections -M --call-graph-profile-sort=none
+# LINK: a.o b.o g1.o -o %o --shuffle-sections '.text*=3' --shuffle-sections '.data*=-1' --shuffle-sections '.t*=11' --call-graph-profile-sort=none
+# LINK: a.o b.o g1.o -o %o --shuffle-sections '*=5' -T s.lds --call-graph-profile-sort=none
+# LINK: a.o b.o g1.o -o %o --shuffle-sections '*=5' -T discard.lds --call-graph-profile-sort=none
+# LINK: a.o b.o g1.o -o %o --shuffle-sections '*=5' -s --call-graph-profile-sort=none
+# LINK: a.o b.o g1.o -o %o --shuffle-sections '*=5' --gdb-index --gc-sections --call-graph-profile-sort=none
+# LINK: a.o b.o g1.o -o %o --shuffle-sections '*=6' --gdb-index --call-graph-profile-sort=none
+# LINK: a.o b.o g1.o -o %o --shuffle-sections '*=5' --gdb-index --gc-sections -T discard.lds --call-graph-profile-sort=none
+# LINK: a.o b.o g1.o -o %o --shuffle-sections '*=5' --gdb-index --gc-sections --emit-relocs --call-graph-profile-sort=none
+# LINK: a.o b.o g1.o -o %o --shuffle-sections '*=5' -S --gc-sections --call-graph-profile-sort=none
+# LINK: a.o b.o g1.o -o %o --shuffle-sections '*=9' --symbol-ordering-file ord.txt --call-graph-profile-sort=none
+# LINK: g3.o -o %o --shuffle-sections '*=9' -r --call-graph-profile-sort=none
+# LINK: a.o b.o g1.o -o %o --shuffle-sections '*=9' --emit-relocs --call-graph-profile-sort=none
+# LINK: a.o b.o g1.o -o %o --shuffle-sections '.init_array*=4' --shuffle-sections '.bss*=2' -format=binary bin.txt --call-graph-profile-sort=none
+# Call graph profile sections.
+# LINK: a.o b.o g1.o g2.o -o %o
+# LINK: a.o b.o g1.o g2.o -o %o --call-graph-profile-sort=hfsort
+# LINK: a.o b.o g1.o g2.o -o %o --call-graph-profile-sort=cdsort
+# LINK: a.o b.o g1.o g2.o -o %o --call-graph-profile-sort=none
+# LINK: a.o b.o g1.o g2.o -o %o --no-call-graph-profile-sort
+# LINK: a.o b.o g1.o g2.o -o %o --call-graph-profile-sort=hfsort --gc-sections --print-symbol-order=-
+# LINK: a.o b.o g1.o g2.o -o %o --call-graph-profile-sort=cdsort --gc-sections --print-symbol-order=-
+# LINK: a.o b.o g1.o g2.o -o %o --call-graph-profile-sort=hfsort --print-symbol-order=-
+# LINK: a.o b.o g1.o g2.o -o %o --call-graph-profile-sort=hfsort --print-symbol-order=/nonexistent/x
+# LINK: a.o b.o g1.o g2.o -o %o --call-graph-profile-sort=hfsort --symbol-ordering-file ord.txt
+# LINK: a.o b.o g1.o g2.o -o %o --call-graph-profile-sort=cdsort --symbol-ordering-file ties.txt --gc-sections
+# LINK: a.o b.o g1.o g2.o -o %o --call-graph-profile-sort=hfsort --symbol-ordering-file ties.txt --gc-sections
+# LINK: a.o b.o g1.o g2.o -o %o --call-graph-profile-sort=hfsort -T s.lds
+# LINK: a.o b.o g1.o g2.o -o %o --call-graph-profile-sort=cdsort -T discard.lds
+# LINK: a.o b.o g1.o g2.o -o %o --call-graph-profile-sort=cdsort --emit-relocs
+# LINK: a.o b.o g1.o g2.o -o %o --call-graph-profile-sort=cdsort --shuffle-sections '*=2'
+# LINK: a.o b.o g1.o g2.o -o %o --call-graph-profile-sort=hfsort -shared -Bsymbolic
+# LINK: a.o b.o g1.o g2.o norel.o -o %o
+# LINK: a.o b.o g1.o g2.o badcount.o -o %o
+# LINK: a.o b.o g1.o g2.o badent.o -o %o
+# LINK: a.o b.o g1.o g2.o badsym.o -o %o
+# Call graph ordering file.
+# LINK: a.o b.o -o %o --call-graph-ordering-file cgf.txt
+# LINK: a.o b.o -o %o --call-graph-ordering-file cgf.txt --call-graph-profile-sort=hfsort --print-symbol-order=-
+# LINK: a.o b.o -o %o --call-graph-ordering-file cgf.txt --call-graph-profile-sort=hfsort --gc-sections --print-symbol-order=-
+# LINK: a.o b.o -o %o --call-graph-ordering-file cgf.txt --gc-sections
+# LINK: a.o b.o -o %o --call-graph-ordering-file cgf.txt --no-warn-symbol-ordering
+# LINK: a.o b.o -o %o --call-graph-ordering-file cgf.txt --call-graph-profile-sort=none
+# LINK: a.o b.o -o %o --call-graph-ordering-file cgf.txt -T discard.lds
+# LINK: g3.o -o %o --call-graph-ordering-file cg.txt -r
+# LINK: a.o b.o -o %o --call-graph-ordering-file cgf.txt --unresolved-symbols=ignore-all
+# LINK: a.o b.o -o %o --call-graph-ordering-file cgbad.txt
+# LINK: a.o b.o -o %o --call-graph-ordering-file cgbad2.txt
+# LINK: a.o b.o -o %o --call-graph-ordering-file cgempty.txt
+# LINK: a.o b.o -o %o --call-graph-ordering-file cgempty2.txt
+# LINK: a.o b.o -o %o --call-graph-ordering-file nonexistent.txt
+# LINK: g1.o g2.o g3.o a.o b.o -o %o --call-graph-ordering-file cg.txt --call-graph-profile-sort=hfsort --print-symbol-order=-
+# LINK: g1.o g2.o g3.o a.o b.o -o %o --call-graph-ordering-file cg.txt --call-graph-profile-sort=cdsort
+# LINK: g1.o g2.o g3.o a.o b.o -o %o --call-graph-ordering-file cg.txt --call-graph-profile-sort=cdsort --gc-sections -e g1_0
+# LINK: g1.o g2.o g3.o a.o b.o -o %o --call-graph-ordering-file cg.txt --symbol-ordering-file ties.txt --gc-sections -e g1_0
+# With ICF: a folded section orders as the kept one.
+# LINK: g1.o g2.o g3.o a.o b.o -o %o --symbol-ordering-file ties.txt --icf=all --print-icf-sections
+# LINK: g3.o a.o g2.o b.o g1.o -o %o --symbol-ordering-file ord.txt --icf=all --gc-sections -e g1_0
+# LINK: a.o b.o g1.o g2.o -o %o --call-graph-profile-sort=hfsort --icf=all --print-symbol-order=-
+# LINK: a.o b.o g1.o g2.o -o %o --call-graph-profile-sort=cdsort --icf=all --gc-sections --print-symbol-order=-
+# LINK: g1.o g2.o g3.o a.o b.o -o %o --call-graph-ordering-file cg.txt --icf=all --print-symbol-order=-
+# LINK: a.o b.o g1.o -o %o --shuffle-sections '*=5' --icf=all --call-graph-profile-sort=none
+# LINK: a.o b.o g1.o g2.o -o %o --icf=safe -pie --emit-relocs
+#--- gen.py
+import sys
+x = 12345
+def rnd(n):
+    global x
+    x = (x * 6364136223846793005 + 1442695040888963407) & (2**64 - 1)
+    return (x >> 33) % n
+what = sys.argv[1]
+if what == "order":
+    # Local names that three files share, global ones, in a scrambled order.
+    names = [f"loc{i}" for i in range(0, 60, 2)] + [f"g{f}_{i}" for f in (1, 2, 3) for i in range(0, 60, 3)]
+    for i in range(len(names) - 1, 0, -1):
+        j = rnd(i + 1)
+        names[i], names[j] = names[j], names[i]
+    print("\n".join(names))
+elif what == "missing":
+    n = int(sys.argv[2])
+    print("\n".join(f"missing_{rnd(1 << 30):x}_{i}" if i % 7 else f"g2_{i % 60}" for i in range(n)))
+elif what == "cg":
+    for i in range(400):
+        a, b = rnd(3) + 1, rnd(3) + 1
+        s = [f"g{a}_{rnd(60)}", f"g{b}_{rnd(60)}", f"loc{rnd(60)}", "f1", "dead1"]
+        print(s[rnd(3)], s[rnd(5)], rnd(1000) if rnd(10) else 0)
+else:
+    f = int(what)
+    for i in range(60):
+        size = 1 + rnd(40) if rnd(8) else 0
+        print(f'.section .text.g{f}_{i},"ax",@progbits\n.globl g{f}_{i}\ng{f}_{i}:\n.fill {size},1,0x90')
+        print(f'.section .text.loc{i},"ax",@progbits\nloc{i}:\n.fill {1 + rnd(30)},1,0xcc')
+        if f < 3:
+            print(f".cg_profile g{f}_{i}, g{f}_{rnd(60)}, {rnd(500)}")
+            print(f".cg_profile loc{rnd(60)}, g{f}_{i}, {rnd(90)}")
+            print(f".cg_profile g{f}_{rnd(60)}, loc{i}, {rnd(3)}")
+    if f == 1:
+        print(".cg_profile g1_3, g2_4, 77\n.cg_profile g2_5, g1_6, 78")
+#--- a.s
+.file "file.c"
+.globl _start, f1, f2, f3, abs, d1, d2, str, grp, dead1, dead2, init9
+.weak undef
+.comm com1,8,8
+.comm com2,16,16
+abs = 42
+.section .text.f1,"ax",@progbits
+f1: call undef@PLT; ret
+.section .text.f2,"ax",@progbits
+f2: ret; nop
+.section .text.l1,"ax",@progbits
+l1: nop; nop; ret
+.section .text._start,"ax",@progbits
+_start: call f1; call l1; call f3; call grp; lea str(%rip), %rax; lea com1(%rip), %rax; lea d2(%rip), %rax
+.section .text.f3,"ax",@progbits
+f3: call l2; ret
+.section .text.l2,"ax",@progbits
+l2: ret
+.section .text.dead1,"ax",@progbits
+dead1: call dead2; ret
+.section .text.dead2,"ax",@progbits
+dead2: call dl; nop; nop; ret
+.section .text.dl,"ax",@progbits
+dl: ret
+.section .text.empty,"ax",@progbits
+.section .text.hot.h,"ax",@progbits
+h: ret
+.section .text.grp,"axG",@progbits,grp,comdat
+.weak grp
+grp: call gl; ret
+.section .text.gl,"axG",@progbits,grp,comdat
+gl: ret
+.section .rodata.str,"aMS",@progbits,1
+str: .asciz "hello"
+.section .data.d1,"aw",@progbits
+d1: .quad f2
+.section .data.d2,"aw",@progbits
+d2: .quad l1
+.section .data.d3,"aw",@progbits
+.quad 3
+.section .init_array.9,"aw",@init_array
+init9: .quad f1
+.section .init_array.5,"aw",@init_array
+.quad f2
+.section .init_array,"aw",@init_array
+.quad f3
+.section .bss.b1,"aw",@nobits
+.space 8
+.section .bss.b2,"aw",@nobits
+.space 4
+.section .debug_x,"",@progbits
+.quad f1
+.cg_profile f1, f2, 100
+.cg_profile l1, f2, 30
+.cg_profile f3, l2, 50
+.cg_profile _start, f1, 20
+.cg_profile dead1, dead2, 200
+.cg_profile dead2, dl, 150
+.cg_profile dl, dead1, 5
+.cg_profile f2, abs, 5
+.cg_profile f2, undef, 5
+.cg_profile grp, f3, 9
+.cg_profile gl, grp, 12
+.cg_profile f1, d1, 3
+.cg_profile h, f1, 60
+.cg_profile f2, f2, 60
+.cg_profile str, d1, 60
+#--- b.s
+.globl b1, b2, grp
+.section .text.b1,"ax",@progbits
+b1: call l2; ret
+.section .text.l2,"ax",@progbits
+l2: nop; ret
+.section .text.l1,"ax",@progbits
+l1: ret
+.section .text.b2,"ax",@progbits
+b2: call f1; call com2@PLT; ret
+.section .text.grp,"axG",@progbits,grp,comdat
+.weak grp
+grp: call gl; ret
+.section .text.gl,"axG",@progbits,grp,comdat
+gl: nop; ret
+.section .data.e1,"aw",@progbits
+.quad b1
+.section .init_array.7,"aw",@init_array
+.quad b1
+.section .text.z,"ax",@progbits
+.section .debug_gnu_pubnames,"",@progbits
+.quad b1
+.section .debug_gnu_pubtypes,"",@progbits
+.long 0
+.cg_profile b1, l2, 40
+.cg_profile l1, b1, 41
+.cg_profile b2, f1, 42
+.cg_profile gl, b2, 43
+.cg_profile grp, b2, 44
+.cg_profile b2, f3, 0
+#--- norel.s
+.section .llvm.call-graph-profile,"eM",@llvm_call_graph_profile,8
+.quad 5
+.quad 6
+#--- badcount.s
+.globl q1, q2
+q1: nop
+q2: nop
+.section .llvm.call-graph-profile,"eM",@llvm_call_graph_profile,8
+.quad 5
+.reloc 0, R_X86_64_NONE, q1
+#--- badent.s
+.section .llvm.call-graph-profile,"e",@llvm_call_graph_profile
+.quad 5
+#--- badsym.s
+.globl r1
+r1: nop
+.section .llvm.call-graph-profile,"eM",@llvm_call_graph_profile,8
+.quad 5
+.reloc 0, R_X86_64_NONE, r1
+.reloc 0, R_X86_64_NONE, r1+0x7fffffff00000000
+#--- syn.s
+.globl _start
+.section .text._start,"ax",@progbits
+_start:
+  lea _GLOBAL_OFFSET_TABLE_(%rip), %rax
+  lea _DYNAMIC(%rip), %rax
+  lea __bss_start(%rip), %rax
+  lea _end(%rip), %rax
+  lea __ehdr_start(%rip), %rax
+  lea _etext(%rip), %rax
+  lea __init_array_start(%rip), %rax
+  lea __start_cid(%rip), %rax
+  lea __stop_cid(%rip), %rax
+  lea __dso_handle(%rip), %rax
+  movq copied, %rax
+  call sofn@PLT
+  call vsym@PLT
+.section .text.lf,"ax",@progbits
+lf: ret
+.section .text.g,"ax",@progbits
+.globl g
+g: ret
+.section cid,"a",@progbits
+.quad 1
+.section .bss.x,"aw",@nobits
+.space 8
+.comm com1,8,8
+#--- so.s
+.globl copied, sofn, vsym, vsym2
+.type copied,@object
+.type sofn,@function
+.type vsym,@function
+.data
+copied: .quad 5
+.size copied, 8
+.text
+sofn: ret
+vsym: ret
+vsym2: ret
+#--- so.ver
+V1 { global: vsym; };
+V2 { global: vsym2; };
+#--- lcg.txt
+_GLOBAL_OFFSET_TABLE_ g 5
+_DYNAMIC lf 4
+copied g 3
+g sofn 2
+_end g 1
+__start_cid g 1
+g com1 7
+#--- syn.lds
+SECTIONS {
+  .text : { *(.text.*) scr = .; *(.text) }
+  .bss : { *(.bss .bss.*) *(COMMON) }
+}
+#--- bin.txt
+binary data here
+#--- s.lds
+SECTIONS {
+  .text : { *(.text._start) *(.text.f* .text.l*) . = . + 3; *(.text.g*) *(.text .text.*) }
+  .data : { *(.data.d*) BYTE(1) *(.data .data.*) }
+  .init_array : { *(.init_array .init_array.*) }
+}
+#--- spill.lds
+MEMORY { a : ORIGIN = 0x10000, LENGTH = 0x200  b : ORIGIN = 0x20000, LENGTH = 0x100000 }
+SECTIONS {
+  .first : { *(.text._start) } > b
+  .a : { *(.text.f* .text.l* .text.g1_1*) } > a
+  .b : { *(.text.f* .text.l* .text.*) } > b
+  .data : { *(.data .data.*) } > b
+}
+#--- discard.lds
+SECTIONS {
+  .text : { *(.text .text.*) }
+  /DISCARD/ : { *(.text.f2) *(.text.l1) *(.data.d1) *(.comment) }
+}

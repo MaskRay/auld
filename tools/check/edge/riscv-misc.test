@@ -1,0 +1,194 @@
+## .eh_frame and debug sections of relaxed code (ADD/SUB pairs, ULEB128
+## pairs), -r with synthesized R_RISCV_ALIGN, and the errors of the apply.
+# TRIPLE: riscv64
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=riscv64 -mattr=+c,+relax eh.s -o ehc.o
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=riscv32 -mattr=+relax eh.s -o eh32.o
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=riscv64 -mattr=+relax -crel eh.s -o ehcrel.o
+# PRE: $LD -r al1.o al2.o al3.o -o al.ro
+# LINK: eh.o -o %o
+# LINK: eh.o -o %o --no-relax --eh-frame-hdr
+# LINK: eh.o -o %o --eh-frame-hdr --emit-relocs
+# LINK: eh.o -o %o --eh-frame-hdr --gc-sections -pie
+# LINK: eh.o -o %o --eh-frame-hdr -shared --icf=all
+# LINK: eh.o -o %o -r
+# LINK: eh.o -o %o --gdb-index
+# LINK: ehc.o -o %o --eh-frame-hdr --emit-relocs
+# LINK: eh32.o -o %o --eh-frame-hdr --emit-relocs
+# LINK: eh32.o -o %o -r
+# LINK: ehcrel.o -o %o --eh-frame-hdr
+# LINK: ehcrel.o -o %o --emit-relocs
+# LINK: ehcrel.o -o %o -r
+# LINK: ehcrel.o eh.o -o %o -r
+## -r: sections of alignment 4 and more after the first one with a RELAX.
+# LINK: al1.o al2.o al3.o -o %o -r
+# LINK: al2.o al1.o al3.o al2.o -o %o -r
+# LINK: al1.o al2.o al3.o -o %o -r --no-relax
+# LINK: al1.o al2.o al3.o -o %o
+# LINK: al.ro -o %o
+# LINK: al.ro -o %o --emit-relocs
+## Errors.
+# LINK: err1.o -o %o
+# LINK: err2.o -o %o
+# LINK: err2.o -o %o --no-relax
+# LINK: err3.o -o %o -T far.lds
+# LINK: err3.o -o %o -T far.lds --noinhibit-exec
+# LINK: err4.o -o %o
+
+#--- far.lds
+SECTIONS {
+  .text 0x10000 : { *(.text) }
+  .eh_frame 0x20000 : { *(.eh_frame) }
+  .far 0x100000000 : { *(.far) }
+}
+
+#--- eh.s
+.option relax
+.globl _start, fn1, fn2
+.text
+.type _start,@function
+_start:
+  .cfi_startproc
+  call fn1
+  .cfi_def_cfa_offset 16
+  call fn2
+.L1:
+  nop
+.L2:
+  ret
+  .cfi_endproc
+.size _start, .-_start
+.section .text.fn1,"ax"
+.type fn1,@function
+fn1:
+  .cfi_startproc
+  .cfi_lsda 0x1b, .Lexc
+  call fn2
+.Lcs:
+  call fn2
+.Lce:
+  ret
+  .cfi_endproc
+.size fn1, .-fn1
+.section .text.fn2,"ax"
+.type fn2,@function
+fn2:
+  .cfi_startproc
+  ret
+  .cfi_endproc
+.size fn2, .-fn2
+.section .text.empty,"ax"
+.type empty,@function
+empty:
+  .cfi_startproc
+  .cfi_endproc
+.section .text.dead,"ax"
+dead:
+  .cfi_startproc
+  call fn2
+  ret
+  .cfi_endproc
+.section .gcc_except_table,"a"
+.Lexc:
+  .byte 0xff, 0xff, 0x01
+  .uleb128 .Lcs - fn1
+  .uleb128 .Lce - .Lcs
+  .byte 0, 0
+.section .debug_info,"",@progbits
+  .dc.a _start, dead
+  .uleb128 .L2 - .L1
+  .uleb128 .Lce - .Lcs
+  .word .L2 - .L1
+  .half .L2 - .L1
+  .byte .L2 - .L1
+.section .debug_rnglists,"",@progbits
+  .dc.a dead
+  .uleb128 .L2 - _start
+
+#--- al1.s
+.option relax
+.globl _start
+_start:
+  call fn
+  ret
+.section .text.a,"ax"
+.p2align 3
+fn: ret
+
+#--- al2.s
+.text
+.p2align 4
+  ret
+.section .text.a,"ax"
+.p2align 2
+  ret
+.section .text.b,"ax"
+  ret
+
+#--- al3.s
+.option relax
+.text
+.p2align 3
+  call _start
+.section .text.b,"ax"
+.p2align 5
+  call _start
+
+#--- err1.s
+.globl _start
+_start:
+1:auipc a0, %pcrel_hi(_start)
+  .reloc ., R_RISCV_PCREL_LO12_I, und
+  addi a0, a0, 0
+  .reloc ., R_RISCV_PCREL_LO12_I, abs
+  addi a0, a0, 0
+  .reloc ., R_RISCV_PCREL_LO12_I, other
+  addi a0, a0, 0
+  .reloc ., R_RISCV_PCREL_LO12_S, _start + 8
+  sw a0, 0(a0)
+  .reloc ., R_RISCV_PCREL_LO12_I, 1b + 4
+  addi a0, a0, 0
+  .reloc ., R_RISCV_PCREL_LO12_I, 1b
+  addi a0, a0, 0
+.weak und
+abs = 5
+.section .text.other,"ax"
+other: ret
+
+#--- err2.s
+.option relax
+.globl _start
+_start:
+  nop
+  .reloc ., R_RISCV_ALIGN, 2
+  nop
+  .reloc ., R_RISCV_SET_ULEB128, _start
+  .byte 0
+  .reloc ., R_RISCV_NONE, 300
+
+#--- err3.s
+.globl _start
+_start:
+  .cfi_startproc
+  call far
+  j far
+  beqz a0, far
+  .cfi_endproc
+.section .far,"ax"
+far:
+  .cfi_startproc
+  ret
+  .cfi_endproc
+.data
+  .word far - .
+
+#--- err4.s
+.globl _start
+_start:
+  .reloc ., R_RISCV_VENDOR, QUALCOMM
+  .reloc ., R_RISCV_CUSTOM192, _start
+  .reloc ., R_RISCV_VENDOR, QUALCOMM
+  .reloc ., R_RISCV_NONE, _start
+  .reloc ., R_RISCV_TLS_DTPREL64, _start
+  .reloc ., R_RISCV_COPY, _start
+  .reloc ., R_RISCV_CUSTOM255, _start
+  ret

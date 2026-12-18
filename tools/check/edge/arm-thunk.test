@@ -1,0 +1,109 @@
+## Range extension and interworking thunks: big-endian with and without
+## --be8 (long thunks of v4T and v5 put $a and $d in a Thumb thunk); branches
+## to local labels, also with addends (keyed apart, but the thunk ignores the
+## addend); --emit-relocs; position-independent thunks.
+# TRIPLE: armv7a-linux-gnueabi
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=armv7aeb-linux-gnueabi v7.s -o v7.be.o
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=armv4t-none-eabi --arm-add-build-attributes old.s -o v4t.o
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=armv4teb-none-eabi --arm-add-build-attributes old.s -o v4t.be.o
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=armv5teb-none-eabi --arm-add-build-attributes old.s -o v5.be.o
+# LINK: v7.o -o %o -T far.lds
+# LINK: v7.o -o %o -T far.lds --pic-veneer --emit-relocs
+# LINK: v7.be.o -o %o -T far.lds --emit-relocs
+# LINK: v7.be.o -o %o -T far.lds --be8 --pic-veneer
+# LINK: v4t.o -o %o -T far.lds
+# LINK: v4t.o -o %o -T far.lds --pie
+# LINK: v4t.be.o -o %o -T far.lds --be8
+# LINK: v4t.be.o -o %o -T far.lds --be8 --pie
+# LINK: v5.be.o -o %o -T far.lds --be8
+
+#--- far.lds
+SECTIONS {
+  .text 0x10000 : { *(.text) }
+  .far 0x4010000 : { *(.far) }
+}
+
+#--- v7.s
+.syntax unified
+.eabi_attribute 6, 10
+.eabi_attribute 7, 65
+.text
+.globl _start
+.type _start, %function
+_start:
+  bl far_arm
+  bl far_thumb
+  b far_arm
+  bl .Lfar_local
+  bl .Lfar_local2
+## .Lfar + 8 and .Lfar + 12.
+.reloc ., R_ARM_CALL, .Lfar
+.inst 0xeb000000
+.reloc ., R_ARM_CALL, .Lfar
+.inst 0xeb000001
+.thumb
+.type tfun, %function
+tfun:
+  bl far_arm
+  bl .Lfar_local
+.reloc ., R_ARM_THM_CALL, .Lfar
+.inst.w 0xf000f802
+  b.w far_thumb
+  beq.w near_arm
+.arm
+.type near_arm, %function
+near_arm:
+  bx lr
+
+.section .far, "ax", %progbits
+.globl far_arm, far_thumb
+.type far_arm, %function
+.Lfar:
+far_arm:
+  bx lr
+  nop
+.Lfar_local:
+  bx lr
+.Lfar_local2:
+  bx lr
+.thumb
+.type far_thumb, %function
+far_thumb:
+  bx lr
+
+#--- old.s
+.syntax unified
+.text
+.globl _start
+.type _start, %function
+_start:
+  bl far_arm
+  bl far_thumb
+  b far_arm
+  bl .Lfar_local
+.reloc ., R_ARM_CALL, .Lfar
+.inst 0xeb000001
+.thumb
+.type tfun, %function
+tfun:
+  bl far_arm
+  bl near_arm
+  bl far_thumb
+.arm
+.type near_arm, %function
+near_arm:
+  bx lr
+
+.section .far, "ax", %progbits
+.globl far_arm, far_thumb
+.type far_arm, %function
+.Lfar:
+far_arm:
+  bx lr
+  nop
+.Lfar_local:
+  bx lr
+.thumb
+.type far_thumb, %function
+far_thumb:
+  bx lr

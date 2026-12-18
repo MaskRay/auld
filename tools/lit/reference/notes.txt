@@ -1,0 +1,38 @@
+Oracle reference for lld/test/ELF: /tmp/out/custom1/bin/ld.lld run by
+tools/lit/run.py with llvm_tools_dir /data/code/auld/build-llvm-tools/bin
+(X86+AArch64+RISCV+ARM+PowerPC). info.txt is that run's own record; regenerate as run.py --help
+says. With the host-only tools (/tmp/out/custom1/bin) the lists are
+1299 pass, 0 fail, 760 unsupported (counted before LTO tests became goals).
+
+LTO tests are goals: auld links bitcode through auld-lto.so, built against
+LLVM at the oracle's revision (80abcaa9d153) with X86, AArch64, RISCV, ARM
+and PowerPC.
+The oracle links Polly and the plugin does not: -mllvm -polly options and
+the "Did you mean" hints of unknown -mllvm options differ.
+
+fail.txt (12, all LTO). tools/lit/run.py --mode diff does not compare them.
+- ELF/deplibs-lto.s, ELF/lto/aarch64.ll, ELF/lto/aarch64-pac-got-func.ll,
+  ELF/lto/lazy-debug.ll: the tools dir makes the aarch64 feature available,
+  but the oracle has only the X86 code generator ("No available targets are
+  compatible with triple aarch64"). auld passes them.
+- ELF/lto/riscv.ll, ELF/lto/riscv-attributes.ll, ELF/lto/riscv-target-abi.ll:
+  the same for riscv32 and riscv64. auld passes them.
+- ELF/lto/arm.ll, ELF/lto/arm-rtlibcall.ll, ELF/lto/arm-wrap-personality.ll:
+  the same for armv7.
+- ELF/lto/ppc.ll, ELF/common-archive-lookup.s: the same for powerpc,
+  powerpcle and powerpc64le.
+
+The tools dir must be at the oracle's LLVM revision: bitcode from a newer
+opt/llvm-as is read differently by the oracle's and the plugin's libraries
+(8 commits later already failed three LTO tests with "Invalid function
+record" and a missing COMDAT detail).
+
+Goal tests that are unsupported here (10): UNSUPPORTED: zlib / zstd
+(compress-sections-err.s, compressed-input-err-zlib.s,
+compressed-input-err-zstd.s), Windows-only tests
+(error-handling-script-windows.bat, link-open-file.test,
+reproduce-windows2.s), REQUIRES: plugins, examples
+(lto/ltopasses-extension.ll, lto/pre-codegen-plugin.ll) and REQUIRES: asserts
+(lto/stats-file-option.ll, lto/verify-invalid.ll).
+
+nongoal.txt is written by tools/lit/nongoal.py (rules in its header).

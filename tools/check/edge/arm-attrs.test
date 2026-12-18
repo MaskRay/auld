@@ -1,0 +1,260 @@
+## .ARM.attributes: which section is kept, features from several files and
+## archive members, VFP-args conflicts, malformed sections, diagnostics in
+## file order, sections in dropped COMDAT groups (lld reads them, and keeps the
+## first even there), symbols defined in a dropped attributes section.
+# TRIPLE: armv7a-linux-gnueabi
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=thumbv7m-none-eabi --arm-add-build-attributes call.s -o callm.o
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=armv7aeb-linux-gnueabi hard.s -o hard.be.o
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=armv7aeb-linux-gnueabi bad1.s -o bad1.be.o
+# PRE: $LD -shared so.o -o so.so -soname so.so
+# PRE: rm -f lib.a && $TOOLS/llvm-ar rcs lib.a v7a.o hard.o
+# LINK: callm.o so.so -o %o
+# LINK: callm.o v7a.o so.so -o %o
+# LINK: callm.o lib.a so.so -o %o
+# LINK: callm.o lib.a so.so -o %o -u v7afn
+# LINK: callm.o -u v7afn --start-lib v7a.o --end-lib so.so -o %o
+# LINK: hard.o soft.o -o %o
+# LINK: soft.o hard.o -o %o --noinhibit-exec
+# LINK: hard.o soft.o tool.o -o %o
+# LINK: tool.o hard.o -o %o
+# LINK: compat.o hard.o -o %o
+# LINK: hard.o vfp5.o -o %o
+# LINK: hard.be.o -o %o
+# LINK: hard.be.o -o %o --be8
+# LINK: hard.o hard.be.o -o %o
+# LINK: bad1.o hard.o -o %o
+# LINK: bad2.o hard.o -o %o
+# LINK: bad3.o hard.o -o %o
+# LINK: bad4.o hard.o -o %o
+# LINK: bad5.o hard.o -o %o
+# LINK: bad6.o hard.o -o %o
+# LINK: bad7.o -o %o
+# LINK: bad1.be.o -o %o
+# LINK: bad1.o hard.o -o %o -r
+# LINK: two.o soft.o -o %o
+# LINK: two.o -o %o -r
+# LINK: grp.o grp2.o -o %o
+# LINK: grp.o grp2.o -o %o -r
+# LINK: hard.o soft.o -o %o -r
+# LINK: hard.o soft.o bad1.o -o %o
+# LINK: hard.o soft.o bad1.o -o %o --noinhibit-exec
+# LINK: hard.o vfp5.o bad5.o -o %o
+# LINK: hard.o -o %o --gc-sections
+# LINK: hard.o -o %o --emit-relocs -shared
+## The first attributes section is in a group that an earlier file kept
+## without one: lld still keeps it.
+# LINK: grpn.o grp.o -o %o
+# LINK: grpn.o grp.o -o %o -r
+## Symbols in an attributes section that is not the first: discarded.
+# LINK: syma.o symb.o -o %o
+# LINK: syma.o symb.o -o %o -r
+# LINK: syma.o symb.o -o %o --emit-relocs
+# LINK: syma.o symb.o -o %o -shared
+# LINK: symb.o syma.o -o %o
+# LINK: syma.o symc.o -o %o
+# LINK: syma.o symc.o -o %o -shared --noinhibit-exec
+
+#--- so.s
+.globl sfn
+.type sfn,%function
+sfn: bx lr
+
+#--- call.s
+.syntax unified
+.thumb
+.globl _start
+.type _start,%function
+_start:
+  bl sfn
+  bl v7afn
+  bx lr
+.weak v7afn
+
+#--- v7a.s
+.syntax unified
+.eabi_attribute 6, 10
+.eabi_attribute 8, 1
+.eabi_attribute 9, 2
+.globl v7afn
+.type v7afn,%function
+v7afn: bx lr
+
+#--- hard.s
+.eabi_attribute 6, 10
+.eabi_attribute 28, 1
+.globl _start, hardfn
+.type hardfn,%function
+hardfn:
+_start:
+  bx lr
+
+#--- soft.s
+.eabi_attribute 6, 1
+.eabi_attribute 28, 0
+.eabi_attribute 9, 1
+.eabi_attribute 8, 1
+
+#--- tool.s
+.eabi_attribute 28, 2
+
+#--- compat.s
+.eabi_attribute 28, 3
+.eabi_attribute 5, "cortex-a8"
+
+#--- vfp5.s
+.eabi_attribute 28, 5
+
+#--- bad1.s
+## A subsection length past the end.
+.section .ARM.attributes,"",%0x70000003
+.byte 0x41
+.word 100
+.asciz "aeabi"
+.byte 1
+.word 7
+.byte 6, 10
+
+#--- bad2.s
+## Format version other than 'A'.
+.section .ARM.attributes,"",%0x70000003
+.byte 0x42
+.word 15
+.asciz "aeabi"
+.byte 1
+.word 5
+.byte 6, 10
+
+#--- bad3.s
+## Another vendor, then aeabi.
+.section .ARM.attributes,"",%0x70000003
+.byte 0x41
+.word 14
+.asciz "gnu"
+.byte 1
+.word 7
+.byte 6, 1
+.word 15
+.asciz "aeabi"
+.byte 1
+.word 5
+.byte 28, 1
+
+#--- bad4.s
+## An empty section, and a length of zero.
+.section .ARM.attributes,"",%0x70000003
+.byte 0x41
+.word 0
+
+#--- bad5.s
+## A ULEB128 that runs off the end, and an unterminated string tag.
+.section .ARM.attributes,"",%0x70000003
+.byte 0x41
+.word 13
+.asciz "aeabi"
+.byte 1
+.word 3
+.byte 5
+.ascii "cortex"
+
+#--- bad6.s
+## A file-scope subsection with a tag of a section-scope subsection, and an
+## unknown odd tag (a string) and an unknown even tag (ULEB128).
+.section .ARM.attributes,"",%0x70000003
+.byte 0x41
+.word 28
+.asciz "aeabi"
+.byte 1
+.word 18
+.byte 6, 10
+.byte 0x41
+.asciz "abc"
+.byte 0x42, 0x81, 0x01
+.byte 28, 1
+.byte 2
+
+#--- bad7.s
+## Only the version byte.
+.globl _start
+_start: bx lr
+.section .ARM.attributes,"",%0x70000003
+.byte 0x41
+
+#--- two.s
+## Two attributes sections in one file.
+.eabi_attribute 28, 1
+.section .ARM.attributes.x,"",%0x70000003
+.byte 0x41
+.word 17
+.asciz "aeabi"
+.byte 1
+.word 7
+.byte 28, 0
+
+#--- grp.s
+## An attributes section in a COMDAT group (kept once).
+.section .ARM.attributes,"G",%0x70000003,grp,comdat
+.byte 0x41
+.word 17
+.asciz "aeabi"
+.byte 1
+.word 7
+.byte 28, 1
+.text
+.globl _start
+_start: bx lr
+
+#--- grp2.s
+## The same group, with soft-float VFP arguments.
+.section .ARM.attributes,"G",%0x70000003,grp,comdat
+.byte 0x41
+.word 17
+.asciz "aeabi"
+.byte 1
+.word 7
+.byte 28, 0
+
+#--- grpn.s
+## Group grp without an attributes section.
+.section .text.g,"axG",%progbits,grp,comdat
+  bx lr
+
+#--- syma.s
+.eabi_attribute 6, 10
+.globl _start
+_start:
+  bx lr
+.data
+  .word attrsym
+
+#--- symb.s
+.section .ARM.attributes,"",%0x70000003
+.globl attrsym
+.byte 0x41
+.word 17
+.asciz "aeabi"
+.byte 1
+attrsym:
+.word 7
+.byte 6, 10
+.data
+  .word attrsym
+  .word lattr
+.section .ARM.attributes,"",%0x70000003
+lattr:
+
+#--- symc.s
+## A relocation in the discarded section, to a symbol in it.
+.section .ARM.attributes,"",%0x70000003
+.globl attrsym
+.byte 0x41
+.word 17
+.asciz "aeabi"
+.byte 1
+attrsym:
+.word 7
+.byte 6, 10
+.text
+.globl f
+f:
+  bl attrsym
+  bx lr

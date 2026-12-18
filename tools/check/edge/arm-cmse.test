@@ -1,0 +1,80 @@
+## CMSE secure gateway veneers: the early `$t` of .gnu.sgstubs before the files'
+## locals in .symtab and .strtab (with section symbols), a hidden entry function
+## (STB_LOCAL first in the import library), big-endian with --be8, -r, and the
+## .gnu.sgstubs size that depends on its address (inline SGs, --in-implib).
+# TRIPLE: thumbv8m.main-none-eabi
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=thumbebv8m.main-none-eabi a.s -o a.be.o
+# PRE: $LD --cmse-implib --section-start .gnu.sgstubs=0x20000 inl.o -o inl.out --out-implib=inl.lib
+# LINK: a.o --cmse-implib --section-start .gnu.sgstubs=0x20000 -o %o --emit-relocs
+# LINK: a.o --cmse-implib --section-start .gnu.sgstubs=0x20000 -o a.out --out-implib=%o
+# LINK: a.be.o --cmse-implib --section-start .gnu.sgstubs=0x20000 -o %o --be8
+# LINK: a.be.o --cmse-implib --section-start .gnu.sgstubs=0x20000 -o a.out --out-implib=%o
+# LINK: a.o --cmse-implib --section-start .gnu.sgstubs=0x20000 -o %o -r
+# LINK: inl.o --cmse-implib --section-start .gnu.sgstubs=0x20000 -o %o --in-implib=inl.lib
+## lld also redirects a local symbol named like an entry function.
+# XFAIL-LINK: a.o loc.o --cmse-implib --section-start .gnu.sgstubs=0x20000 -o %o
+
+#--- macros.inc
+.eabi_attribute 6, 17
+.eabi_attribute 7, 77
+.macro veneer sym, bind
+.align 2
+.\bind \sym
+.global __acle_se_\sym
+.type \sym, %function
+.type __acle_se_\sym, %function
+\sym:
+__acle_se_\sym:
+  nop
+.size \sym, .-\sym
+.size __acle_se_\sym, .-__acle_se_\sym
+.endm
+## An inline SG: no veneer.
+.macro inline sym
+.align 2
+.global \sym
+.global __acle_se_\sym
+.type \sym, %function
+.type __acle_se_\sym, %function
+\sym:
+  sg
+__acle_se_\sym:
+  nop
+.size \sym, .-\sym
+.size __acle_se_\sym, .-__acle_se_\sym
+.endm
+
+#--- a.s
+.include "macros.inc"
+.thumb
+.text
+veneer foo, global
+veneer bar, weak
+inline inl
+.hidden hid
+veneer hid, global
+.global _start
+.type _start, %function
+_start:
+  bl foo
+  bl bar
+  bl inl
+  bx lr
+
+#--- inl.s
+.include "macros.inc"
+.thumb
+.text
+inline inl
+inline inl2
+.global _start
+_start:
+  bx lr
+
+#--- loc.s
+.include "macros.inc"
+.thumb
+.text
+.type foo, %function
+foo:
+  bx lr

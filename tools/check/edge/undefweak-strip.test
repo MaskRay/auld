@@ -1,0 +1,58 @@
+# A hidden undefined weak symbol is STB_LOCAL when relocations are applied,
+# also with --strip-all and no .dynsym: x86-64 and i386 (AArch64 in
+# aarch64-undefweak.test). --cref leaves hidden definitions out.
+# TRIPLE: x86_64
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=i686 i386.asm -o i386.o
+# LINK: a.o -o %o -static
+# LINK: a.o -o %o -static --strip-all
+# LINK: a.o -o %o --strip-all -pie
+# LINK: a.o -o %o --strip-all -shared
+# LINK: a.o def.o -o %o -static --strip-all --cref
+# LINK: i386.o -o %o -static
+# LINK: i386.o -o %o -static --strip-all
+# LINK: i386.o -o %o --strip-all -pie
+#--- a.s
+.weak w
+.hidden w
+.globl _start
+_start:
+  call w
+  jmp w
+  lea w(%rip), %rax
+  lea w+8(%rip), %rax
+  movq w@GOTPCREL(%rip), %rax
+  movl w@GOTPCREL(%rip), %eax
+  call *w@GOTPCREL(%rip)
+  addq w@GOTPCREL(%rip), %rax
+  movabsq $w, %rax
+  movl $w, %eax
+.data
+  .quad w
+  .long w - .
+  .quad w - . + 3
+  .long w@GOTPCREL
+#--- def.s
+.globl hid, vis, wk
+.hidden hid
+.weak wk
+.hidden wk
+hid:
+vis:
+wk:
+  ret
+.data
+  .quad hid, vis, wk
+#--- i386.asm
+.weak w
+.hidden w
+.globl _start
+_start:
+  call w
+  movl $w, %eax
+  movl w, %eax
+  leal w@GOTOFF(%ebx), %eax
+  movl w@GOT(%ebx), %eax
+  movl w@GOT, %eax
+.data
+  .long w
+  .long w - .

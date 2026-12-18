@@ -1,0 +1,38 @@
+# Fix list 1, item 8, 1024 records and more: lld's parallelSort is
+# parallel_quick_sort with more than one thread and std::sort with one, so
+# lld's own .rela.dyn differs between --threads=1 and the default where
+# r_offset ties. auld has the default's order at every --threads (a known
+# deviation from lld --threads=1): the oracle runs at 8. One input file: with
+# more, lld's arrangement before the sort depends on which thread scans what.
+# TRIPLE: x86_64
+# ORACLE-THREADS: 8
+# PRE: python3 gen.py 1500 1200 > big.s && $TOOLS/llvm-mc -filetype=obj -triple=x86_64 big.s -o big.o
+# LINK: -pie big.o -T ov.lds -o %o
+# LINK: -shared big.o -T ov.lds -o %o
+# LINK: -pie big.o -T ov.lds -o %o -z pack-relative-relocs
+# LINK: -shared big.o -T ov.lds -o %o --pack-dyn-relocs=android
+#--- gen.py
+# gen.py NREL NSYM: relocations to local and to preemptible symbols in two
+# sections that an OVERLAY gives one address.
+import sys
+nrel, nsym = map(int, sys.argv[1:])
+print(".globl _start, ext\n.text\n_start: ret\nfoo: ret\nbar: ret")
+print(".long foo@GOTPCREL, bar@GOTPCREL, ext@GOTPCREL")
+for name, mul in ((".data.rel.ro.a", 1), (".data.b", 3)):
+    print(f'.section {name},"aw"')
+    for i in range(nrel):
+        print(f".quad {'foo' if mul == 1 else 'bar'} + {i * mul}")
+    for i in range(nsym):
+        print(f".quad ext + {i * mul + 1}")
+print(".bss\next: .quad 0")
+#--- ov.lds
+SECTIONS {
+  . = 0x100000;
+  .text : { *(.text .text.*) }
+  .rodata : { *(.rodata*) }
+  OVERLAY 0x30000000 : AT (0x50000000) {
+    .ov1 { *(.data.rel.ro*) }
+    .ov2 { *(.data .data.*) }
+  }
+  .bss : { *(.bss*) }
+}

@@ -1,0 +1,46 @@
+## lld's getErrorPlace walks the input sections in input order: a section that
+## ICF folded still has its output section and the offset 0, so an error in
+## the first bytes of the output section is attributed to it if it comes
+## before the section that is there.
+# TRIPLE: x86_64
+# LINK: a.o --symbol-ordering-file=ord.txt --icf=all --defsym big=0x100000000 -o %o
+# LINK: a.o --symbol-ordering-file=ord.txt --icf=all --defsym big=0x100000000 -o %o --noinhibit-exec
+# LINK: a.o --symbol-ordering-file=ord.txt --icf=none --defsym big=0x100000000 -o %o
+# LINK: a.o b.o --symbol-ordering-file=ord2.txt --icf=all --defsym big=0x100000000 -o %o
+# LINK: b.o a.o --symbol-ordering-file=ord2.txt --icf=all --defsym big=0x100000000 -o %o
+# LINK: a.o b.o --icf=all --defsym big=0x100000000 -o %o
+# LINK: a.o -T s.lds --icf=all --defsym big=0x100000000 -o %o
+
+#--- a.s
+.globl _start, big
+.section .text.k1,"ax"
+k1: .quad 0x9090909090909090
+.section .text.k2,"ax"
+k2: .quad 0x9090909090909090
+.section .text.r,"ax"
+_start: .long big
+ ret
+ .long big
+ .long big
+.section .text.k3,"ax"
+k3: .quad 0x9090909090909090
+
+#--- b.s
+.globl user
+.section .text.j1,"ax"
+j1: .quad 0x9090909090909090
+.section .text.u,"ax"
+user: .long big
+  nop
+  .long big
+  .long big
+
+#--- ord.txt
+_start
+
+#--- ord2.txt
+user
+_start
+
+#--- s.lds
+SECTIONS { .text : { *(.text.r) *(.text.k*) } .o : { *(.text.j1) } }
