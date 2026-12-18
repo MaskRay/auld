@@ -875,12 +875,8 @@ void PPC::relocateAlloc(InputSection &sec, uint8_t *buf,
 }
 
 void PPC::relocateNonAlloc(InputSection &sec, uint8_t *buf) {
-  // Only --icf leaves symbols of folded sections to look for.
   invokeOnRelas(sec, [&](ArrayRef<Elf_Rela> rels, auto implicit) {
-    if (ctx.arg.icf != ICFLevel::None)
-      relocateNonAllocPlain<true, PPCPlain>(ctx, sec, buf, rels, implicit);
-    else
-      relocateNonAllocPlain<false, PPCPlain>(ctx, sec, buf, rels, implicit);
+    relocateNonAllocPlain<PPCPlain>(ctx, sec, buf, rels, implicit);
   });
 }
 

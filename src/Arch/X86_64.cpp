@@ -1545,17 +1545,11 @@ void X86_64::relocateAlloc(InputSection &sec, uint8_t *buf) {
 }
 
 void X86_64::relocateNonAlloc(InputSection &sec, uint8_t *buf) {
-  // Only --icf leaves symbols of folded sections to look for.
   invokeOnRelas(sec, [&](ArrayRef<Elf_Rela> rels, auto implicit) {
     if (LLVM_UNLIKELY(!ctx.arg.is64))
-      relocateNonAllocPlain<true, X86_64Plain<true>>(ctx, sec, buf, rels,
-                                                     implicit);
-    else if (LLVM_UNLIKELY(ctx.arg.icf != ICFLevel::None))
-      relocateNonAllocPlain<true, X86_64Plain<false>>(ctx, sec, buf, rels,
-                                                      implicit);
+      relocateNonAllocPlain<X86_64Plain<true>>(ctx, sec, buf, rels, implicit);
     else
-      relocateNonAllocPlain<false, X86_64Plain<false>>(ctx, sec, buf, rels,
-                                                       implicit);
+      relocateNonAllocPlain<X86_64Plain<false>>(ctx, sec, buf, rels, implicit);
   });
 }
 

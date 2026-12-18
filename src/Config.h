@@ -790,6 +790,10 @@ inline void writeUint(Ctx &ctx, void *p, uint64_t v) {
   LLVM_LIKELY(ctx.arg.is64) ? write64(ctx, p, v) : write32(ctx, p, v);
 }
 // Words of an input file's contents, read before ctx.arg.isLE is known.
+inline uint16_t read16(const void *p, bool be) {
+  uint16_t v = read16le(p);
+  return LLVM_LIKELY(!be) ? v : __builtin_bswap16(v);
+}
 inline uint32_t read32(const void *p, bool be) {
   uint32_t v = read32le(p);
   return LLVM_LIKELY(!be) ? v : __builtin_bswap32(v);
@@ -798,7 +802,10 @@ inline uint64_t read64(const void *p, bool be) {
   uint64_t v = read64le(p);
   return LLVM_LIKELY(!be) ? v : __builtin_bswap64(v);
 }
-// A word of section contents in the output's byte order.
+// Words of section contents in the output's byte order.
+inline uint16_t read16(Ctx &ctx, const void *p) {
+  return read16(p, !ctx.arg.isLE);
+}
 inline uint32_t read32(Ctx &ctx, const void *p) {
   return read32(p, !ctx.arg.isLE);
 }

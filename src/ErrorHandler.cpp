@@ -427,7 +427,7 @@ static void collectDropChunks(unsigned numThreads) {
     (void)!fscanf(f, "%*d %ld", &rssPages);
     fclose(f);
   }
-  FILE *f = size_t(rssPages) * 4096 >= minDropRss
+  FILE *f = size_t(rssPages) * sysconf(_SC_PAGESIZE) >= minDropRss
                 ? fopen("/proc/self/maps", "r")
                 : nullptr;
   if (!f)

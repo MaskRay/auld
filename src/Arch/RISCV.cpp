@@ -1305,14 +1305,9 @@ bool RISCV::isDroppedByScan(const InputSection &sec, const Elf_Rela *relas,
 }
 
 void RISCV::relocateNonAlloc(InputSection &sec, uint8_t *buf) {
-  // Only --icf leaves symbols of folded sections to look for.
-  const bool icf = ctx.arg.icf != ICFLevel::None;
   invokeOnRelas(sec, [&](ArrayRef<Elf_Rela> rels, auto implicit) {
     invokeOnIs64(ctx, [&](auto is64) {
-      icf ? relocateNonAllocPlain<true, RISCVPlain<is64>>(ctx, sec, buf, rels,
-                                                          implicit)
-          : relocateNonAllocPlain<false, RISCVPlain<is64>>(ctx, sec, buf, rels,
-                                                           implicit);
+      relocateNonAllocPlain<RISCVPlain<is64>>(ctx, sec, buf, rels, implicit);
     });
   });
 }

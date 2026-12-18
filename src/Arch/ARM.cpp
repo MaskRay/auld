@@ -666,11 +666,11 @@ static uint32_t rotr32(uint32_t val, uint32_t amt) {
 }
 
 // lld's getImplicitAddend; false if the type has no addend to read.
-template <bool BE>
 static bool readAddend(Ctx &ctx, const uint8_t *buf, uint32_t type,
                        int64_t &a) {
-  auto read16 = [](const uint8_t *p) { return readE<uint16_t, BE>(p); };
-  auto read32 = [](const uint8_t *p) { return readE<uint32_t, BE>(p); };
+  const bool be = !ctx.arg.isLE;
+  auto read16 = [=](const uint8_t *p) { return elf::read16(p, be); };
+  auto read32 = [=](const uint8_t *p) { return elf::read32(p, be); };
   switch (type) {
   default:
     return false;
@@ -855,8 +855,7 @@ static bool readAddend(Ctx &ctx, const uint8_t *buf, uint32_t type,
 
 bool ARM::readImplicitAddend(const uint8_t *buf, uint32_t type,
                              int64_t &a) const {
-  return invokeOnByteOrder(
-      ctx, [&](auto be) { return readAddend<be>(ctx, buf, type, a); });
+  return readAddend(ctx, buf, type, a);
 }
 
 // lld's Symbol::isFunc and isInPlt for the symbol of a relocation.
@@ -930,7 +929,6 @@ static std::pair<uint32_t, uint32_t> getRemAndLZForGroup(unsigned group,
   return {rem, lz};
 }
 
-template <bool BE>
 static void encodeAluGroup(Ctx &ctx, const RelocLoc &l, uint8_t *loc,
                            uint64_t val, int group, bool check) {
   // ADD/SUB (immediate) add = bit23, sub = bit22
@@ -951,13 +949,12 @@ static void encodeAluGroup(Ctx &ctx, const RelocLoc &l, uint8_t *loc,
   if (check && imm > 0xff)
     Err(ctx) << getErrorLoc(l.sec, l.offset) << "unencodeable immediate " << val
              << " for relocation " << getRelocTypeName(ctx, l.type);
-  writeE<uint32_t, BE>(loc, (readE<uint32_t, BE>(loc) & 0xff3ff000) | opcode |
-                                rot | (imm & 0xff));
+  write32(ctx, loc,
+          (read32(ctx, loc) & 0xff3ff000) | opcode | rot | (imm & 0xff));
 }
 
-template <bool BE>
-static void encodeLdrGroup(const RelocLoc &l, uint8_t *loc, uint64_t val,
-                           int group) {
+static void encodeLdrGroup(Ctx &ctx, const RelocLoc &l, uint8_t *loc,
+                           uint64_t val, int group) {
   // R_ARM_LDR_PC_Gn is S + A - P, we have ((S + A) | T) - P, if S is a
   // function then addr is 0 (modulo 2) and Pa is 0 (modulo 4) so we can clear
   // bottom bit to recover S + A - P.
@@ -971,13 +968,11 @@ static void encodeLdrGroup(const RelocLoc &l, uint8_t *loc, uint64_t val,
   }
   uint32_t imm = getRemAndLZForGroup(group, val).first;
   checkUInt(l, imm, 12);
-  writeE<uint32_t, BE>(loc,
-                       (readE<uint32_t, BE>(loc) & 0xff7ff000) | opcode | imm);
+  write32(ctx, loc, (read32(ctx, loc) & 0xff7ff000) | opcode | imm);
 }
 
-template <bool BE>
-static void encodeLdrsGroup(const RelocLoc &l, uint8_t *loc, uint64_t val,
-                            int group) {
+static void encodeLdrsGroup(Ctx &ctx, const RelocLoc &l, uint8_t *loc,
+                            uint64_t val, int group) {
   // R_ARM_LDRS_PC_Gn is S + A - P, we have ((S + A) | T) - P, if S is a
   // function then addr is 0 (modulo 2) and Pa is 0 (modulo 4) so we can clear
   // bottom bit to recover S + A - P.
@@ -991,19 +986,20 @@ static void encodeLdrsGroup(const RelocLoc &l, uint8_t *loc, uint64_t val,
   }
   uint32_t imm = getRemAndLZForGroup(group, val).first;
   checkUInt(l, imm, 8);
-  writeE<uint32_t, BE>(loc, (readE<uint32_t, BE>(loc) & 0xff7ff0f0) | opcode |
-                                ((imm & 0xf0) << 4) | (imm & 0xf));
+  write32(ctx, loc,
+          (read32(ctx, loc) & 0xff7ff0f0) | opcode | ((imm & 0xf0) << 4) |
+              (imm & 0xf));
 }
 
 // lld's ARM::relocate: writes val as type l.type does; false for an unknown
 // type. toThunk: the branch goes to a thunk's symbol in place of l.symIdx.
-template <bool BE>
 static bool relocate(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val,
                      bool toThunk = false) {
-  auto read16 = [](const uint8_t *p) { return readE<uint16_t, BE>(p); };
-  auto read32 = [](const uint8_t *p) { return readE<uint32_t, BE>(p); };
-  auto write16 = [](uint8_t *p, uint16_t v) { writeE<uint16_t, BE>(p, v); };
-  auto write32 = [](uint8_t *p, uint32_t v) { writeE<uint32_t, BE>(p, v); };
+  const bool be = !ctx.arg.isLE;
+  auto read16 = [=](const uint8_t *p) { return elf::read16(p, be); };
+  auto read32 = [=](const uint8_t *p) { return elf::read32(p, be); };
+  auto write16 = [&](uint8_t *p, uint16_t v) { elf::write16(ctx, p, v); };
+  auto write32 = [&](uint8_t *p, uint32_t v) { elf::write32(ctx, p, v); };
   val = SignExtend64(val, 32);
   switch (l.type) {
   case R_ARM_ABS32:
@@ -1178,37 +1174,37 @@ static bool relocate(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val,
     write16(loc, (read16(loc) & ~0x00ff) | (val & 0x00ff));
     break;
   case R_ARM_ALU_PC_G0:
-    encodeAluGroup<BE>(ctx, l, loc, val, 0, true);
+    encodeAluGroup(ctx, l, loc, val, 0, true);
     break;
   case R_ARM_ALU_PC_G0_NC:
-    encodeAluGroup<BE>(ctx, l, loc, val, 0, false);
+    encodeAluGroup(ctx, l, loc, val, 0, false);
     break;
   case R_ARM_ALU_PC_G1:
-    encodeAluGroup<BE>(ctx, l, loc, val, 1, true);
+    encodeAluGroup(ctx, l, loc, val, 1, true);
     break;
   case R_ARM_ALU_PC_G1_NC:
-    encodeAluGroup<BE>(ctx, l, loc, val, 1, false);
+    encodeAluGroup(ctx, l, loc, val, 1, false);
     break;
   case R_ARM_ALU_PC_G2:
-    encodeAluGroup<BE>(ctx, l, loc, val, 2, true);
+    encodeAluGroup(ctx, l, loc, val, 2, true);
     break;
   case R_ARM_LDR_PC_G0:
-    encodeLdrGroup<BE>(l, loc, val, 0);
+    encodeLdrGroup(ctx, l, loc, val, 0);
     break;
   case R_ARM_LDR_PC_G1:
-    encodeLdrGroup<BE>(l, loc, val, 1);
+    encodeLdrGroup(ctx, l, loc, val, 1);
     break;
   case R_ARM_LDR_PC_G2:
-    encodeLdrGroup<BE>(l, loc, val, 2);
+    encodeLdrGroup(ctx, l, loc, val, 2);
     break;
   case R_ARM_LDRS_PC_G0:
-    encodeLdrsGroup<BE>(l, loc, val, 0);
+    encodeLdrsGroup(ctx, l, loc, val, 0);
     break;
   case R_ARM_LDRS_PC_G1:
-    encodeLdrsGroup<BE>(l, loc, val, 1);
+    encodeLdrsGroup(ctx, l, loc, val, 1);
     break;
   case R_ARM_LDRS_PC_G2:
-    encodeLdrsGroup<BE>(l, loc, val, 2);
+    encodeLdrsGroup(ctx, l, loc, val, 2);
     break;
   case R_ARM_THM_ALU_PREL_11_0: {
     // ADR encoding T2 (sub), T3 (add) i:imm3:imm8
@@ -1261,8 +1257,7 @@ static bool relocate(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val,
 }
 
 void ARM::relocateAbs(const RelocLoc &l, uint8_t *loc, uint64_t val) const {
-  bool known = invokeOnByteOrder(
-      ctx, [&](auto be) { return relocate<be>(ctx, l, loc, val); });
+  bool known = relocate(ctx, l, loc, val);
   // Undefined in lld: -r with a REL type that has an addend to read only.
   if (!known)
     reportUnknownRelocation(l);
@@ -1271,8 +1266,7 @@ void ARM::relocateAbs(const RelocLoc &l, uint8_t *loc, uint64_t val) const {
 void ARM::relocateNoSym(const InputSection &sec, uint64_t offset, uint8_t *loc,
                         uint32_t type, uint64_t val) const {
   const RelocLoc l{sec, offset, type, uint32_t(-1)};
-  invokeOnByteOrder(ctx,
-                    [&](auto be) { return relocate<be>(ctx, l, loc, val); });
+  relocate(ctx, l, loc, val);
 }
 
 // The relocation types that lld's process() sees: -z ifunc-noplt turns a
@@ -1506,7 +1500,7 @@ void ARM::scanSection(InputSection &sec) {
 }
 
 // The plain relocations (TargetImpl.h): lld's getRelExpr knows only these.
-template <bool BE> struct ARMPlain {
+struct ARMPlain {
   static constexpr bool gotPcIsPC = false, riscvExprs = false,
                         undefPCIsPlace = true, ehLocIsOutput = false;
   LLVM_ATTRIBUTE_ALWAYS_INLINE static PlainRel classify(uint32_t type) {
@@ -1525,21 +1519,19 @@ template <bool BE> struct ARMPlain {
     return {PlainExpr::Invalid};
   }
   static void write(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val) {
-    relocate<BE>(ctx, l, loc, val);
+    relocate(ctx, l, loc, val);
   }
   static void writeTombstone(Ctx &ctx, const RelocLoc &l, uint8_t *loc,
                              uint64_t val) {
-    relocate<BE>(ctx, l, loc, val);
+    relocate(ctx, l, loc, val);
   }
 };
 
 void ARM::scanEhSection(EhInputSection &sec) {
-  invokeOnByteOrder(ctx, [&](auto be) {
-    if (ctx.hasDynsym || ctx.arg.zIfuncNoplt)
-      scanEhPlain<true, ARMPlain<be>>(ctx, sec);
-    else
-      scanEhPlain<false, ARMPlain<be>>(ctx, sec);
-  });
+  if (ctx.hasDynsym || ctx.arg.zIfuncNoplt)
+    scanEhPlain<true, ARMPlain>(ctx, sec);
+  else
+    scanEhPlain<false, ARMPlain>(ctx, sec);
 }
 
 // The ARM and AArch64 ABI handle pc-relative relocations to undefined weak
@@ -1617,7 +1609,6 @@ static uint64_t getARMStaticBase(Ctx &ctx, const ObjFile &f, uint32_t symIdx) {
 
 // Applies a branch that goes to a thunk or an erratum patch, or that the
 // linker made, in place of relocation `r` (null for a branch the linker added).
-template <bool BE>
 static void relocateFixup(Ctx &ctx, const InputSection &sec, uint8_t *buf,
                           const BranchFixup &fx, const Elf_Rela *r) {
   const uint32_t type = fx.type ? fx.type : r->getType();
@@ -1636,12 +1627,12 @@ static void relocateFixup(Ctx &ctx, const InputSection &sec, uint8_t *buf,
     val = getVA(ctx, fx.dest, fx.addend) - p;
   }
   redirectedDest = fx.thunk ? &thunk : &fx.dest;
-  relocate<BE>(ctx, {sec, offset, type, r ? r->getSymbol() : uint32_t(-1)},
-               buf + offset, val, true);
+  relocate(ctx, {sec, offset, type, r ? r->getSymbol() : uint32_t(-1)},
+           buf + offset, val, true);
   redirectedDest = nullptr;
 }
 
-template <bool Dyn, bool BE>
+template <bool Dyn>
 static void relocateImpl(Ctx &ctx, InputSection &sec, uint8_t *buf,
                          ArrayRef<Elf_Rela> rels) {
   auto &f = *static_cast<ObjFile *>(sec.file);
@@ -1661,7 +1652,7 @@ static void relocateImpl(Ctx &ctx, InputSection &sec, uint8_t *buf,
     const int64_t a = r.r_addend;
     const RelocLoc l{sec, offset, type, symIdx};
     if (LLVM_UNLIKELY(!fixups.empty()) && fixups[0].relIdx == i) {
-      relocateFixup<BE>(ctx, sec, buf, fixups[0], &r);
+      relocateFixup(ctx, sec, buf, fixups[0], &r);
       fixups = fixups.slice(1);
       continue;
     }
@@ -1669,7 +1660,7 @@ static void relocateImpl(Ctx &ctx, InputSection &sec, uint8_t *buf,
         isIfuncSym(f, symIdx) && !(type == R_ARM_TLS_LE32 && shared)) {
       // The place holds the addend under --apply-dynamic-relocs.
       if (dyn.relocateIfuncNoplt(type, symIdx, p, a) == DynPlace::Addend)
-        relocate<BE>(ctx, l, loc, a);
+        relocate(ctx, l, loc, a);
       continue;
     }
     const bool preemptible = Dyn && isPreemptibleSym(f, symIdx);
@@ -1834,20 +1825,18 @@ static void relocateImpl(Ctx &ctx, InputSection &sec, uint8_t *buf,
       // R_ARM_NONE, R_ARM_V4BX, or a type the scan reported.
       continue;
     }
-    relocate<BE>(ctx, l, loc, val);
+    relocate(ctx, l, loc, val);
   }
   // The branches the linker added.
   for (const BranchFixup &fx : fixups)
-    relocateFixup<BE>(ctx, sec, buf, fx, nullptr);
+    relocateFixup(ctx, sec, buf, fx, nullptr);
 }
 
 void ARM::relocateAlloc(InputSection &sec, uint8_t *buf) {
   if (LLVM_UNLIKELY(sec.kind == InputSection::Synthetic)) {
     // An erratum patch: its branch is its only relocation.
-    invokeOnByteOrder(ctx, [&](auto be) {
-      for (const BranchFixup &fx : getBranchFixups(ctx, sec))
-        relocateFixup<be>(ctx, sec, buf, fx, nullptr);
-    });
+    for (const BranchFixup &fx : getBranchFixups(ctx, sec))
+      relocateFixup(ctx, sec, buf, fx, nullptr);
     return;
   }
   relocateAlloc(sec, buf, readRelas(sec));
@@ -1855,35 +1844,23 @@ void ARM::relocateAlloc(InputSection &sec, uint8_t *buf) {
 
 void ARM::relocateAlloc(InputSection &sec, uint8_t *buf,
                         ArrayRef<Elf_Rela> relas) {
-  invokeOnByteOrder(ctx, [&](auto be) {
-    if (ctx.hasDynsym || ctx.arg.zIfuncNoplt)
-      relocateImpl<true, be>(ctx, sec, buf, relas);
-    else
-      relocateImpl<false, be>(ctx, sec, buf, relas);
-  });
+  if (ctx.hasDynsym || ctx.arg.zIfuncNoplt)
+    relocateImpl<true>(ctx, sec, buf, relas);
+  else
+    relocateImpl<false>(ctx, sec, buf, relas);
 }
 
 void ARM::relocateNonAlloc(InputSection &sec, uint8_t *buf) {
-  // Only --icf leaves symbols of folded sections to look for.
   invokeOnRelas(sec, [&](ArrayRef<Elf_Rela> rels, auto implicit) {
-    invokeOnByteOrder(ctx, [&](auto be) {
-      if (ctx.arg.icf != ICFLevel::None)
-        relocateNonAllocPlain<true, ARMPlain<be>>(ctx, sec, buf, rels,
-                                                  implicit);
-      else
-        relocateNonAllocPlain<false, ARMPlain<be>>(ctx, sec, buf, rels,
-                                                   implicit);
-    });
+    relocateNonAllocPlain<ARMPlain>(ctx, sec, buf, rels, implicit);
   });
 }
 
 void ARM::relocateEh(EhInputSection &sec, uint8_t *buf) {
-  invokeOnByteOrder(ctx, [&](auto be) {
-    if (ctx.hasDynsym || ctx.arg.zIfuncNoplt)
-      relocateEhPlain<true, ARMPlain<be>>(ctx, sec, buf);
-    else
-      relocateEhPlain<false, ARMPlain<be>>(ctx, sec, buf);
-  });
+  if (ctx.hasDynsym || ctx.arg.zIfuncNoplt)
+    relocateEhPlain<true, ARMPlain>(ctx, sec, buf);
+  else
+    relocateEhPlain<false, ARMPlain>(ctx, sec, buf);
 }
 
 //===--- Thunks ---===//

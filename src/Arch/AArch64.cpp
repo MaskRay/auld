@@ -155,21 +155,20 @@ static void writeSMovWImm(uint8_t *loc, uint32_t imm) {
 }
 
 // Writes `val`, the value of a relocation of type l.type, to the place. Data
-// words are in the byte order BE; instructions are always little-endian.
-template <bool BE>
+// words are in the output's byte order; instructions are always little-endian.
 static void relocate(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val) {
   switch (l.type) {
   case R_AARCH64_ABS16:
     checkIntUInt(l, val, 16);
-    writeE<uint16_t, BE>(loc, val);
+    write16(ctx, loc, val);
     break;
   case R_AARCH64_PREL16:
     checkInt(l, val, 16);
-    writeE<uint16_t, BE>(loc, val);
+    write16(ctx, loc, val);
     break;
   case R_AARCH64_ABS32:
     checkIntUInt(l, val, 32);
-    writeE<uint32_t, BE>(loc, val);
+    write32(ctx, loc, val);
     break;
   case R_AARCH64_PATCHINST:
     checkUInt(l, val, 32);
@@ -179,18 +178,18 @@ static void relocate(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val) {
   case R_AARCH64_PLT32:
   case R_AARCH64_GOTPCREL32:
     checkInt(l, val, 32);
-    writeE<uint32_t, BE>(loc, val);
+    write32(ctx, loc, val);
     break;
   case R_AARCH64_ABS64:
   case R_AARCH64_PREL64:
   case R_AARCH64_TLS_DTPREL64:
-    writeE<uint64_t, BE>(loc, val);
+    write64(ctx, loc, val);
     break;
   case R_AARCH64_AUTH_ABS64:
     // The addend of a .relr.auth.dyn entry is a 32-bit value; the upper 32
     // bits of the place encode the signing schema.
     checkInt(l, val, 32);
-    writeE<uint32_t, BE>(loc, val);
+    write32(ctx, loc, val);
     break;
   case R_AARCH64_ADD_ABS_LO12_NC:
   case R_AARCH64_AUTH_GOT_ADD_LO12_NC:
@@ -361,7 +360,7 @@ static void relocate(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val) {
     break;
   case R_AARCH64_TLSDESC:
     // For R_AARCH64_TLSDESC the addend is stored in the second 64-bit word.
-    writeE<uint64_t, BE>(loc + 8, val);
+    write64(ctx, loc + 8, val);
     break;
   default:
     // Undefined in lld: -r with a REL type that has an addend to read only.
@@ -372,11 +371,11 @@ static void relocate(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val) {
 // lld's relocateNoSym for an instruction of a section of the linker's own.
 static void relocateNoSymAt(Ctx &ctx, const InputSection &sec, uint64_t offset,
                             uint8_t *loc, uint32_t type, uint64_t val) {
-  relocate<false>(ctx, {sec, offset, type, uint32_t(-1)}, loc, val);
+  relocate(ctx, {sec, offset, type, uint32_t(-1)}, loc, val);
 }
 
 void AArch64::relocateAbs(const RelocLoc &l, uint8_t *loc, uint64_t val) const {
-  invokeOnByteOrder(ctx, [&](auto be) { relocate<be>(ctx, l, loc, val); });
+  relocate(ctx, l, loc, val);
 }
 
 void AArch64::relocateNoSym(const InputSection &sec, uint64_t offset,
@@ -571,12 +570,11 @@ scanFuncInit(Ctx &ctx, AArch64 &target, InputSection &sec, const ObjFile &f,
 }
 
 // lld's AArch64::getImplicitAddend; false if the type has no addend to read.
-// Data words are in the byte order BE.
-template <bool BE>
-static bool readAddend(const uint8_t *buf, uint32_t type, int64_t &a) {
+// Data words are big-endian if `be`.
+static bool readAddend(const uint8_t *buf, uint32_t type, int64_t &a, bool be) {
   switch (type) {
   case R_AARCH64_TLSDESC:
-    a = readE<uint64_t, BE>(buf + 8);
+    a = read64(buf + 8, be);
     return true;
   case R_AARCH64_NONE:
   case R_AARCH64_GLOB_DAT:
@@ -586,18 +584,18 @@ static bool readAddend(const uint8_t *buf, uint32_t type, int64_t &a) {
     return true;
   case R_AARCH64_ABS16:
   case R_AARCH64_PREL16:
-    a = SignExtend64(readE<uint16_t, BE>(buf), 16);
+    a = SignExtend64(read16(buf, be), 16);
     return true;
   case R_AARCH64_ABS32:
   case R_AARCH64_PREL32:
-    a = SignExtend64(readE<uint32_t, BE>(buf), 32);
+    a = SignExtend64(read32(buf, be), 32);
     return true;
   case R_AARCH64_ABS64:
   case R_AARCH64_PREL64:
   case R_AARCH64_RELATIVE:
   case R_AARCH64_IRELATIVE:
   case R_AARCH64_TLS_TPREL64:
-    a = readE<uint64_t, BE>(buf);
+    a = read64(buf, be);
     return true;
 
     // The rest relocate the immediate field of an instruction. The 16-bit
@@ -649,8 +647,7 @@ static bool readAddend(const uint8_t *buf, uint32_t type, int64_t &a) {
 
 bool AArch64::readImplicitAddend(const uint8_t *buf, uint32_t type,
                                  int64_t &a) const {
-  return invokeOnByteOrder(
-      ctx, [&](auto be) { return readAddend<be>(buf, type, a); });
+  return readAddend(buf, type, a, !ctx.arg.isLE);
 }
 
 namespace {
@@ -990,7 +987,7 @@ void AArch64::finalizeRelocScan() {
 }
 
 // The plain relocations (TargetImpl.h).
-template <bool BE> struct AArch64Plain {
+struct AArch64Plain {
   static constexpr bool gotPcIsPC = false, riscvExprs = false,
                         undefPCIsPlace = true, ehLocIsOutput = true;
   LLVM_ATTRIBUTE_ALWAYS_INLINE static PlainRel classify(uint32_t type) {
@@ -1010,20 +1007,19 @@ template <bool BE> struct AArch64Plain {
   }
   LLVM_ATTRIBUTE_ALWAYS_INLINE static void
   write(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val) {
-    relocate<BE>(ctx, l, loc, val);
+    relocate(ctx, l, loc, val);
   }
   static void writeTombstone(Ctx &ctx, const RelocLoc &l, uint8_t *loc,
                              uint64_t val) {
-    relocate<BE>(ctx, l, loc, val);
+    relocate(ctx, l, loc, val);
   }
 };
 
 void AArch64::scanEhSection(EhInputSection &sec) {
-  // The byte order matters to neither classify nor the scan.
   if (ctx.hasDynsym || ctx.arg.zIfuncNoplt)
-    scanEhPlain<true, AArch64Plain<false>>(ctx, sec);
+    scanEhPlain<true, AArch64Plain>(ctx, sec);
   else
-    scanEhPlain<false, AArch64Plain<false>>(ctx, sec);
+    scanEhPlain<false, AArch64Plain>(ctx, sec);
 }
 
 // TLSDESC Global-Dynamic relocation are in the form:
@@ -1195,9 +1191,9 @@ bool Relaxer::tryRelaxAdrpAdd(const Elf_Rela &adrpRel, const Elf_Rela &addRel,
   write32le(buf + adrpRel.r_offset, 0xd503201f);
   // adr x_<dest_reg>
   write32le(buf + addRel.r_offset, 0x10000000 | adrpDestReg);
-  relocate<false>(
-      ctx, {sec, addRel.r_offset, R_AARCH64_ADR_PREL_LO21, adrpRel.getSymbol()},
-      buf + addRel.r_offset, val);
+  relocate(ctx,
+           {sec, addRel.r_offset, R_AARCH64_ADR_PREL_LO21, adrpRel.getSymbol()},
+           buf + addRel.r_offset, val);
   return true;
 }
 
@@ -1316,13 +1312,11 @@ bool Relaxer::tryRelaxAdrpLdr(const Elf_Rela &adrpRel, const Elf_Rela &ldrRel,
             0x91000000 | adrpDestReg | (adrpDestReg << 5));
 
   uint64_t symVA = getRelocSymVA(f, symIdx, 0);
-  relocate<false>(
-      ctx, {sec, adrpRel.r_offset, R_AARCH64_ADR_PREL_PG_HI21, symIdx},
-      buf + adrpRel.r_offset,
-      getAArch64Page(symVA) - getAArch64Page(secAddr + adrpRel.r_offset));
-  relocate<false>(ctx,
-                  {sec, ldrRel.r_offset, R_AARCH64_ADD_ABS_LO12_NC, symIdx},
-                  buf + ldrRel.r_offset, symVA);
+  relocate(ctx, {sec, adrpRel.r_offset, R_AARCH64_ADR_PREL_PG_HI21, symIdx},
+           buf + adrpRel.r_offset,
+           getAArch64Page(symVA) - getAArch64Page(secAddr + adrpRel.r_offset));
+  relocate(ctx, {sec, ldrRel.r_offset, R_AARCH64_ADD_ABS_LO12_NC, symIdx},
+           buf + ldrRel.r_offset, symVA);
   // The pair is now ADRP+ADD of the symbol with zero addends.
   Elf_Rela addRel = ldrRel;
   addRel.setSymbolAndType(symIdx, R_AARCH64_ADD_ABS_LO12_NC);
@@ -1332,7 +1326,6 @@ bool Relaxer::tryRelaxAdrpLdr(const Elf_Rela &adrpRel, const Elf_Rela &ldrRel,
 
 // Applies a branch that goes to a thunk or that the linker made, in place of
 // relocation `r` (null for a branch the linker added).
-template <bool BE>
 static void relocateFixup(Ctx &ctx, const InputSection &sec, uint64_t secAddr,
                           uint8_t *buf, const BranchFixup &fx,
                           const Elf_Rela *r) {
@@ -1350,11 +1343,11 @@ static void relocateFixup(Ctx &ctx, const InputSection &sec, uint64_t secAddr,
   else
     val = getVA(ctx, fx.dest, fx.addend) - p;
   if (!fx.type)
-    return relocate<BE>(ctx, {sec, offset, type, r->getSymbol()}, buf + offset,
-                        val);
+    return relocate(ctx, {sec, offset, type, r->getSymbol()}, buf + offset,
+                    val);
   // A range error names the destination, which may be of another file.
   redirectedDest = &fx.dest;
-  relocate<BE>(ctx, {sec, offset, type, uint32_t(-1)}, buf + offset, val);
+  relocate(ctx, {sec, offset, type, uint32_t(-1)}, buf + offset, val);
   redirectedDest = nullptr;
 }
 
@@ -1381,7 +1374,7 @@ static void relaxAuthTlsDescForNonPreemptibleUndefined(uint8_t *loc,
 
 // Applies relocation `relIdx` of `sec`, an R_AARCH64_AUTH_ABS64, as the scan
 // classified it. authCur is the section's cursor into .rela.dyn.
-template <bool BE, class DynWriter>
+template <class DynWriter>
 LLVM_ATTRIBUTE_NOINLINE static void
 relocateAuthAbs(Ctx &ctx, DynWriter &dyn, const RelocLoc &l,
                 const InputSection &sec, const ObjFile &f, uint32_t relIdx,
@@ -1391,7 +1384,7 @@ relocateAuthAbs(Ctx &ctx, DynWriter &dyn, const RelocLoc &l,
   case AuthAction::Const:
     // Resolve to the addend. No dynamic relocation and corresponding signing
     // schema encoding is needed.
-    writeE<uint64_t, BE>(loc, a);
+    write64(ctx, loc, a);
     return;
   case AuthAction::Error:
     return;
@@ -1424,13 +1417,13 @@ relocateAuthAbs(Ctx &ctx, DynWriter &dyn, const RelocLoc &l,
     break;
   }
   }
-  relocate<BE>(ctx, l, loc, val);
+  relocate(ctx, l, loc, val);
 }
 
 // Applies relocations [relas, relas + n) to the bytes of `sec` at buf. Their
 // symbols are those of the file of relSec: `sec` itself, or the section that
 // the Patch843419Section `sec` took its relocation from.
-template <bool Dyn, bool BE>
+template <bool Dyn>
 static void relocateImpl(Ctx &ctx, InputSection &sec, InputSection &relSec,
                          const Elf_Rela *relas, const size_t n, uint8_t *buf,
                          ArrayRef<BranchFixup> fixups) {
@@ -1447,7 +1440,7 @@ static void relocateImpl(Ctx &ctx, InputSection &sec, InputSection &relSec,
   for (size_t i = 0; i < n; ++i) {
     const Elf_Rela &r = relas[i];
     if (LLVM_UNLIKELY(!fixups.empty()) && fixups[0].relIdx == i) {
-      relocateFixup<BE>(ctx, sec, secAddr, buf, fixups[0], &r);
+      relocateFixup(ctx, sec, secAddr, buf, fixups[0], &r);
       fixups = fixups.slice(1);
       continue;
     }
@@ -1461,7 +1454,7 @@ static void relocateImpl(Ctx &ctx, InputSection &sec, InputSection &relSec,
       // The place holds the addend under --apply-dynamic-relocs.
       if (dyn.relocateIfuncNoplt(type, symIdx, p, a) == DynPlace::Addend &&
           type != R_AARCH64_FUNCINIT64)
-        relocate<BE>(ctx, l, loc, a);
+        relocate(ctx, l, loc, a);
       continue;
     }
     const bool preemptible = Dyn && isPreemptibleSym(f, symIdx);
@@ -1558,20 +1551,20 @@ static void relocateImpl(Ctx &ctx, InputSection &sec, InputSection &relSec,
         if (LLVM_UNLIKELY(tagged) && isOutsideTaggedSym(f, symIdx, a) &&
             dyn.classify(RelGroup::Abs, DynRel::Symbolic, symIdx) ==
                 DynAction::Relative) {
-          writeE<uint64_t, BE>(loc, -a);
+          write64(ctx, loc, -a);
           continue;
         }
         if (place == DynPlace::Skip)
           continue;
         if (place == DynPlace::Addend) {
-          writeE<uint64_t, BE>(loc, a);
+          write64(ctx, loc, a);
           continue;
         }
       }
-      writeE<uint64_t, BE>(loc, getRelocSymVA(f, symIdx, a));
+      write64(ctx, loc, getRelocSymVA(f, symIdx, a));
       continue;
     case R_AARCH64_AUTH_ABS64:
-      relocateAuthAbs<BE>(ctx, dyn, l, relSec, f, i, p, a, loc, authCur);
+      relocateAuthAbs(ctx, dyn, l, relSec, f, i, p, a, loc, authCur);
       continue;
     case R_AARCH64_ADD_ABS_LO12_NC:
     case R_AARCH64_LDST128_ABS_LO12_NC:
@@ -1712,11 +1705,11 @@ static void relocateImpl(Ctx &ctx, InputSection &sec, InputSection &relSec,
       // IRELATIVE), or a type the scan reported.
       continue;
     }
-    relocate<BE>(ctx, l, loc, val);
+    relocate(ctx, l, loc, val);
   }
   // The branches the linker added.
   for (const BranchFixup &fx : fixups)
-    relocateFixup<BE>(ctx, sec, secAddr, buf, fx, nullptr);
+    relocateFixup(ctx, sec, secAddr, buf, fx, nullptr);
 }
 
 void AArch64::relocateAlloc(InputSection &sec, uint8_t *buf) {
@@ -1747,12 +1740,10 @@ void AArch64::relocateAlloc(InputSection &sec, uint8_t *buf,
   }
   // Sorted by relocation index; empty for almost every section.
   ArrayRef<BranchFixup> fixups = getBranchFixups(ctx, sec);
-  invokeOnByteOrder(ctx, [&](auto be) {
-    if (ctx.hasDynsym || ctx.arg.zIfuncNoplt)
-      relocateImpl<true, be>(ctx, sec, *relSec, relas, num, buf, fixups);
-    else
-      relocateImpl<false, be>(ctx, sec, *relSec, relas, num, buf, fixups);
-  });
+  if (ctx.hasDynsym || ctx.arg.zIfuncNoplt)
+    relocateImpl<true>(ctx, sec, *relSec, relas, num, buf, fixups);
+  else
+    relocateImpl<false>(ctx, sec, *relSec, relas, num, buf, fixups);
 }
 
 PatcheeReloc elf::getAArch64PatcheeReloc(Ctx &ctx, const InputSection &sec,
@@ -1782,31 +1773,17 @@ PatcheeReloc elf::getAArch64PatcheeReloc(Ctx &ctx, const InputSection &sec,
   return {PatcheeReloc::None};
 }
 
-template <bool BE>
-static void relocateNonAllocT(Ctx &ctx, InputSection &sec, uint8_t *buf) {
-  // Only --icf leaves symbols of folded sections to look for.
-  invokeOnRelas(sec, [&](ArrayRef<Elf_Rela> rels, auto implicit) {
-    if (LLVM_UNLIKELY(ctx.arg.icf != ICFLevel::None))
-      relocateNonAllocPlain<true, AArch64Plain<BE>>(ctx, sec, buf, rels,
-                                                    implicit);
-    else
-      relocateNonAllocPlain<false, AArch64Plain<BE>>(ctx, sec, buf, rels,
-                                                     implicit);
-  });
-}
-
 void AArch64::relocateNonAlloc(InputSection &sec, uint8_t *buf) {
-  invokeOnByteOrder(ctx,
-                    [&](auto be) { relocateNonAllocT<be>(ctx, sec, buf); });
+  invokeOnRelas(sec, [&](ArrayRef<Elf_Rela> rels, auto implicit) {
+    relocateNonAllocPlain<AArch64Plain>(ctx, sec, buf, rels, implicit);
+  });
 }
 
 void AArch64::relocateEh(EhInputSection &sec, uint8_t *buf) {
-  invokeOnByteOrder(ctx, [&](auto be) {
-    if (ctx.hasDynsym || ctx.arg.zIfuncNoplt)
-      relocateEhPlain<true, AArch64Plain<be>>(ctx, sec, buf);
-    else
-      relocateEhPlain<false, AArch64Plain<be>>(ctx, sec, buf);
-  });
+  if (ctx.hasDynsym || ctx.arg.zIfuncNoplt)
+    relocateEhPlain<true, AArch64Plain>(ctx, sec, buf);
+  else
+    relocateEhPlain<false, AArch64Plain>(ctx, sec, buf);
 }
 
 // lld's needsThunk for a relocation of an executable section; the callers

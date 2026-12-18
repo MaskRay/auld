@@ -156,8 +156,8 @@ void scanEhPlain(Ctx &ctx, EhInputSection &sec) {
 // discarded or folded section gets lld's tombstone value.
 // Icf: ICF may have folded sections.
 template <bool Icf, class Plain, class Implicit>
-void relocateNonAllocPlain(Ctx &ctx, InputSection &sec, uint8_t *buf,
-                           ArrayRef<Elf_Rela> rels, Implicit implicitAddends) {
+void relocateNonAllocImpl(Ctx &ctx, InputSection &sec, uint8_t *buf,
+                          ArrayRef<Elf_Rela> rels, Implicit implicitAddends) {
   auto &f = *static_cast<ObjFile *>(sec.file);
   const bool isDebug = isDebugSection(sec);
   const StringRef name = sec.name();
@@ -281,6 +281,15 @@ void relocateNonAllocPlain(Ctx &ctx, InputSection &sec, uint8_t *buf,
                  getRelocSymVA(f, symIdx, addend - offset - sec.outSecOff));
     memcpy(bufLoc, place, inside);
   }
+}
+
+template <class Plain, class Implicit>
+void relocateNonAllocPlain(Ctx &ctx, InputSection &sec, uint8_t *buf,
+                           ArrayRef<Elf_Rela> rels, Implicit implicitAddends) {
+  if (LLVM_UNLIKELY(ctx.arg.icf != ICFLevel::None))
+    relocateNonAllocImpl<true, Plain>(ctx, sec, buf, rels, implicitAddends);
+  else
+    relocateNonAllocImpl<false, Plain>(ctx, sec, buf, rels, implicitAddends);
 }
 
 // Relocations of an .eh_frame section, written to its place in the output.

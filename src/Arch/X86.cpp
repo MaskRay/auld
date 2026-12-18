@@ -993,12 +993,8 @@ void X86::relocateAlloc(InputSection &sec, uint8_t *buf,
 }
 
 void X86::relocateNonAlloc(InputSection &sec, uint8_t *buf) {
-  // Only --icf leaves symbols of folded sections to look for.
   invokeOnRelas(sec, [&](ArrayRef<Elf_Rela> rels, auto implicit) {
-    if (ctx.arg.icf != ICFLevel::None)
-      relocateNonAllocPlain<true, X86Plain>(ctx, sec, buf, rels, implicit);
-    else
-      relocateNonAllocPlain<false, X86Plain>(ctx, sec, buf, rels, implicit);
+    relocateNonAllocPlain<X86Plain>(ctx, sec, buf, rels, implicit);
   });
 }
 

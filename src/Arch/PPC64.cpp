@@ -246,33 +246,13 @@ uint8_t elf::getStOther(const SymRef &s) {
   return s.sym ? s.sym->stOther : ::getStOther(*s.file, s.symIdx);
 }
 
-template <bool BE> static uint16_t read16(const uint8_t *p) {
-  return readE<uint16_t, BE>(p);
-}
-template <bool BE> static uint32_t read32(const uint8_t *p) {
-  return readE<uint32_t, BE>(p);
-}
-template <bool BE> static void write16(uint8_t *p, uint16_t v) {
-  writeE<uint16_t, BE>(p, v);
-}
-template <bool BE> static void write32(uint8_t *p, uint32_t v) {
-  writeE<uint32_t, BE>(p, v);
-}
-template <bool BE> static void write64(uint8_t *p, uint64_t v) {
-  writeE<uint64_t, BE>(p, v);
-}
-
 // A prefixed instruction is two words, the prefix first.
-template <bool BE> static uint64_t readPrefixedInst(const uint8_t *loc) {
-  uint64_t fullInstr = readE<uint64_t, BE>(loc);
-  return BE ? fullInstr : (fullInstr << 32 | fullInstr >> 32);
+static uint64_t readPrefixedInst(Ctx &ctx, const uint8_t *loc) {
+  uint64_t fullInstr = read64(loc, !ctx.arg.isLE);
+  return ctx.arg.isLE ? fullInstr << 32 | fullInstr >> 32 : fullInstr;
 }
-template <bool BE> static void writePrefixedInst(uint8_t *loc, uint64_t insn) {
-  writeE<uint64_t, BE>(loc, BE ? insn : insn << 32 | insn >> 32);
-}
-
 void elf::writePrefixedInst(Ctx &ctx, uint8_t *loc, uint64_t insn) {
-  invokeOnByteOrder(ctx, [&](auto be) { ::writePrefixedInst<be>(loc, insn); });
+  write64(ctx, loc, ctx.arg.isLE ? insn << 32 | insn >> 32 : insn);
 }
 
 // Relocation masks following the #lo(value), #hi(value), #ha(value),
@@ -426,11 +406,11 @@ static int64_t getTotalDisp(uint64_t prefixedInsn, uint32_t accessInsn) {
 // pointer is pointing into the middle of the word we want to extract, and on
 // little-endian it is pointing to the start of the word. These 2 helpers are to
 // simplify reading and writing in that context.
-template <bool BE> static void writeFromHalf16(uint8_t *loc, uint32_t insn) {
-  write32<BE>(BE ? loc - 2 : loc, insn);
+static void writeFromHalf16(Ctx &ctx, uint8_t *loc, uint32_t insn) {
+  write32(ctx, ctx.arg.isLE ? loc : loc - 2, insn);
 }
-template <bool BE> static uint32_t readFromHalf16(const uint8_t *loc) {
-  return read32<BE>(BE ? loc - 2 : loc);
+static uint32_t readFromHalf16(Ctx &ctx, const uint8_t *loc) {
+  return read32(ctx, ctx.arg.isLE ? loc : loc - 2);
 }
 
 PPC64::PPC64(Ctx &ctx) : TargetInfo(ctx) {
@@ -501,7 +481,6 @@ static bool isTocOptType(uint32_t type) {
 
 // lld's PPC64::relocate after the TLS relaxations: writes `val`, the value of
 // a relocation of type l.type, to the place.
-template <bool BE>
 static void relocate(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val) {
   const uint32_t type = l.type;
   const bool shouldTocOptimize = ctx.arg.tocOptimize && isTocOptType(type);
@@ -510,7 +489,7 @@ static void relocate(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val) {
     checkAlignment(l, val, 4);
     // Preserve the AA/LK bits in the branch instruction
     uint8_t aalk = loc[3];
-    write16<BE>(loc + 2, (aalk & 3) | (val & 0xfffc));
+    write16(ctx, loc + 2, (aalk & 3) | (val & 0xfffc));
     break;
   }
   case R_PPC64_GOT16:
@@ -522,11 +501,11 @@ static void relocate(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val) {
     [[fallthrough]];
   case R_PPC64_ADDR16:
     checkIntUInt(l, val, 16);
-    write16<BE>(loc, val);
+    write16(ctx, loc, val);
     break;
   case R_PPC64_ADDR32:
     checkIntUInt(l, val, 32);
-    write32<BE>(loc, val);
+    write32(ctx, loc, val);
     break;
   case R_PPC64_GOT16_DS:
   case R_PPC64_TOC16_DS:
@@ -540,9 +519,9 @@ static void relocate(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val) {
     checkInt(l, val, 16);
     // DQ-form instructions use bits 28-31 as part of the instruction encoding
     // DS-form instructions only use bits 30-31.
-    uint16_t mask = isDQFormInstruction(readFromHalf16<BE>(loc)) ? 0xf : 0x3;
+    uint16_t mask = isDQFormInstruction(readFromHalf16(ctx, loc)) ? 0xf : 0x3;
     checkAlignment(l, lo(val), mask + 1);
-    write16<BE>(loc, (read16<BE>(loc) & mask) | lo(val));
+    write16(ctx, loc, (read16(ctx, loc) & mask) | lo(val));
   } break;
   case R_PPC64_GOT16_HA:
   case R_PPC64_GOT_TLSGD16_HA:
@@ -557,10 +536,10 @@ static void relocate(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val) {
   case R_PPC64_REL16_HA:
   case R_PPC64_TPREL16_HA:
     if (shouldTocOptimize && ha(val) == 0)
-      writeFromHalf16<BE>(loc, NOP);
+      writeFromHalf16(ctx, loc, NOP);
     else {
       checkInt(l, val + 0x8000, 32);
-      write16<BE>(loc, ha(val));
+      write16(ctx, loc, ha(val));
     }
     break;
   case R_PPC64_GOT16_HI:
@@ -576,38 +555,38 @@ static void relocate(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val) {
   case R_PPC64_REL16_HI:
   case R_PPC64_TPREL16_HI:
     checkInt(l, val, 32);
-    write16<BE>(loc, hi(val));
+    write16(ctx, loc, hi(val));
     break;
   case R_PPC64_ADDR16_HIGH:
-    write16<BE>(loc, hi(val));
+    write16(ctx, loc, hi(val));
     break;
   case R_PPC64_DTPREL16_HIGHER:
     val -= ppc64TocOffset;
     [[fallthrough]];
   case R_PPC64_ADDR16_HIGHER:
   case R_PPC64_TPREL16_HIGHER:
-    write16<BE>(loc, higher(val));
+    write16(ctx, loc, higher(val));
     break;
   case R_PPC64_DTPREL16_HIGHERA:
     val -= ppc64TocOffset;
     [[fallthrough]];
   case R_PPC64_ADDR16_HIGHERA:
   case R_PPC64_TPREL16_HIGHERA:
-    write16<BE>(loc, highera(val));
+    write16(ctx, loc, highera(val));
     break;
   case R_PPC64_DTPREL16_HIGHEST:
     val -= ppc64TocOffset;
     [[fallthrough]];
   case R_PPC64_ADDR16_HIGHEST:
   case R_PPC64_TPREL16_HIGHEST:
-    write16<BE>(loc, highest(val));
+    write16(ctx, loc, highest(val));
     break;
   case R_PPC64_DTPREL16_HIGHESTA:
     val -= ppc64TocOffset;
     [[fallthrough]];
   case R_PPC64_ADDR16_HIGHESTA:
   case R_PPC64_TPREL16_HIGHESTA:
-    write16<BE>(loc, highesta(val));
+    write16(ctx, loc, highesta(val));
     break;
   case R_PPC64_GOT16_LO:
   case R_PPC64_GOT_TLSGD16_LO:
@@ -623,14 +602,14 @@ static void relocate(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val) {
     // changed into a nop. The lo part then needs to be updated to use the
     // toc-pointer register r2, as the base register.
     if (shouldTocOptimize && ha(val) == 0) {
-      uint32_t insn = readFromHalf16<BE>(loc);
+      uint32_t insn = readFromHalf16(ctx, loc);
       if (isInstructionUpdateForm(insn))
         Err(ctx) << getErrorLoc(l.sec, l.offset)
                  << "can't toc-optimize an update instruction: 0x"
                  << utohexstr(insn, true);
-      writeFromHalf16<BE>(loc, (insn & 0xffe00000) | 0x00020000 | lo(val));
+      writeFromHalf16(ctx, loc, (insn & 0xffe00000) | 0x00020000 | lo(val));
     } else {
-      write16<BE>(loc, lo(val));
+      write16(ctx, loc, lo(val));
     }
     break;
   case R_PPC64_GOT16_LO_DS:
@@ -644,7 +623,7 @@ static void relocate(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val) {
   case R_PPC64_TPREL16_LO_DS: {
     // DQ-form instructions use bits 28-31 as part of the instruction encoding
     // DS-form instructions only use bits 30-31.
-    uint32_t insn = readFromHalf16<BE>(loc);
+    uint32_t insn = readFromHalf16(ctx, loc);
     uint16_t mask = isDQFormInstruction(insn) ? 0xf : 0x3;
     checkAlignment(l, lo(val), mask + 1);
     if (shouldTocOptimize && ha(val) == 0) {
@@ -656,18 +635,18 @@ static void relocate(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val) {
                  << "can't toc-optimize an update instruction: 0x"
                  << utohexstr(insn, true);
       insn &= 0xffe00000 | mask;
-      writeFromHalf16<BE>(loc, insn | 0x00020000 | lo(val));
+      writeFromHalf16(ctx, loc, insn | 0x00020000 | lo(val));
     } else {
-      write16<BE>(loc, (read16<BE>(loc) & mask) | lo(val));
+      write16(ctx, loc, (read16(ctx, loc) & mask) | lo(val));
     }
   } break;
   case R_PPC64_TPREL16:
     checkInt(l, val, 16);
-    write16<BE>(loc, val);
+    write16(ctx, loc, val);
     break;
   case R_PPC64_REL32:
     checkInt(l, val, 32);
-    write32<BE>(loc, val);
+    write32(ctx, loc, val);
     break;
   case R_PPC64_DTPREL64:
     val -= dynamicThreadPointerOffset;
@@ -675,13 +654,13 @@ static void relocate(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val) {
   case R_PPC64_ADDR64:
   case R_PPC64_REL64:
   case R_PPC64_TOC:
-    write64<BE>(loc, val);
+    write64(ctx, loc, val);
     break;
   case R_PPC64_REL14: {
     uint32_t mask = 0x0000FFFC;
     checkInt(l, val, 16);
     checkAlignment(l, val, 4);
-    write32<BE>(loc, (read32<BE>(loc) & ~mask) | (val & mask));
+    write32(ctx, loc, (read32(ctx, loc) & ~mask) | (val & mask));
     break;
   }
   case R_PPC64_REL24:
@@ -689,7 +668,7 @@ static void relocate(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val) {
     uint32_t mask = 0x03FFFFFC;
     checkInt(l, val, 26);
     checkAlignment(l, val, 4);
-    write32<BE>(loc, (read32<BE>(loc) & ~mask) | (val & mask));
+    write32(ctx, loc, (read32(ctx, loc) & ~mask) | (val & mask));
     break;
   }
   case R_PPC64_DTPREL34:
@@ -706,9 +685,9 @@ static void relocate(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val) {
     const uint64_t fullMask = 0x0003ffff0000ffff;
     checkInt(l, val, 34);
 
-    uint64_t instr = readPrefixedInst<BE>(loc) & ~fullMask;
-    writePrefixedInst<BE>(loc,
-                          instr | ((val & si0Mask) << 16) | (val & si1Mask));
+    uint64_t instr = readPrefixedInst(ctx, loc) & ~fullMask;
+    writePrefixedInst(ctx, loc,
+                      instr | ((val & si0Mask) << 16) | (val & si1Mask));
     break;
   }
   // If we encounter a PCREL_OPT relocation that we won't optimize.
@@ -722,11 +701,10 @@ static void relocate(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val) {
 
 // lld's relocateNoSym inside a relaxation: a relocation of `type` at
 // `delta` bytes from the place of `l`.
-template <bool BE>
 static void relocateNoSym(Ctx &ctx, const RelocLoc &l, uint8_t *loc,
                           int64_t delta, uint32_t type, uint64_t val) {
-  relocate<BE>(ctx, {l.sec, l.offset + delta, type, uint32_t(-1)}, loc + delta,
-               val);
+  relocate(ctx, {l.sec, l.offset + delta, type, uint32_t(-1)}, loc + delta,
+           val);
 }
 
 // True if the instructions a relaxation rewrites, [from, to) relative to the
@@ -742,32 +720,31 @@ static bool checkRelaxRange(Ctx &ctx, const RelocLoc &l, int64_t from,
 }
 
 void PPC64::relocateAbs(const RelocLoc &l, uint8_t *loc, uint64_t val) const {
-  invokeOnByteOrder(ctx, [&](auto be) { relocate<be>(ctx, l, loc, val); });
+  relocate(ctx, l, loc, val);
 }
 
-template <bool BE>
 static void relaxGot(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val,
                      int64_t addend) {
   switch (l.type) {
   case R_PPC64_TOC16_HA:
     // Convert "addis reg, 2, .LC0@toc@h" to "addis reg, 2, var@toc@h" or "nop".
-    relocate<BE>(ctx, l, loc, val);
+    relocate(ctx, l, loc, val);
     break;
   case R_PPC64_TOC16_LO_DS: {
     // Convert "ld reg, .LC0@toc@l(reg)" to "addi reg, reg, var@toc@l" or
     // "addi reg, 2, var@toc".
-    uint32_t insn = readFromHalf16<BE>(loc);
+    uint32_t insn = readFromHalf16(ctx, loc);
     if (getPrimaryOpCode(insn) != LD)
       ErrAlways(ctx)
           << "expected a 'ld' for got-indirect to toc-relative relaxing";
-    writeFromHalf16<BE>(loc, (insn & 0x03ffffff) | 0x38000000);
-    relocateNoSym<BE>(ctx, l, loc, 0, R_PPC64_TOC16_LO, val);
+    writeFromHalf16(ctx, loc, (insn & 0x03ffffff) | 0x38000000);
+    relocateNoSym(ctx, l, loc, 0, R_PPC64_TOC16_LO, val);
     break;
   }
   case R_PPC64_GOT_PCREL34: {
     // Clear the first 8 bits of the prefix and the first 6 bits of the
     // instruction (the primary opcode).
-    uint64_t insn = readPrefixedInst<BE>(loc);
+    uint64_t insn = readPrefixedInst(ctx, loc);
     if ((insn & 0xfc000000) != 0xe4000000)
       ErrAlways(ctx)
           << "expected a 'pld' for got-indirect to pc-relative relaxing";
@@ -775,8 +752,8 @@ static void relaxGot(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val,
 
     // Replace the cleared bits with the values for PADDI (0x600000038000000);
     insn |= 0x600000038000000;
-    writePrefixedInst<BE>(loc, insn);
-    relocate<BE>(ctx, l, loc, val);
+    writePrefixedInst(ctx, loc, insn);
+    relocate(ctx, l, loc, val);
     break;
   }
   case R_PPC64_PCREL_OPT: {
@@ -788,8 +765,8 @@ static void relaxGot(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val,
     // We can only relax this if the R_PPC64_GOT_PCREL34 at this offset can
     // be relaxed. The eligibility for the relaxation needs to be determined
     // on that relocation since this one does not relocate a symbol.
-    uint64_t insn = readPrefixedInst<BE>(loc);
-    uint32_t accessInsn = read32<BE>(loc + addend);
+    uint64_t insn = readPrefixedInst(ctx, loc);
+    uint32_t accessInsn = read32(ctx, loc + addend);
     uint64_t pcRelInsn = getPCRelativeForm(accessInsn);
 
     // This error is not necessary for correctness but is emitted for now
@@ -807,9 +784,10 @@ static void relaxGot(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val,
       break; // Displacement doesn't fit.
     // Convert the PADDI to the prefixed version of accessInsn and convert
     // accessInsn to a nop.
-    writePrefixedInst<BE>(loc, pcRelInsn | ((totalDisp & 0x3ffff0000) << 16) |
-                                   (totalDisp & 0xffff));
-    write32<BE>(loc + addend, NOP); // nop accessInsn.
+    writePrefixedInst(ctx, loc,
+                      pcRelInsn | ((totalDisp & 0x3ffff0000) << 16) |
+                          (totalDisp & 0xffff));
+    write32(ctx, loc + addend, NOP); // nop accessInsn.
     break;
   }
   default:
@@ -828,9 +806,7 @@ static bool isRelaxableGotPc(Ctx &ctx, const InputSection &sec,
   ArrayRef<uint8_t> data = sec.content();
   if (offset + 8 > data.size())
     return false;
-  uint64_t insn =
-      ctx.arg.isLE ? readPrefixedInst<false>(data.data() + offset)
-                   : readPrefixedInst<true>(data.data() + offset);
+  uint64_t insn = readPrefixedInst(ctx, data.data() + offset);
   return (insn & 0xfc000000) == 0xe4000000;
 }
 
@@ -871,7 +847,6 @@ static const InputSection *getTocSection(const ObjFile &f, uint32_t symIdx) {
 //   ld/lwa 3, 0(3)           # load the value from the address
 //
 // Returns true if the relaxation is performed.
-template <bool BE>
 static bool tryRelaxPPC64TocIndirection(Ctx &ctx, const PPC64 &target,
                                         const RelocLoc &l, const ObjFile &f,
                                         int64_t a, uint8_t *bufLoc) {
@@ -935,11 +910,10 @@ static bool tryRelaxPPC64TocIndirection(Ctx &ctx, const PPC64 &target,
     return false;
 
   // Add PPC64TocOffset that will be subtracted by PPC64::relocate().
-  relaxGot<BE>(ctx, l, bufLoc, tocRelative + ppc64TocOffset, a);
+  relaxGot(ctx, l, bufLoc, tocRelative + ppc64TocOffset, a);
   return true;
 }
 
-template <bool BE>
 static void relaxTlsGdToLe(Ctx &ctx, const RelocLoc &l, uint8_t *loc,
                            uint64_t val) {
   // Reference: 3.7.4.2 of the 64-bit ELF V2 abi supplement.
@@ -959,18 +933,18 @@ static void relaxTlsGdToLe(Ctx &ctx, const RelocLoc &l, uint8_t *loc,
 
   switch (l.type) {
   case R_PPC64_GOT_TLSGD16_HA:
-    writeFromHalf16<BE>(loc, NOP);
+    writeFromHalf16(ctx, loc, NOP);
     break;
   case R_PPC64_GOT_TLSGD16:
   case R_PPC64_GOT_TLSGD16_LO:
-    writeFromHalf16<BE>(loc, 0x3c6d0000); // addis r3, r13
-    relocateNoSym<BE>(ctx, l, loc, 0, R_PPC64_TPREL16_HA, val);
+    writeFromHalf16(ctx, loc, 0x3c6d0000); // addis r3, r13
+    relocateNoSym(ctx, l, loc, 0, R_PPC64_TPREL16_HA, val);
     break;
   case R_PPC64_GOT_TLSGD_PCREL34:
     // Relax from paddi r3, 0, x@got@tlsgd@pcrel, 1 to
     //            paddi r3, r13, x@tprel, 0
-    writePrefixedInst<BE>(loc, 0x06000000386d0000);
-    relocateNoSym<BE>(ctx, l, loc, 0, R_PPC64_TPREL34, val);
+    writePrefixedInst(ctx, loc, 0x06000000386d0000);
+    relocateNoSym(ctx, l, loc, 0, R_PPC64_TPREL34, val);
     break;
   case R_PPC64_TLSGD: {
     // PC Relative Relaxation:
@@ -987,14 +961,15 @@ static void relaxTlsGdToLe(Ctx &ctx, const RelocLoc &l, uint8_t *loc,
                                              locAsInt % 4 ? 3 : 8))
       break;
     if (locAsInt % 4 == 0) {
-      write32<BE>(loc, NOP);            // nop
-      write32<BE>(loc + 4, 0x38630000); // addi r3, r3
+      write32(ctx, loc, NOP);            // nop
+      write32(ctx, loc + 4, 0x38630000); // addi r3, r3
       // Since we are relocating a half16 type relocation and Loc + 4 points to
       // the start of an instruction we need to advance the buffer by an extra
       // 2 bytes on BE.
-      relocateNoSym<BE>(ctx, l, loc, 4 + (BE ? 2 : 0), R_PPC64_TPREL16_LO, val);
+      relocateNoSym(ctx, l, loc, 4 + (ctx.arg.isLE ? 0 : 2), R_PPC64_TPREL16_LO,
+                    val);
     } else if (locAsInt % 4 == 1) {
-      write32<BE>(loc - 1, NOP);
+      write32(ctx, loc - 1, NOP);
     } else {
       Err(ctx) << "R_PPC64_TLSGD has unexpected byte alignment";
     }
@@ -1006,7 +981,6 @@ static void relaxTlsGdToLe(Ctx &ctx, const RelocLoc &l, uint8_t *loc,
   }
 }
 
-template <bool BE>
 static void relaxTlsLdToLe(Ctx &ctx, const RelocLoc &l, uint8_t *loc) {
   // Reference: 3.7.4.3 of the 64-bit ELF V2 abi supplement.
   // The local dynamic code sequence for a global `x` will look like:
@@ -1025,15 +999,15 @@ static void relaxTlsLdToLe(Ctx &ctx, const RelocLoc &l, uint8_t *loc) {
 
   switch (l.type) {
   case R_PPC64_GOT_TLSLD16_HA:
-    writeFromHalf16<BE>(loc, NOP);
+    writeFromHalf16(ctx, loc, NOP);
     break;
   case R_PPC64_GOT_TLSLD16_LO:
-    writeFromHalf16<BE>(loc, 0x3c6d0000); // addis r3, r13, 0
+    writeFromHalf16(ctx, loc, 0x3c6d0000); // addis r3, r13, 0
     break;
   case R_PPC64_GOT_TLSLD_PCREL34:
     // Relax from paddi r3, 0, x1@got@tlsld@pcrel, 1 to
     //            paddi r3, r13, 0x1000, 0
-    writePrefixedInst<BE>(loc, 0x06000000386d1000);
+    writePrefixedInst(ctx, loc, 0x06000000386d1000);
     break;
   case R_PPC64_TLSLD: {
     // PC Relative Relaxation:
@@ -1051,10 +1025,10 @@ static void relaxTlsLdToLe(Ctx &ctx, const RelocLoc &l, uint8_t *loc) {
                                              locAsInt % 4 ? 3 : 8))
       break;
     if (locAsInt % 4 == 0) {
-      write32<BE>(loc, NOP);
-      write32<BE>(loc + 4, 0x38631000); // addi r3, r3, 4096
+      write32(ctx, loc, NOP);
+      write32(ctx, loc + 4, 0x38631000); // addi r3, r3, 4096
     } else if (locAsInt % 4 == 1) {
-      write32<BE>(loc - 1, NOP);
+      write32(ctx, loc - 1, NOP);
     } else {
       Err(ctx) << "R_PPC64_TLSLD has unexpected byte alignment";
     }
@@ -1113,7 +1087,6 @@ unsigned elf::getPPCDFormOp(unsigned secondaryOp) {
   }
 }
 
-template <bool BE>
 static void relaxTlsIeToLe(Ctx &ctx, const RelocLoc &l, uint8_t *loc,
                            uint64_t val) {
   // The initial exec code sequence for a global `x` will look like:
@@ -1135,23 +1108,23 @@ static void relaxTlsIeToLe(Ctx &ctx, const RelocLoc &l, uint8_t *loc,
   // instruction, if we are accessing memory it will use any of the X-form
   // indexed load or store instructions.
 
-  unsigned offset = BE ? 2 : 0;
+  unsigned offset = ctx.arg.isLE ? 0 : 2;
   switch (l.type) {
   case R_PPC64_GOT_TPREL16_HA:
-    write32<BE>(loc - offset, NOP);
+    write32(ctx, loc - offset, NOP);
     break;
   case R_PPC64_GOT_TPREL16_LO_DS:
   case R_PPC64_GOT_TPREL16_DS: {
-    uint32_t regNo = read32<BE>(loc - offset) & 0x03e00000; // bits 6-10
-    write32<BE>(loc - offset, 0x3c0d0000 | regNo);          // addis RegNo, r13
-    relocateNoSym<BE>(ctx, l, loc, 0, R_PPC64_TPREL16_HA, val);
+    uint32_t regNo = read32(ctx, loc - offset) & 0x03e00000; // bits 6-10
+    write32(ctx, loc - offset, 0x3c0d0000 | regNo);          // addis RegNo, r13
+    relocateNoSym(ctx, l, loc, 0, R_PPC64_TPREL16_HA, val);
     break;
   }
   case R_PPC64_GOT_TPREL_PCREL34: {
-    const uint64_t pldRT = readPrefixedInst<BE>(loc) & 0x0000000003e00000;
+    const uint64_t pldRT = readPrefixedInst(ctx, loc) & 0x0000000003e00000;
     // paddi RT(from pld), r13, symbol@tprel, 0
-    writePrefixedInst<BE>(loc, 0x06000000380d0000 | pldRT);
-    relocateNoSym<BE>(ctx, l, loc, 0, R_PPC64_TPREL34, val);
+    writePrefixedInst(ctx, loc, 0x06000000380d0000 | pldRT);
+    relocateNoSym(ctx, l, loc, 0, R_PPC64_TPREL34, val);
     break;
   }
   case R_PPC64_TLS: {
@@ -1160,10 +1133,10 @@ static void relaxTlsIeToLe(Ctx &ctx, const RelocLoc &l, uint8_t *loc,
                                              locAsInt % 4 ? 3 : 4))
       break;
     if (locAsInt % 4 == 0) {
-      uint32_t primaryOp = getPrimaryOpCode(read32<BE>(loc));
+      uint32_t primaryOp = getPrimaryOpCode(read32(ctx, loc));
       if (primaryOp != 31)
         ErrAlways(ctx) << "unrecognized instruction for IE to LE R_PPC64_TLS";
-      uint32_t secondaryOp = (read32<BE>(loc) & 0x000007fe) >> 1; // bits 21-30
+      uint32_t secondaryOp = (read32(ctx, loc) & 0x000007fe) >> 1; // bits 21-30
       uint32_t dFormOp = getPPCDFormOp(secondaryOp);
       uint32_t finalReloc;
       if (dFormOp == 0) { // Expecting a DS-Form instruction.
@@ -1173,13 +1146,13 @@ static void relaxTlsIeToLe(Ctx &ctx, const RelocLoc &l, uint8_t *loc,
         finalReloc = R_PPC64_TPREL16_LO_DS;
       } else
         finalReloc = R_PPC64_TPREL16_LO;
-      write32<BE>(loc, dFormOp | (read32<BE>(loc) & 0x03ff0000));
-      relocateNoSym<BE>(ctx, l, loc, offset, finalReloc, val);
+      write32(ctx, loc, dFormOp | (read32(ctx, loc) & 0x03ff0000));
+      relocateNoSym(ctx, l, loc, offset, finalReloc, val);
     } else if (locAsInt % 4 == 1) {
       // If the offset is not 4 byte aligned then we have a PCRel type reloc.
       // This version of the relocation is offset by one byte from the
       // instruction it references.
-      uint32_t tlsInstr = read32<BE>(loc - 1);
+      uint32_t tlsInstr = read32(ctx, loc - 1);
       uint32_t primaryOp = getPrimaryOpCode(tlsInstr);
       if (primaryOp != 31)
         Err(ctx) << "unrecognized instruction for IE to LE R_PPC64_TLS";
@@ -1192,11 +1165,11 @@ static void relaxTlsIeToLe(Ctx &ctx, const RelocLoc &l, uint8_t *loc,
         uint32_t rt = (tlsInstr & 0x03E00000) >> 21; // bits 6-10
         uint32_t ra = (tlsInstr & 0x001F0000) >> 16; // bits 11-15
         if (ra == rt) {
-          write32<BE>(loc - 1, NOP);
+          write32(ctx, loc - 1, NOP);
         } else {
           // mr rt, ra
-          write32<BE>(loc - 1,
-                      0x7C000378 | (rt << 16) | (ra << 21) | (ra << 11));
+          write32(ctx, loc - 1,
+                  0x7C000378 | (rt << 16) | (ra << 21) | (ra << 11));
         }
       } else {
         uint32_t dFormOp = getPPCDFormOp(secondaryOp);
@@ -1205,7 +1178,7 @@ static void relaxTlsIeToLe(Ctx &ctx, const RelocLoc &l, uint8_t *loc,
           if (dFormOp == 0)
             Err(ctx) << "unrecognized instruction for IE to LE R_PPC64_TLS";
         }
-        write32<BE>(loc - 1, (dFormOp | (tlsInstr & 0x03ff0000)));
+        write32(ctx, loc - 1, (dFormOp | (tlsInstr & 0x03ff0000)));
       }
     } else {
       Err(ctx) << "R_PPC64_TLS must be either 4 byte aligned or one byte "
@@ -1236,29 +1209,28 @@ static void relaxTlsIeToLe(Ctx &ctx, const RelocLoc &l, uint8_t *loc,
 //    thread pointer.
 // Since the nop must directly follow the call, the R_PPC64_TLSGD relocation is
 // used as the relaxation hint for both steps 2 and 3.
-template <bool BE>
 static void relaxTlsGdToIe(Ctx &ctx, const RelocLoc &l, uint8_t *loc,
                            uint64_t val) {
   switch (l.type) {
   case R_PPC64_GOT_TLSGD16_HA:
     // This is relaxed from addis rT, r2, sym@got@tlsgd@ha to
     //                      addis rT, r2, sym@got@tprel@ha.
-    relocateNoSym<BE>(ctx, l, loc, 0, R_PPC64_GOT_TPREL16_HA, val);
+    relocateNoSym(ctx, l, loc, 0, R_PPC64_GOT_TPREL16_HA, val);
     return;
   case R_PPC64_GOT_TLSGD16:
   case R_PPC64_GOT_TLSGD16_LO: {
     // Relax from addi  r3, rA, sym@got@tlsgd@l to
     //            ld r3, sym@got@tprel@l(rA)
-    uint32_t ra = (readFromHalf16<BE>(loc) & (0x1f << 16));
-    writeFromHalf16<BE>(loc, 0xe8600000 | ra);
-    relocateNoSym<BE>(ctx, l, loc, 0, R_PPC64_GOT_TPREL16_LO_DS, val);
+    uint32_t ra = (readFromHalf16(ctx, loc) & (0x1f << 16));
+    writeFromHalf16(ctx, loc, 0xe8600000 | ra);
+    relocateNoSym(ctx, l, loc, 0, R_PPC64_GOT_TPREL16_LO_DS, val);
     return;
   }
   case R_PPC64_GOT_TLSGD_PCREL34: {
     // Relax from paddi r3, 0, sym@got@tlsgd@pcrel, 1 to
     //            pld r3, sym@got@tprel@pcrel
-    writePrefixedInst<BE>(loc, 0x04100000e4600000);
-    relocateNoSym<BE>(ctx, l, loc, 0, R_PPC64_GOT_TPREL_PCREL34, val);
+    writePrefixedInst(ctx, loc, 0x04100000e4600000);
+    relocateNoSym(ctx, l, loc, 0, R_PPC64_GOT_TPREL_PCREL34, val);
     return;
   }
   case R_PPC64_TLSGD: {
@@ -1276,11 +1248,11 @@ static void relaxTlsGdToIe(Ctx &ctx, const RelocLoc &l, uint8_t *loc,
                                              locAsInt % 4 ? 3 : 8))
       return;
     if (locAsInt % 4 == 0) {
-      write32<BE>(loc, NOP);            // bl __tls_get_addr(sym@tlsgd) --> nop
-      write32<BE>(loc + 4, 0x7c636a14); // nop --> add r3, r3, r13
+      write32(ctx, loc, NOP);            // bl __tls_get_addr(sym@tlsgd) --> nop
+      write32(ctx, loc + 4, 0x7c636a14); // nop --> add r3, r3, r13
     } else if (locAsInt % 4 == 1) {
       // bl __tls_get_addr(sym@tlsgd) --> add r3, r3, r13
-      write32<BE>(loc - 1, 0x7c636a14);
+      write32(ctx, loc - 1, 0x7c636a14);
     } else {
       Err(ctx) << "R_PPC64_TLSGD has unexpected byte alignment";
     }
@@ -1655,7 +1627,7 @@ void PPC64::scanSection(InputSection &sec) {
 }
 
 // The plain relocations (TargetImpl.h).
-template <bool BE> struct PPC64Plain {
+struct PPC64Plain {
   static constexpr bool gotPcIsPC = false, riscvExprs = false,
                         undefPCIsPlace = false, ehLocIsOutput = true;
   LLVM_ATTRIBUTE_ALWAYS_INLINE static PlainRel classify(uint32_t type) {
@@ -1676,20 +1648,19 @@ template <bool BE> struct PPC64Plain {
   }
   LLVM_ATTRIBUTE_ALWAYS_INLINE static void
   write(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val) {
-    relocate<BE>(ctx, l, loc, val);
+    relocate(ctx, l, loc, val);
   }
   static void writeTombstone(Ctx &ctx, const RelocLoc &l, uint8_t *loc,
                              uint64_t val) {
-    relocate<BE>(ctx, l, loc, val);
+    relocate(ctx, l, loc, val);
   }
 };
 
 void PPC64::scanEhSection(EhInputSection &sec) {
-  // The byte order matters to neither classify nor the scan.
   if (ctx.hasDynsym || ctx.arg.zIfuncNoplt)
-    scanEhPlain<true, PPC64Plain<false>>(ctx, sec);
+    scanEhPlain<true, PPC64Plain>(ctx, sec);
   else
-    scanEhPlain<false, PPC64Plain<false>>(ctx, sec);
+    scanEhPlain<false, PPC64Plain>(ctx, sec);
 }
 
 // lld's Symbol::getGotOffset (R_GOT_OFF), in 32 bits: an ifunc whose GOT entry
@@ -1711,7 +1682,6 @@ static uint64_t getCallVA(Ctx &ctx, uint64_t symVA, uint64_t p,
 }
 
 // Applies relocation `r` of `sec`, a branch that goes to a thunk.
-template <bool BE>
 static void relocateBranchToThunk(Ctx &ctx, const InputSection &sec,
                                   uint64_t secAddr, uint8_t *buf,
                                   const BranchFixup &fx, const Elf_Rela &r) {
@@ -1722,7 +1692,7 @@ static void relocateBranchToThunk(Ctx &ctx, const InputSection &sec,
     // If this is a call to __tls_get_addr, it may be part of a TLS
     // sequence that has been relaxed and turned into a nop. In this
     // case, we don't want to handle it as a call.
-    if (read32<BE>(loc) == NOP)
+    if (read32(ctx, loc) == NOP)
       return;
 
     // Patch a nop (0x60000000) to a ld.
@@ -1731,7 +1701,7 @@ static void relocateBranchToThunk(Ctx &ctx, const InputSection &sec,
       // recursive calls even if the function is preemptible. This is not
       // wrong in the common case where the function is not preempted at
       // runtime. Just ignore.
-      if ((offset + 8 > sec.size || read32<BE>(loc + 4) != NOP) &&
+      if ((offset + 8 > sec.size || read32(ctx, loc + 4) != NOP) &&
           fx.thunk->file != sec.file) {
         // Use substr(6) to remove the "__plt_" prefix.
         Err(ctx) << getErrorLoc(sec, offset) << "call to "
@@ -1741,19 +1711,19 @@ static void relocateBranchToThunk(Ctx &ctx, const InputSection &sec,
       }
       // lld writes past the end of the section for a call that ends it.
       if (offset + 8 <= sec.size)
-        write32<BE>(loc + 4, 0xe8410018); // ld %r2, 24(%r1)
+        write32(ctx, loc + 4, 0xe8410018); // ld %r2, 24(%r1)
     }
   }
   // lld's RE_PPC64_CALL to the thunk's symbol, whose addend is cleared.
   const SymRef dest{fx.thunk};
   redirectedDest = &dest;
-  relocate<BE>(ctx, {sec, offset, type, uint32_t(-1)}, loc,
-               getCallVA(ctx, fx.thunk->getVA(ctx), secAddr + offset,
-                         fx.thunk->stOther));
+  relocate(ctx, {sec, offset, type, uint32_t(-1)}, loc,
+           getCallVA(ctx, fx.thunk->getVA(ctx), secAddr + offset,
+                     fx.thunk->stOther));
   redirectedDest = nullptr;
 }
 
-template <bool Dyn, bool BE>
+template <bool Dyn>
 static void relocateImpl(Ctx &ctx, const PPC64 &target, InputSection &sec,
                          uint8_t *buf, ArrayRef<Elf_Rela> rels,
                          ArrayRef<BranchFixup> fixups) {
@@ -1769,7 +1739,7 @@ static void relocateImpl(Ctx &ctx, const PPC64 &target, InputSection &sec,
   for (size_t i = 0, n = rels.size(); i < n; ++i) {
     const Elf_Rela &r = rels[i];
     if (LLVM_UNLIKELY(!fixups.empty()) && fixups[0].relIdx == i) {
-      relocateBranchToThunk<BE>(ctx, sec, secAddr, buf, fixups[0], r);
+      relocateBranchToThunk(ctx, sec, secAddr, buf, fixups[0], r);
       fixups = fixups.slice(1);
       continue;
     }
@@ -1783,7 +1753,7 @@ static void relocateImpl(Ctx &ctx, const PPC64 &target, InputSection &sec,
         isIfuncSym(f, symIdx)) {
       // The place holds the addend under --apply-dynamic-relocs.
       if (dyn.relocateIfuncNoplt(type, symIdx, p, a) == DynPlace::Addend)
-        relocate<BE>(ctx, l, loc, a);
+        relocate(ctx, l, loc, a);
       continue;
     }
     const bool preemptible = Dyn && isPreemptibleSym(f, symIdx);
@@ -1815,11 +1785,11 @@ static void relocateImpl(Ctx &ctx, const PPC64 &target, InputSection &sec,
         if (place == DynPlace::Skip)
           continue;
         if (place == DynPlace::Addend) {
-          write64<BE>(loc, a);
+          write64(ctx, loc, a);
           continue;
         }
       }
-      write64<BE>(loc, getRelocSymVA(f, symIdx, a));
+      write64(ctx, loc, getRelocSymVA(f, symIdx, a));
       continue;
 
     case R_PPC64_REL16_LO:
@@ -1847,7 +1817,7 @@ static void relocateImpl(Ctx &ctx, const PPC64 &target, InputSection &sec,
       if (!(getSymFlags(f, symIdx) & NO_GOT_RELAX) &&
           isRelaxableGotPc(ctx, sec, offset)) {
         lastPPCRelaxedRelocOff = offset;
-        relaxGot<BE>(ctx, l, loc, getRelocSymVA(f, symIdx, a) - p, a);
+        relaxGot(ctx, l, loc, getRelocSymVA(f, symIdx, a) - p, a);
         continue;
       }
       val = getGotVA(f, symIdx) + a - p;
@@ -1857,7 +1827,7 @@ static void relocateImpl(Ctx &ctx, const PPC64 &target, InputSection &sec,
       // at the same offset. Only relax if the associated GOT_PCREL34 was
       // relaxed.
       if (offset == lastPPCRelaxedRelocOff)
-        relaxGot<BE>(ctx, l, loc, 0, a);
+        relaxGot(ctx, l, loc, 0, a);
       continue;
 
       // lld's R_GOTREL: relative to .got.
@@ -1867,7 +1837,7 @@ static void relocateImpl(Ctx &ctx, const PPC64 &target, InputSection &sec,
                                offset, p, a) == DynPlace::Skip)
         continue;
       if (ctx.arg.tocOptimize &&
-          tryRelaxPPC64TocIndirection<BE>(ctx, target, l, f, a, loc))
+          tryRelaxPPC64TocIndirection(ctx, target, l, f, a, loc))
         continue;
       val = getRelocSymVA(f, symIdx, a) - gotVA;
       break;
@@ -1892,7 +1862,7 @@ static void relocateImpl(Ctx &ctx, const PPC64 &target, InputSection &sec,
           if (place == DynPlace::Skip)
             continue;
           if (place == DynPlace::Addend) {
-            write64<BE>(loc, a2);
+            write64(ctx, loc, a2);
             continue;
           }
         } else if (dyn.relocateGotRelative(offset, p, v, true) ==
@@ -1900,7 +1870,7 @@ static void relocateImpl(Ctx &ctx, const PPC64 &target, InputSection &sec,
           continue;
         }
       }
-      write64<BE>(loc, v);
+      write64(ctx, loc, v);
       continue;
     }
 
@@ -1909,7 +1879,7 @@ static void relocateImpl(Ctx &ctx, const PPC64 &target, InputSection &sec,
       // If this is a call to __tls_get_addr, it may be part of a TLS
       // sequence that has been relaxed and turned into a nop. In this
       // case, we don't want to handle it as a call.
-      if (read32<BE>(loc) == NOP)
+      if (read32(ctx, loc) == NOP)
         continue;
       // A call through the PLT has a thunk; lld's RE_PPC64_CALL_PLT.
       if (LLVM_UNLIKELY(preemptible || isInIplt(f, symIdx)))
@@ -1951,7 +1921,7 @@ static void relocateImpl(Ctx &ctx, const PPC64 &target, InputSection &sec,
     case R_PPC64_GOT_TPREL16_HI:
     case R_PPC64_GOT_TPREL_PCREL34:
       if (!shared && !preemptible) {
-        relaxTlsIeToLe<BE>(ctx, l, loc, getTpRel(f, symIdx, a));
+        relaxTlsIeToLe(ctx, l, loc, getTpRel(f, symIdx, a));
         continue;
       }
       val = type == R_PPC64_GOT_TPREL_PCREL34 ? getGotVA(f, symIdx) + a - p
@@ -1959,7 +1929,7 @@ static void relocateImpl(Ctx &ctx, const PPC64 &target, InputSection &sec,
       break;
     case R_PPC64_TLS:
       if (!shared && !preemptible)
-        relaxTlsIeToLe<BE>(ctx, l, loc, getTpRel(f, symIdx, a));
+        relaxTlsIeToLe(ctx, l, loc, getTpRel(f, symIdx, a));
       continue;
 
     case R_PPC64_GOT_TLSGD16:
@@ -1970,11 +1940,11 @@ static void relocateImpl(Ctx &ctx, const PPC64 &target, InputSection &sec,
       const bool pcrel = type == R_PPC64_GOT_TLSGD_PCREL34;
       if (tls.get(ctx, sec, rels, shared, false)) {
         if (preemptible)
-          relaxTlsGdToIe<BE>(ctx, l, loc,
-                             pcrel ? getGotVA(f, symIdx) + a - p
-                                   : getGotOffset(f, symIdx) + a);
+          relaxTlsGdToIe(ctx, l, loc,
+                         pcrel ? getGotVA(f, symIdx) + a - p
+                               : getGotOffset(f, symIdx) + a);
         else
-          relaxTlsGdToLe<BE>(ctx, l, loc, getTpRel(f, symIdx, a));
+          relaxTlsGdToLe(ctx, l, loc, getTpRel(f, symIdx, a));
         continue;
       }
       val = gotVA + getAux(f, symIdx).tlsGdIdx * target.gotEntrySize + a -
@@ -1992,11 +1962,11 @@ static void relocateImpl(Ctx &ctx, const PPC64 &target, InputSection &sec,
       if (type == R_PPC64_TLSLD) {
         // A preemptible symbol: the scan reported it.
         if (!preemptible)
-          relaxTlsLdToLe<BE>(ctx, ml, loc + delta);
+          relaxTlsLdToLe(ctx, ml, loc + delta);
       } else if (preemptible) {
-        relaxTlsGdToIe<BE>(ctx, ml, loc + delta, 0);
+        relaxTlsGdToIe(ctx, ml, loc + delta, 0);
       } else {
-        relaxTlsGdToLe<BE>(ctx, ml, loc + delta, getTpRel(f, symIdx, a));
+        relaxTlsGdToLe(ctx, ml, loc + delta, getTpRel(f, symIdx, a));
       }
       ++i;
       continue;
@@ -2008,7 +1978,7 @@ static void relocateImpl(Ctx &ctx, const PPC64 &target, InputSection &sec,
     case R_PPC64_GOT_TLSLD16_LO:
     case R_PPC64_GOT_TLSLD_PCREL34:
       if (tls.get(ctx, sec, rels, shared, false)) {
-        relaxTlsLdToLe<BE>(ctx, l, loc);
+        relaxTlsLdToLe(ctx, l, loc);
         continue;
       }
       val = type == R_PPC64_GOT_TLSLD_PCREL34
@@ -2041,7 +2011,7 @@ static void relocateImpl(Ctx &ctx, const PPC64 &target, InputSection &sec,
       // R_PPC64_NONE, or a type the scan reported.
       continue;
     }
-    relocate<BE>(ctx, l, loc, val);
+    relocate(ctx, l, loc, val);
   }
 }
 
@@ -2049,44 +2019,28 @@ void PPC64::relocateAlloc(InputSection &sec, uint8_t *buf) {
   ArrayRef<Elf_Rela> rels = getRelas(sec);
   // Sorted by relocation index; empty for almost every section.
   ArrayRef<BranchFixup> fixups = getBranchFixups(ctx, sec);
-  invokeOnByteOrder(ctx, [&](auto be) {
-    if (ctx.hasDynsym || ctx.arg.zIfuncNoplt)
-      relocateImpl<true, be>(ctx, *this, sec, buf, rels, fixups);
-    else
-      relocateImpl<false, be>(ctx, *this, sec, buf, rels, fixups);
-  });
-}
-
-template <bool BE>
-static void relocateNonAllocT(Ctx &ctx, InputSection &sec, uint8_t *buf) {
-  // Only --icf leaves symbols of folded sections to look for.
-  invokeOnRelas(sec, [&](ArrayRef<Elf_Rela> rels, auto implicit) {
-    if (LLVM_UNLIKELY(ctx.arg.icf != ICFLevel::None))
-      relocateNonAllocPlain<true, PPC64Plain<BE>>(ctx, sec, buf, rels,
-                                                  implicit);
-    else
-      relocateNonAllocPlain<false, PPC64Plain<BE>>(ctx, sec, buf, rels,
-                                                   implicit);
-  });
+  if (ctx.hasDynsym || ctx.arg.zIfuncNoplt)
+    relocateImpl<true>(ctx, *this, sec, buf, rels, fixups);
+  else
+    relocateImpl<false>(ctx, *this, sec, buf, rels, fixups);
 }
 
 void PPC64::relocateNonAlloc(InputSection &sec, uint8_t *buf) {
-  invokeOnByteOrder(ctx,
-                    [&](auto be) { relocateNonAllocT<be>(ctx, sec, buf); });
-}
-
-void PPC64::relocateEh(EhInputSection &sec, uint8_t *buf) {
-  invokeOnByteOrder(ctx, [&](auto be) {
-    if (ctx.hasDynsym || ctx.arg.zIfuncNoplt)
-      relocateEhPlain<true, PPC64Plain<be>>(ctx, sec, buf);
-    else
-      relocateEhPlain<false, PPC64Plain<be>>(ctx, sec, buf);
+  invokeOnRelas(sec, [&](ArrayRef<Elf_Rela> rels, auto implicit) {
+    relocateNonAllocPlain<PPC64Plain>(ctx, sec, buf, rels, implicit);
   });
 }
 
+void PPC64::relocateEh(EhInputSection &sec, uint8_t *buf) {
+  if (ctx.hasDynsym || ctx.arg.zIfuncNoplt)
+    relocateEhPlain<true, PPC64Plain>(ctx, sec, buf);
+  else
+    relocateEhPlain<false, PPC64Plain>(ctx, sec, buf);
+}
+
 // lld's PPC64::getImplicitAddend; false if the type has no addend to read.
-template <bool BE>
-static bool readAddend(const uint8_t *buf, uint32_t type, int64_t &a) {
+static bool readAddend(Ctx &ctx, const uint8_t *buf, uint32_t type,
+                       int64_t &a) {
   switch (type) {
   case R_PPC64_NONE:
   case R_PPC64_GLOB_DAT:
@@ -2094,7 +2048,7 @@ static bool readAddend(const uint8_t *buf, uint32_t type, int64_t &a) {
     a = 0;
     return true;
   case R_PPC64_REL32:
-    a = SignExtend64(read32<BE>(buf), 32);
+    a = SignExtend64(read32(ctx, buf), 32);
     return true;
   case R_PPC64_ADDR64:
   case R_PPC64_REL64:
@@ -2103,7 +2057,7 @@ static bool readAddend(const uint8_t *buf, uint32_t type, int64_t &a) {
   case R_PPC64_DTPMOD64:
   case R_PPC64_DTPREL64:
   case R_PPC64_TPREL64:
-    a = readE<uint64_t, BE>(buf);
+    a = read64(buf, !ctx.arg.isLE);
     return true;
   default:
     return false;
@@ -2112,8 +2066,7 @@ static bool readAddend(const uint8_t *buf, uint32_t type, int64_t &a) {
 
 bool PPC64::readImplicitAddend(const uint8_t *buf, uint32_t type,
                                int64_t &a) const {
-  return invokeOnByteOrder(
-      ctx, [&](auto be) { return readAddend<be>(buf, type, a); });
+  return readAddend(ctx, buf, type, a);
 }
 
 void PPC64::writePltHeader(uint8_t *buf) const {
