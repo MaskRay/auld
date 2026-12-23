@@ -1,0 +1,3 @@
+BasedOnStyle: LLVM
+WrapNamespaceBodyWithEmptyLines: Never
+ColumnLimit: 120
