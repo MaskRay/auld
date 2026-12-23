@@ -203,8 +203,6 @@ static void mergeSections() {
 
 u64 mergedOffset(const ObjFile &f, const Sec &s, u64 off) {
   const Merge &m = f.merges[s.relOff];
-  if (off >= s.size)
-    fatal(f.name() + ":(" + f.secName(&s) + "): offset is outside the section");
   u32 k = pieceAt(m, off);
   return offsetOf(*mergedSecs[m.parent]->leader) + m.out[k] + (off - m.off[k]);
 }
@@ -221,7 +219,7 @@ struct ClassInfo {
 };
 struct ClassInfos {
   std::vector<ClassInfo> v;
-  Vec<std::pair<u32, u32>> initFini; // position in liveObjs, section
+  Vec<std::tuple<u32, int, u32, u32>> initFini; // class, priority, position in liveObjs, section
 };
 
 static void commit(ClassInfo &c, const ClassInfo &d) {
@@ -254,7 +252,7 @@ static u64 place(const Run &r, u64 pos) {
   return pos;
 }
 
-static int priority(const string &name) {
+static int priority(string_view name) {
   size_t pos = name.rfind('.');
   int v = 65536;
   const char *b = name.data() + pos + 1, *e = name.data() + name.size();
@@ -276,6 +274,7 @@ static void layoutInputs() {
     Vec<u32> &of = *runOf;
     of.reserve(nc);
     memset(of.p, 0, nc * 4);
+    bool anyInitFini = false;
     for (u32 i = firstSec; i < f.numSecs; ++i) {
       if (!hasPlace(f, i))
         continue;
@@ -283,7 +282,7 @@ static void layoutInputs() {
       u8 p2 = placedAlign(f, s);
       commit(info[s.osec], {u64(pos) << 32 | i, secType(s.type), s.flags, s.entsize, p2, false});
       if (isInitFini(s)) {
-        initFiniSecs.push({pos, i});
+        anyInitFini = true;
         continue;
       }
       if (!of[s.osec]) {
@@ -299,6 +298,9 @@ static void layoutInputs() {
       } else
         r.segs[r.numSegs - 1].size = alignTo(r.segs[r.numSegs - 1].size, 1ull << p2) + size;
     }
+    for (u32 h = 1; anyInitFini && h < f.numShdrs; ++h)
+      if (u32 i = f.secIdx[h]; i >= firstSec && hasPlace(f, i) && isInitFini(f.secs[i]))
+        initFiniSecs.push({f.secs[i].osec, priority(f.shstrtab + f.shdrs[h].name), pos, i});
   });
 
   std::vector<ClassInfo> info(nc);
@@ -356,13 +358,8 @@ static void layoutInputs() {
     }
   });
 
-  std::vector<std::tuple<u32, int, u32, u32>> found; // class, priority, file, section
-  infos.each([&](ClassInfos &c) {
-    for (auto [pos, i] : c.initFini) {
-      const ObjFile &f = *liveObjs[pos];
-      found.push_back({f.secs[i].osec, priority(f.secName(&f.secs[i])), pos, i});
-    }
-  });
+  std::vector<std::tuple<u32, int, u32, u32>> found;
+  infos.each([&](ClassInfos &c) { found.insert(found.end(), c.initFini.begin(), c.initFini.end()); });
   std::sort(found.begin(), found.end());
   for (auto [c, prio, pos, i] : found) {
     ObjFile &f = *liveObjs[pos];
@@ -428,7 +425,7 @@ bool localInSymtab(const ObjFile &f, u32 i) {
   if (!(f.secs[s].flags & SPieces))
     return true;
   const Merge &m = f.merges[f.secs[s].relOff];
-  return sym.value < f.secs[s].size && m.hash[pieceAt(m, sym.value)].load(relaxed) & 1;
+  return m.hash[pieceAt(m, sym.value)].load(relaxed) & 1;
 }
 
 static u32 verneedCount, numVerneed;
@@ -695,6 +692,7 @@ u8 fdeEncoding(const u8 *p, const u8 *end) {
 
 static void sortRelative();
 
+static u8 ehP2align;
 // Returns the size of the output section.
 static u64 layoutEhFrame() {
   struct Key {
@@ -714,6 +712,7 @@ static u64 layoutEhFrame() {
       for (EhSec &eh : f->ehs) {
         if (!(f->stateOf(eh.sec) & Live))
           continue;
+        ehP2align = std::max(ehP2align, eh.sec->p2align);
         for (EhPiece &c : eh.cies) {
           string_view bytes((const char *)f->data + eh.sec->off + c.off, c.size);
           u64 personality = 0;
@@ -1196,8 +1195,6 @@ static void assignValues() {
         if (sec.flags & SPieces) {
           if (sym.type() == STT_SECTION)
             return mergeSectionVA;
-          if (sym.value >= sec.size)
-            return pcOnlyVA;
           return classAddr[sec.osec] + mergedOffset(f, sec, sym.value);
         }
         if (sec.flags & SEh)
@@ -1354,7 +1351,7 @@ void layoutOutput() {
   add(SynRelrDyn, ".relr.dyn", 19 /*SHT_RELR*/, A, 8, 8, 0,
       opt.pie && opt.relrPack && (!relrParts.empty() || gotRelaxed));
   add(SynEhFrameHdr, ".eh_frame_hdr", SHT_PROGBITS, A, 4, 0, 12 + 8 * u64(numFdes), anyEh);
-  add(SynEhFrame, ".eh_frame", SHT_PROGBITS, A, 8, 0, ehSize, anyEh);
+  add(SynEhFrame, ".eh_frame", SHT_PROGBITS, A, 1u << ehP2align, 0, ehSize, anyEh);
   add(SynGot, ".got", SHT_PROGBITS, AW, 8, 0, 8 * gotEntries.n, gotEntries.n || gotRelaxed);
   add(SynGotPlt, ".got.plt", SHT_PROGBITS, AW, 8, 0, 8 * (3 + numPlt), numPlt || usesGotSym);
   add(SynRelaPlt, ".rela.plt", SHT_RELA, A, 8, 24, 24 * numPlt, numPlt);

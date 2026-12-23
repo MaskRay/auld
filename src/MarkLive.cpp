@@ -52,7 +52,7 @@ static void splitMerge(ObjFile &f, Merge &m, Vec<u32> &off, Vec<u32> &hash) {
 
 u32 pieceAt(const Merge &m, u64 off) {
   if (!(m.sec->flags & SStrings))
-    return off / m.sec->entsize;
+    return std::min<u64>(off / m.sec->entsize, m.numPieces - 1);
   u32 *p = m.off;
   for (u32 n = m.numPieces; n > 1; n -= n / 2)
     p = p[n / 2] <= off ? p + n / 2 : p;
@@ -83,12 +83,11 @@ static void splitEh(ObjFile &f, EhSec &eh) {
       ++rel;
     EhPiece piece{off, u32(size), rel < s.numRel && rels[rel].offset < off + size ? rel : noRel, 0, dead};
     if (u32 id = read<u32>(p + off + 4)) {
-      u32 cieOff = off + 4 - id, c = 0;
-      while (c < eh.cies.n && eh.cies[c].off != cieOff)
-        ++c;
-      if (c == eh.cies.n)
+      u32 cieOff = off + 4 - id;
+      const EhPiece *c = std::partition_point(eh.cies.begin(), eh.cies.end(), [=](auto &c) { return c.off < cieOff; });
+      if (c == eh.cies.end() || c->off != cieOff)
         corrupt("invalid CIE reference");
-      piece.cie = c;
+      piece.cie = c - eh.cies.begin();
       eh.fdes.push(piece);
     } else
       eh.cies.push(piece);
@@ -139,9 +138,13 @@ static void bindFile(u32 pos) {
           symFlags[id].store(Plain, relaxed);
       }
     } else if (!(info & IWeak) && !(symState[id] & Weak) && kindOf(id) == KDefined) {
-      string other = d.file ? objs[d.file]->name() : "<internal>";
-      diag(u64(pos) << 32 | i,
-           "duplicate symbol: " + demangle(symName(id)) + "\n>>> defined at " + other + "\n>>> defined at " + f.name());
+      auto at = [](const ObjFile &f, const ElfSym &sym) {
+        u32 s = f.secOf(sym);
+        return "\n>>> defined at " + (s < firstSec ? f.name() : locationOf(f, &f.secs[s], sym.value));
+      };
+      diag(u64(pos) << 32 | i, "duplicate symbol: " + demangle(symName(id)) +
+                                   (d.file ? at(*objs[d.file], elfSym(id)) : "\n>>> defined at <internal>") +
+                                   at(f, f.syms[first + i]));
     }
   }
 }
@@ -189,10 +192,11 @@ static inline void markSection(ObjFile &f, u32 s, Vec<Sec *> &stack) {
     stack.push(&f.secs[s]);
 }
 
-static inline void markTarget(ObjFile &f, u32 s, u64 off, Vec<Sec *> &stack) {
+// section: the reference is through a section symbol.
+static inline void markTarget(ObjFile &f, u32 s, u64 off, bool section, Vec<Sec *> &stack) {
   const Sec &sec = f.secs[s];
   if (sec.flags & SPieces) {
-    if (off >= sec.size)
+    if (section && off >= sec.size)
       return;
     const Merge &m = f.merges[sec.relOff];
     if (!m.numPieces)
@@ -209,7 +213,7 @@ static inline void markTarget(ObjFile &f, u32 s, u64 off, Vec<Sec *> &stack) {
     return;
   if (Sec *s = symSec[id]) {
     ObjFile &f = *objs[s->file];
-    markTarget(f, f.indexOf(s), s->flags & SPieces ? elfSym(id).value : 0, stack);
+    markTarget(f, f.indexOf(s), s->flags & SPieces ? elfSym(id).value : 0, false, stack);
   } else if (kindOf(id) == KShared && !(symState[id] & Weak))
     dsoOf(id).needed.store(true, relaxed);
 }
@@ -270,7 +274,7 @@ template <bool Gc, bool Pic> static void scan(Sec *s, Vec<Sec *> &stack) {
       if (t >= firstSec) {
         u8 st = f.state[t].load(relaxed);
         if (Gc && (!st || f.secs[t].flags & SPieces))
-          markTarget(f, t, sym.value + (sym.type() == STT_SECTION ? r->addend : 0), stack);
+          markTarget(f, t, sym.value + (sym.type() == STT_SECTION ? r->addend : 0), sym.type() == STT_SECTION, stack);
         if (!(st & Discarded) && sym.type() != STT_TLS) {
           if (cls <= CPlt)
             continue;
@@ -308,7 +312,7 @@ static void markRoots(ObjFile &f, Vec<Sec *> &stack) {
     u16 fl = f.secs[s].flags;
     if (fl & SRoot || (!(fl & SAlloc) && !f.secs[s].group) || fl & SEh) {
       if (fl & SPieces && fl & SRoot)
-        markTarget(f, s, 0, stack);
+        markTarget(f, s, 0, false, stack);
       markSection(f, s, stack);
     }
   }
@@ -326,14 +330,14 @@ static void markRoots(ObjFile &f, Vec<Sec *> &stack) {
         }
         symFlags[id].fetch_or(Marked, relaxed);
         if (!(s->flags & SExec) && !s->group)
-          markTarget(*objs[s->file], objs[s->file]->indexOf(s), elfSym(id).value, stack);
+          markTarget(*objs[s->file], objs[s->file]->indexOf(s), elfSym(id).value, false, stack);
         return;
       }
       const ElfSym &sym = f.syms[r.sym];
       u32 t = f.secOf(sym);
       u64 off = sym.value + (sym.type() == STT_SECTION ? r.addend : 0);
       if (t >= firstSec && !(fromFde && (f.secs[t].flags & SExec || f.secs[t].group)))
-        markTarget(f, t, off, stack);
+        markTarget(f, t, off, sym.type() == STT_SECTION, stack);
     };
     for (EhPiece &c : eh.cies)
       if (c.rel != noRel)
@@ -441,7 +445,7 @@ void markLive() {
     auto root = [](u32 id) {
       if (Sec *s = id ? symSec[id] : nullptr) {
         ObjFile &f = *objs[s->file];
-        markTarget(f, f.indexOf(s), s->flags & SPieces ? elfSym(id).value : 0, roots);
+        markTarget(f, f.indexOf(s), s->flags & SPieces ? elfSym(id).value : 0, false, roots);
       }
     };
     exportedSecs.each([&](Vec<Sec *> &v) {

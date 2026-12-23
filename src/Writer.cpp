@@ -60,7 +60,13 @@ static u32 localGot(const ObjFile &f, u32 sym) {
 static u64 targetVA(const ObjFile &f, const Rela &r, u64 sva) {
   if (sva & mergeSectionVA) {
     const Sec &s = f.secs[f.secIdx[f.syms[r.sym].shndx]];
-    return outs[outOfClass[s.osec]].addr + mergedOffset(f, s, f.syms[r.sym].value + r.addend);
+    u64 off = f.syms[r.sym].value + r.addend;
+    if (off < s.size)
+      return outs[outOfClass[s.osec]].addr + mergedOffset(f, s, off);
+    if (off > s.size)
+      diag(u64(f.pos) << 32 | s.off,
+           f.name() + ":(" + f.secName(&s) + "): offset " + hex(off) + " is outside the section");
+    return r.addend; // as lld
   }
   return (sva & vaMask) + r.addend;
 }
