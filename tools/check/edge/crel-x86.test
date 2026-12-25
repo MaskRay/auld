@@ -7,7 +7,7 @@
 # PRE: $TOOLS/llvm-mc -filetype=obj -triple=x86_64 -crel undefc.s -o undefc.o
 # PRE: $TOOLS/llvm-mc -filetype=obj -triple=x86_64 -crel abs.s -o absc.o
 # PRE: $TOOLS/llvm-mc -filetype=obj -triple=x86_64 -crel cg.s -o cgc.o
-# PRE: python3 corrupt.py cgc.o bad1.o 80 && python3 corrupt.py cgc.o bad2.o 08 && python3 corrupt.py cgc.o bad3.o 0881
+# PRE: python3 corrupt.py cgc.o bad1.o 80 && python3 corrupt.py cgc.o bad2.o 08 && python3 corrupt.py cgc.o bad3.o 0881 && python3 corrupt.py cgc.o bad4.o 0881ffffffffffffffffff7f
 # PRE: $LD -shared so.o -o so.so
 # PRE: $LD -r ac.o bc.o -o rc.o
 # PRE: $LD -r ac.o b.o -o rmixed.o
@@ -81,6 +81,7 @@
 # LINK: bad1.o -o %o
 # LINK: bad2.o -o %o
 # LINK: bad3.o -o %o
+# LINK: bad4.o -o %o
 #--- a.s
 .globl _start, kept, shared_var, ext, weakundef, tls_g, ifn, data
 .weak weakundef
