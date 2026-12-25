@@ -75,20 +75,13 @@ bool elf::getAsSignedInteger(StringRef str, unsigned radix, long long &result) {
 }
 
 // llvm::ComputeEditDistance.
-unsigned StringRef::edit_distance(StringRef other,
-                                  unsigned maxEditDistance) const {
+unsigned StringRef::edit_distance(StringRef other) const {
   size_t m = size(), n = other.size();
-  if (maxEditDistance) {
-    size_t absDiff = m > n ? m - n : n - m;
-    if (absDiff > maxEditDistance)
-      return maxEditDistance + 1;
-  }
   std::vector<unsigned> row(n + 1);
   for (unsigned i = 1; i < row.size(); ++i)
     row[i] = i;
   for (size_t y = 1; y <= m; ++y) {
     row[0] = y;
-    unsigned bestThisRow = row[0];
     unsigned previous = y - 1;
     char curItem = (*this)[y - 1];
     for (size_t x = 1; x <= n; ++x) {
@@ -96,10 +89,7 @@ unsigned StringRef::edit_distance(StringRef other,
       row[x] = std::min(previous + (curItem == other[x - 1] ? 0u : 1u),
                         std::min(row[x - 1], row[x]) + 1);
       previous = oldRow;
-      bestThisRow = std::min(bestThisRow, row[x]);
     }
-    if (maxEditDistance && bestThisRow > maxEditDistance)
-      return maxEditDistance + 1;
   }
   return row[n];
 }

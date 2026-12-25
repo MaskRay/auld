@@ -142,7 +142,7 @@ public:
   // llvm::StringRef::getAsInteger: returns true on error.
   template <class T> bool getAsInteger(unsigned radix, T &result) const;
 
-  unsigned edit_distance(StringRef other, unsigned maxEditDistance = 0) const;
+  unsigned edit_distance(StringRef other) const;
 };
 
 inline bool operator==(StringRef a, StringRef b) { return a.equals(b); }

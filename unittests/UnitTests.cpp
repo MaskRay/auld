@@ -73,7 +73,7 @@ static void testStringRef() {
   CHECK(!to_integer(StringRef("256"), b));
   CHECK(StringRef("abc").edit_distance("abd") == 1);
   CHECK(StringRef("--versin").edit_distance("--version") == 1);
-  CHECK(StringRef("kitten").edit_distance("sitting", 2) == 3);
+  CHECK(StringRef("kitten").edit_distance("sitting") == 3);
   CHECK(utohexstr(255) == "FF" && utohexstr(255, true) == "ff");
   CHECK(utohexstr(0x1a, true, 8) == "0000001a");
   auto [l, r] = StringRef("a=b=c").split('=');

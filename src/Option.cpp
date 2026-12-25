@@ -231,8 +231,6 @@ unsigned OptTable::findNearest(StringRef option, std::string &nearest) const {
     StringRef candidateName = ci->name;
     if (candidateName.size() < 4)
       continue;
-    if (!ci->prefixes[0])
-      continue;
 
     // Now check if the candidate ends with a character commonly used when
     // delimiting an option from its value, such as '=' or ':'.
@@ -253,17 +251,8 @@ unsigned OptTable::findNearest(StringRef option, std::string &nearest) const {
     }
 
     for (const char *const *p = ci->prefixes; *p; ++p) {
-      StringRef candidatePrefix = *p;
-      size_t candidateSize = candidatePrefix.size() + candidateName.size(),
-             normalizedSize = normalizedName.size();
-      size_t absDiff = candidateSize > normalizedSize
-                           ? candidateSize - normalizedSize
-                           : normalizedSize - candidateSize;
-      if (absDiff > bestDistance)
-        continue;
-      candidate = candidatePrefix + candidateName;
-      unsigned distance =
-          StringRef(candidate).edit_distance(normalizedName, bestDistance);
+      candidate = *p + candidateName;
+      unsigned distance = StringRef(candidate).edit_distance(normalizedName);
       if (rhs.empty() && candidateHasDelimiter) {
         // The Candidate ends with a = or : delimiter, but the option passed in
         // didn't contain the delimiter (or doesn't have anything after it).
@@ -331,145 +320,83 @@ std::string OptTable::getHelp(const char *usage, const char *title) const {
 static bool isWhitespace(char c) {
   return c == ' ' || c == '\t' || c == '\r' || c == '\n';
 }
-static bool isWhitespaceOrNull(char c) { return isWhitespace(c) || c == '\0'; }
-static bool isQuote(char c) { return c == '\"' || c == '\''; }
+
+static void endToken(bool &inToken, std::string &token,
+                     std::vector<const char *> &newArgv) {
+  if (inToken)
+    newArgv.push_back(makeArgString(token));
+  token.clear();
+  inToken = false;
+}
 
 void tokenizeGNUCommandLine(StringRef src, std::vector<const char *> &newArgv) {
   std::string token;
   bool inToken = false;
-  for (size_t i = 0, e = src.size(); i != e; ++i) {
-    // Consume runs of whitespace.
-    if (!inToken) {
-      while (i != e && isWhitespace(src[i]))
-        ++i;
-      if (i == e)
-        break;
-      inToken = true;
-    }
+  for (size_t i = 0, e = src.size(); i < e; ++i) {
     char c = src[i];
-    // Backslash escapes the next character.
-    if (i + 1 < e && c == '\\') {
-      ++i; // Skip the escape.
-      token.push_back(src[i]);
+    if (isWhitespace(c)) {
+      endToken(inToken, token, newArgv);
       continue;
     }
-    // Consume a quoted string.
-    if (isQuote(c)) {
-      ++i;
-      while (i != e && src[i] != c) {
-        // Backslash escapes the next character.
+    inToken = true;
+    if (c == '\\' && i + 1 != e) {
+      // Backslash escapes the next character, also in a quoted string.
+      token.push_back(src[++i]);
+    } else if (c == '"' || c == '\'') {
+      for (++i; i < e && src[i] != c; ++i) {
         if (src[i] == '\\' && i + 1 != e)
           ++i;
         token.push_back(src[i]);
-        ++i;
       }
-      if (i == e)
-        break;
-      continue;
+    } else {
+      token.push_back(c);
     }
-    // End the token if this is whitespace.
-    if (isWhitespace(c)) {
-      newArgv.push_back(makeArgString(token));
-      token.clear();
-      inToken = false;
-      continue;
-    }
-    // This is a normal character. Append it.
-    token.push_back(c);
   }
-  // Append the last token after hitting EOF with no whitespace.
-  if (inToken)
-    newArgv.push_back(makeArgString(token));
+  endToken(inToken, token, newArgv);
 }
 
+// Backslashes are literal unless a double quote follows them: then two give
+// one, and an odd one escapes the quote. Returns the last index consumed.
 static size_t parseBackslash(StringRef src, size_t i, std::string &token) {
-  size_t e = src.size();
-  int backslashCount = 0;
-  // Skip the backslashes.
-  do {
+  size_t start = i;
+  while (i != src.size() && src[i] == '\\')
     ++i;
-    ++backslashCount;
-  } while (i != e && src[i] == '\\');
-
-  bool followedByDoubleQuote = (i != e && src[i] == '"');
-  if (followedByDoubleQuote) {
-    token.append(backslashCount / 2, '\\');
-    if (backslashCount % 2 == 0)
-      return i - 1;
-    token.push_back('"');
-    return i;
+  size_t count = i - start;
+  if (i == src.size() || src[i] != '"') {
+    token.append(count, '\\');
+    return i - 1;
   }
-  token.append(backslashCount, '\\');
-  return i - 1;
+  token.append(count / 2, '\\');
+  if (count % 2 == 0)
+    return i - 1;
+  token.push_back('"');
+  return i;
 }
 
 void tokenizeWindowsCommandLine(StringRef src,
                                 std::vector<const char *> &newArgv) {
   std::string token;
-  enum { INIT, UNQUOTED, QUOTED } state = INIT;
+  bool inToken = false, quoted = false;
   for (size_t i = 0, e = src.size(); i < e; ++i) {
-    switch (state) {
-    case INIT: {
-      // Eat whitespace before a token.
-      while (i < e && isWhitespaceOrNull(src[i]))
-        ++i;
-      // Stop if this was trailing whitespace.
-      if (i >= e)
-        break;
-      size_t start = i;
-      while (i < e &&
-             !(isWhitespaceOrNull(src[i]) || src[i] == '\\' || src[i] == '\"'))
-        ++i;
-      StringRef normalChars = src.slice(start, i);
-      if (i >= e || isWhitespaceOrNull(src[i])) {
-        // No special characters: slice out the substring and start the next
-        // token.
-        newArgv.push_back(makeArgString(normalChars));
-      } else if (src[i] == '\"') {
-        token += normalChars;
-        state = QUOTED;
-      } else {
-        token += normalChars;
-        i = parseBackslash(src, i, token);
-        state = UNQUOTED;
-      }
-      break;
+    char c = src[i];
+    if (!quoted && (isWhitespace(c) || c == '\0')) {
+      endToken(inToken, token, newArgv);
+      continue;
     }
-    case UNQUOTED:
-      if (isWhitespaceOrNull(src[i])) {
-        // Whitespace means the end of the token.
-        newArgv.push_back(makeArgString(token));
-        token.clear();
-        state = INIT;
-      } else if (src[i] == '\"') {
-        state = QUOTED;
-      } else if (src[i] == '\\') {
-        i = parseBackslash(src, i, token);
-      } else {
-        token.push_back(src[i]);
-      }
-      break;
-    case QUOTED:
-      if (src[i] == '\"') {
-        if (i < (e - 1) && src[i + 1] == '"') {
-          // Consecutive double-quotes inside a quoted string implies one
-          // double-quote.
-          token.push_back('"');
-          ++i;
-        } else {
-          // Otherwise, end the quoted portion and return to the unquoted state.
-          state = UNQUOTED;
-        }
-      } else if (src[i] == '\\') {
-        i = parseBackslash(src, i, token);
-      } else {
-        token.push_back(src[i]);
-      }
-      break;
+    inToken = true;
+    if (c == '\\') {
+      i = parseBackslash(src, i, token);
+    } else if (c != '"') {
+      token.push_back(c);
+    } else if (quoted && i + 1 != e && src[i + 1] == '"') {
+      // Two double quotes inside a quoted string give one.
+      token.push_back('"');
+      ++i;
+    } else {
+      quoted = !quoted;
     }
   }
-  if (state != INIT)
-    newArgv.push_back(makeArgString(token));
+  endToken(inToken, token, newArgv);
 }
 
 static bool fail(const std::string &msg) {
