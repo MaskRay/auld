@@ -174,17 +174,6 @@ static std::string quote(StringRef s) {
   return s.str();
 }
 
-// Converts an Arg to a string representation suitable for a response file.
-// To show an Arg in a diagnostic, use Arg::getAsString() instead.
-static std::string toString(const opt::Arg &arg) {
-  std::string k = arg.getSpelling().str();
-  if (!arg.value)
-    return k;
-  if (getOptionKind(arg.id) == JoinedClass)
-    return k + quote(arg.value);
-  return k + " " + quote(arg.value);
-}
-
 static std::string rewritePath(StringRef s) {
   if (fs::exists(s))
     return relativeToRoot(s);
@@ -197,12 +186,14 @@ std::string elf::createResponseFile(const opt::InputArgList &args) {
 
   // Copy the command line to the output while rewriting paths.
   for (auto *arg : args) {
+    std::string value = arg->value ? arg->value : "";
+    bool joined = getOptionKind(arg->id) == JoinedClass;
     switch (arg->id) {
     case OPT_reproduce:
-      break;
+      continue;
     case OPT_INPUT:
-      os += quote(rewritePath(arg->getValue())) + "\n";
-      break;
+      os += quote(rewritePath(value)) + "\n";
+      continue;
     case OPT_o:
     case OPT_Map:
     case OPT_dependency_file:
@@ -212,34 +203,31 @@ std::string elf::createResponseFile(const opt::InputArgList &args) {
       // likely fail because the archive we are creating doesn't contain empty
       // directories for the output path (-o doesn't create directories).
       // Strip directories to prevent the issue.
-      os += arg->getSpelling();
-      if (getOptionKind(arg->id) != JoinedClass)
-        os += ' ';
-      os += quote(path::filename(arg->getValue())) + '\n';
+      value = path::filename(value).str();
       break;
-    case OPT_lto_sample_profile:
-      os +=
-          arg->getSpelling().str() + quote(rewritePath(arg->getValue())) + "\n";
-      break;
+    case OPT_remap_inputs_file:
+      joined = false; // as in lld, whose --remap-inputs-file= gets a space
+      [[fallthrough]];
     case OPT_call_graph_ordering_file:
     case OPT_default_script:
     case OPT_dynamic_list:
     case OPT_export_dynamic_symbol_list:
     case OPT_just_symbols:
     case OPT_library_path:
-    case OPT_remap_inputs_file:
+    case OPT_lto_sample_profile:
     case OPT_retain_symbols_file:
     case OPT_rpath:
     case OPT_script:
     case OPT_symbol_ordering_file:
     case OPT_sysroot:
     case OPT_version_script:
-      os += arg->getSpelling().str() + " " +
-            quote(rewritePath(arg->getValue())) + "\n";
+      value = rewritePath(value);
       break;
-    default:
-      os += toString(*arg) + "\n";
     }
+    os += arg->getSpelling();
+    if (arg->value)
+      os += (joined ? "" : " ") + quote(value);
+    os += '\n';
   }
   return os;
 }
