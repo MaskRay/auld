@@ -18,6 +18,7 @@
 #ifdef __linux__
 #include <sched.h>
 #include <sys/mman.h>
+#include <sys/resource.h>
 #endif
 
 using namespace lld;
@@ -336,121 +337,107 @@ int elf::replacedOutputFd = -1;
 std::atomic<const char *> elf::tempOutput;
 
 #ifdef __linux__
-static std::atomic<uint32_t> helperReady;
-
 // Unmapping a large address space takes one thread 100 ms (godot-debug: 6.3
-// GiB resident). The helper and numDroppers - 1 clones of it drop these chunks.
-namespace {
-struct DropChunk {
-  char *p;
-  size_t size;
-};
-constexpr size_t dropChunkSize = size_t(16) << 20, maxDropChunks = 1 << 16;
-constexpr size_t minDropRss = size_t(2) << 30, dropStackSize = 64 << 10;
+// GiB resident): the exit helper and clones of it drop it in chunks.
+constexpr size_t dropChunkSize = size_t(16) << 20;
+constexpr size_t minDropRss = size_t(2) << 30, helperStackSize = 64 << 10;
 constexpr unsigned maxDroppers = 16;
-DropChunk *dropChunks;
-size_t numDropChunks;
-std::atomic<size_t> nextDropChunk;
-char *dropStacks[maxDroppers];
-unsigned numDroppers;
+
+namespace {
+// The helper's memory, a mapping of its own.
+struct ExitHelper {
+  // The read end of a pipe that closes when the linker exits.
+  int fd;
+  std::atomic<uint32_t> ready;
+  std::atomic<size_t> nextChunk;
+  size_t numChunks;
+  struct {
+    char *p;
+    size_t size;
+  } chunks[1 << 16];
+  char stacks[maxDroppers][helperStackSize];
+  char maps[64 << 20]; // 9.3 MB for the 45,000 inputs of Chromium
+};
 } // namespace
 
-// Splits the mappings of at least dropChunkSize into chunks, if the resident
-// set is large. Runs in the helper: other threads may have died in malloc.
-static void collectDropChunks(unsigned numThreads) {
-  char buf[8192];
-  size_t len = 0, rssPages = 0;
-  if (int fd = open("/proc/self/statm", O_RDONLY); fd >= 0) {
-    buf[std::max<ssize_t>(read(fd, buf, 256), 0)] = 0;
-    close(fd);
-    if (char *p = strchr(buf, ' '))
-      rssPages = strtoul(p, nullptr, 10);
-  }
-  if (rssPages * sysconf(_SC_PAGESIZE) < minDropRss)
-    return;
+// Splits the mappings of at least dropChunkSize into chunks. No malloc: other
+// threads may have died in it.
+static void collectDropChunks(ExitHelper &h) {
   int fd = open("/proc/self/maps", O_RDONLY);
-  dropChunks =
-      static_cast<DropChunk *>(mmapAnon(maxDropChunks * sizeof(DropChunk)));
-  if (fd < 0 || !dropChunks)
-    return;
-  // The list and this stack can be part of a mapping: their chunks stay.
-  auto overlaps = [](const char *p, size_t n, const void *q, size_t size) {
-    auto *b = static_cast<const char *>(q);
-    return p < b + size && b < p + n;
-  };
-  for (ssize_t n; (n = read(fd, buf + len, sizeof(buf) - len)) > 0;) {
+  size_t len = 0;
+  for (ssize_t n; (n = read(fd, h.maps + len, sizeof(h.maps) - len)) > 0;)
     len += n;
-    char *line = buf;
-    while (auto *nl = static_cast<char *>(memchr(line, '\n', buf + len - line))) {
-      // begin-end perms offset dev inode [path]
-      char *s, *next = nl + 1;
-      auto *p = reinterpret_cast<char *>(strtoul(line, &s, 16));
-      auto *e = reinterpret_cast<char *>(strtoul(s + 1, &s, 16));
-      line = next;
-      // Not the stack or the heap, whose names end with a bracket.
-      if (size_t(e - p) < dropChunkSize || s[3] == 'x' || nl[-1] == ']')
-        continue;
-      for (; size_t(e - p) >= dropChunkSize && numDropChunks != maxDropChunks;
-           p += dropChunkSize) {
-        size_t n = size_t(e - p) < 2 * dropChunkSize ? e - p : dropChunkSize;
-        if (!overlaps(p, n, dropChunks, maxDropChunks * sizeof(DropChunk)) &&
-            !overlaps(p, n, buf - dropStackSize, 2 * dropStackSize))
-          dropChunks[numDropChunks++] = {p, n};
-      }
+  char *line = h.maps, *end = h.maps + len;
+  while (auto *nl = static_cast<char *>(memchr(line, '\n', end - line))) {
+    // begin-end perms offset dev inode [path]
+    char *s;
+    auto *p = reinterpret_cast<char *>(strtoul(line, &s, 16));
+    auto *e = reinterpret_cast<char *>(strtoul(s + 1, &s, 16));
+    line = nl + 1;
+    // Not this mapping, nor the stack or the heap, whose names end with a
+    // bracket.
+    if (p == reinterpret_cast<char *>(&h) || s[3] == 'x' || nl[-1] == ']')
+      continue;
+    for (size_t n;
+         size_t(e - p) >= dropChunkSize && h.numChunks != std::size(h.chunks);
+         p += n) {
+      n = size_t(e - p) < 2 * dropChunkSize ? e - p : dropChunkSize;
+      h.chunks[h.numChunks++] = {p, n};
     }
-    len = buf + len - line;
-    memmove(buf, line, len);
   }
-  close(fd);
-  numDroppers = numDropChunks ? std::min(numThreads, maxDroppers) : 0;
-  for (unsigned i = 1; i < numDroppers; ++i)
-    if (!(dropStacks[i] = static_cast<char *>(mmapAnon(dropStackSize))))
-      numDroppers = i;
 }
 
-static int dropMappings(void *) {
-  for (size_t i; (i = nextDropChunk.fetch_add(1, std::memory_order_relaxed)) <
-                 numDropChunks;)
-    madvise(dropChunks[i].p, dropChunks[i].size, MADV_DONTNEED);
+static int dropMappings(void *arg) {
+  auto &h = *static_cast<ExitHelper *>(arg);
+  for (size_t i;
+       (i = h.nextChunk.fetch_add(1, std::memory_order_relaxed)) < h.numChunks;)
+    madvise(h.chunks[i].p, h.chunks[i].size, MADV_DONTNEED);
   _exit(0);
 }
 
 // The helper shares the address space, so the kernel frees it when the helper
 // exits, which is after the linker's own exit status has reached its parent.
 static int exitHelper(void *arg) {
+  auto &h = *static_cast<ExitHelper *>(arg);
   // Drop the copies of stdout/stderr and of the pipe's write end, so that
   // their readers see EOF when the linker itself exits. The replaced output
   // stays open: closing the last descriptor frees its pages, here.
-  int fd = static_cast<int>(reinterpret_cast<intptr_t>(arg));
-  int lo = std::min(fd, replacedOutputFd), hi = std::max(fd, replacedOutputFd);
+  int lo = std::min(h.fd, replacedOutputFd),
+      hi = std::max(h.fd, replacedOutputFd);
   if (lo > 0)
     close_range(0, lo - 1, 0);
   if (hi > lo + 1)
     close_range(lo + 1, hi - 1, 0);
   close_range(hi + 1, ~0U, 0);
-  helperReady.store(1, std::memory_order_release);
-  wakeAllOnAddress(helperReady);
+  h.ready.store(1, std::memory_order_release);
+  wakeAllOnAddress(h.ready);
   char c;
-  while (read(fd, &c, 1) < 0 && errno == EINTR) {
+  while (read(h.fd, &c, 1) < 0 && errno == EINTR) {
   }
-  collectDropChunks(theHandler ? theHandler->exitThreads : 1);
-  for (unsigned i = 1; i < numDroppers; ++i)
-    clone(dropMappings, dropStacks[i] + dropStackSize, CLONE_VM, nullptr);
-  dropMappings(nullptr);
-  return 0;
+  rusage ru;
+  if (getrusage(RUSAGE_SELF, &ru) == 0 &&
+      size_t(ru.ru_maxrss) * 1024 >= minDropRss) {
+    collectDropChunks(h);
+    unsigned n =
+        theHandler ? std::min(theHandler->exitThreads, maxDroppers) : 1;
+    for (unsigned i = 1; i < n; ++i)
+      clone(dropMappings, h.stacks[i] + helperStackSize, CLONE_VM, &h);
+  }
+  return dropMappings(&h);
 }
 
 static void startExitHelper() {
   int fds[2];
-  const size_t stackSize = 64 << 10;
-  if (pipe(fds) == 0) {
-    char *stack = static_cast<char *>(mmapAnon(stackSize));
-    // Wait until the helper holds none of the linker's pipes.
-    if (stack && clone(exitHelper, stack + stackSize, CLONE_VM,
-                       reinterpret_cast<void *>(intptr_t(fds[0]))) > 0)
-      while (!helperReady.load(std::memory_order_acquire))
-        waitOnAddress(helperReady, 0);
-  }
+  auto *h = static_cast<ExitHelper *>(mmapAnon(sizeof(ExitHelper)));
+  if (!h || pipe(fds) != 0)
+    return;
+  // Another flag than its neighbours': the kernel does not merge them.
+  madvise(h, sizeof(ExitHelper), MADV_DONTFORK);
+  h->fd = fds[0];
+  // Wait until the helper holds none of the linker's pipes.
+  if (clone(exitHelper, h->stacks[0] + helperStackSize, CLONE_VM, h) > 0)
+    while (!h->ready.load(std::memory_order_acquire))
+      waitOnAddress(h->ready, 0);
 }
 #endif
 
