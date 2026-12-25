@@ -559,8 +559,10 @@ void X86::relocateAbs(const RelocLoc &l, uint8_t *loc, uint64_t val) const {
     reportUnknownRelocation(l);
 }
 
-static void relaxTlsGdToLe(Ctx &ctx, const RelocLoc &l, uint8_t *loc,
-                           uint64_t val) {
+// Relaxes general dynamic or TLSDESC to initial exec if `toIe`, else to local
+// exec.
+static void relaxTlsGd(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val,
+                       bool toIe) {
   if (l.type == R_386_TLS_GD) {
     // Convert (loc[-2] == 0x04)
     //   leal x@tlsgd(, %ebx, 1), %eax
@@ -569,15 +571,17 @@ static void relaxTlsGdToLe(Ctx &ctx, const RelocLoc &l, uint8_t *loc,
     //   leal x@tlsgd(%reg), %eax
     //   call *___tls_get_addr@got(%reg)
     // to
-    const uint8_t inst[] = {
-        0x65, 0xa1, 0x00, 0x00, 0x00, 0x00, // movl %gs:0, %eax
-        0x81, 0xe8, 0,    0,    0,    0,    // subl x@ntpoff(%ebx), %eax
-    };
+    //   movl %gs:0, %eax
+    //   addl x@gottpoff(%ebx), %eax, or subl x@ntpoff(%ebx), %eax
+    const uint8_t movl[] = {0x65, 0xa1, 0, 0, 0, 0};
     uint8_t *w = loc[-2] == 0x04 ? loc - 3 : loc - 2;
-    memcpy(w, inst, sizeof(inst));
+    memcpy(w, movl, sizeof(movl));
+    w[6] = toIe ? 0x03 : 0x81;
+    w[7] = toIe ? 0x83 : 0xe8;
     write32le(w + 8, val);
   } else if (l.type == R_386_TLS_GOTDESC) {
-    // Convert leal x@tlsdesc(%ebx), %eax to leal x@ntpoff, %eax.
+    // Convert leal x@tlsdesc(%ebx), %eax to movl x@gotntpoff(%ebx), %eax or
+    // leal x@ntpoff, %eax.
     //
     // Note: call *x@tlsdesc(%eax) may not immediately follow this instruction.
     if (memcmp(loc - 2, "\x8d\x83", 2)) {
@@ -586,41 +590,15 @@ static void relaxTlsGdToLe(Ctx &ctx, const RelocLoc &l, uint8_t *loc,
           << "R_386_TLS_GOTDESC must be used in leal x@tlsdesc(%ebx), %eax";
       return;
     }
-    loc[-1] = 0x05;
+    if (toIe)
+      loc[-2] = 0x8b;
+    else
+      loc[-1] = 0x05;
     write32le(loc, val);
   } else {
     // Convert call *x@tlsdesc(%eax) to xchg ax, ax.
     loc[0] = 0x66;
     loc[1] = 0x90;
-  }
-}
-
-static void relaxTlsGdToIe(Ctx &ctx, const RelocLoc &l, uint8_t *loc,
-                           uint64_t val) {
-  if (l.type == R_386_TLS_GD) {
-    // Convert (loc[-2] == 0x04)
-    //   leal x@tlsgd(, %ebx, 1), %eax
-    //   call ___tls_get_addr@plt
-    // or
-    //   leal x@tlsgd(%reg), %eax
-    //   call *___tls_get_addr@got(%reg)
-    const uint8_t inst[] = {
-        0x65, 0xa1, 0x00, 0x00, 0x00, 0x00, // movl %gs:0, %eax
-        0x03, 0x83, 0,    0,    0,    0,    // addl x@gottpoff(%ebx), %eax
-    };
-    uint8_t *w = loc[-2] == 0x04 ? loc - 3 : loc - 2;
-    memcpy(w, inst, sizeof(inst));
-    write32le(w + 8, val);
-  } else if (l.type == R_386_TLS_GOTDESC) {
-    // Convert leal x@tlsdesc(%ebx), %eax to movl x@gotntpoff(%ebx), %eax.
-    if (memcmp(loc - 2, "\x8d\x83", 2)) {
-      ErrAlways(ctx)
-          << getErrorLoc(l.sec, l.offset - 2)
-          << "R_386_TLS_GOTDESC must be used in leal x@tlsdesc(%ebx), %eax";
-      return;
-    }
-    loc[-2] = 0x8b;
-    write32le(loc, val);
   }
 }
 
@@ -798,12 +776,10 @@ static void relocate(Ctx &ctx, InputSection &sec, uint8_t *buf,
               gotPlt;
         break;
       }
-      if (preemptible)
-        relaxTlsGdToIe(ctx, l, loc, sext32(getGotVA(f, symIdx) + a - gotPlt));
-      else
-        relaxTlsGdToLe(ctx, l, loc,
-                       sext32(isGd ? getTpRelNeg(f, symIdx, a)
-                                   : getTpRel(f, symIdx, a)));
+      val = preemptible ? getGotVA(f, symIdx) + a - gotPlt
+            : isGd      ? getTpRelNeg(f, symIdx, a)
+                        : getTpRel(f, symIdx, a);
+      relaxTlsGd(ctx, l, loc, sext32(val), preemptible);
       i += isGd; // The paired call is gone.
       continue;
     }
@@ -817,7 +793,7 @@ static void relocate(Ctx &ctx, InputSection &sec, uint8_t *buf,
       continue;
     case RelExpr::TlsDescCall:
       if (!shared)
-        relaxTlsGdToLe(ctx, l, loc, 0);
+        relaxTlsGd(ctx, l, loc, 0, false);
       continue;
     case RelExpr::None:
     case RelExpr::Unknown:

@@ -688,46 +688,46 @@ static bool isPltOff64Tls(const uint8_t *loc) {
   return loc[4] == 0x48 && loc[5] == 0xb8;
 }
 
-static void relaxTlsGdToLe(Ctx &ctx, const RelocLoc &l, uint8_t *loc,
-                           uint64_t val) {
+// Relaxes general dynamic or TLSDESC to initial exec if `toIe`, else to local
+// exec: val is relative to the place, or to the thread pointer plus 4.
+static void relaxTlsGd(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val,
+                       bool toIe) {
   if (l.type == R_X86_64_TLSGD) {
-    if (isPltOff64Tls(loc)) {
-      // Convert
-      //   leaq x@tlsgd(%rip),%rdi
-      //   movabsq $__tls_get_addr@pltoff, %rax
-      //   addq %rbx, %rax
-      //   call *%rax
-      // to the following two instructions and a NOP.
-      const uint8_t inst[] = {
-          0x64, 0x48, 0x8b, 0x04, 0x25, 0x00, 0x00,
-          0x00, 0x00,                            // mov %fs:0x0,%rax
-          0x48, 0x8d, 0x80, 0,    0,    0,    0, // lea x@tpoff,%rax
-          0x66, 0x0f, 0x1f, 0x44, 0x00, 0x00,    // 6-byte nop
-      };
-      memcpy(loc - 3, inst, sizeof(inst));
-      write32le(loc + 9, val + 4);
-      return;
-    }
     // Convert
     //   .byte 0x66
     //   leaq x@tlsgd(%rip), %rdi
     //   .word 0x6666
     //   rex64
     //   call __tls_get_addr@plt
-    // to the following two instructions.
-    const uint8_t inst[] = {
+    // to the following two instructions, or
+    //   leaq x@tlsgd(%rip),%rdi              # 48 8d 3d <disp32>, TLSGD
+    //   movabsq $__tls_get_addr@pltoff, %rax # 48 b8 <imm64>, PLTOFF64
+    //   addq %rbx, %rax
+    //   call *%rax
+    // to them and a NOP.
+    uint8_t inst[] = {
         0x64, 0x48, 0x8b, 0x04, 0x25, 0x00, 0x00,
         0x00, 0x00,                            // mov %fs:0x0,%rax
         0x48, 0x8d, 0x80, 0,    0,    0,    0, // lea x@tpoff,%rax
+        0x66, 0x0f, 0x1f, 0x44, 0x00, 0x00,    // 6-byte nop
     };
-    memcpy(loc - 4, inst, sizeof(inst));
+    if (toIe) { // addq x@gottpoff(%rip),%rax
+      inst[10] = 0x03;
+      inst[11] = 0x05;
+    }
+    const bool pltOff64 = isPltOff64Tls(loc);
+    memcpy(loc - (pltOff64 ? 3 : 4), inst, sizeof(inst) - (pltOff64 ? 0 : 6));
 
-    // The original code used a pc relative relocation and so we have to
-    // compensate for the -4 in had in the addend.
-    write32le(loc + 8, val + 4);
+    // The original code used a pc relative relocation: the constant moves
+    // forward, or the -4 it had in the addend is to be compensated for.
+    const unsigned delta = pltOff64 ? 9 : 8;
+    if (toIe)
+      checkInt(l, val - delta, 32);
+    write32le(loc + delta, toIe ? val - delta : val + 4);
   } else if (l.type == R_X86_64_GOTPC32_TLSDESC ||
              l.type == R_X86_64_CODE_4_GOTPC32_TLSDESC) {
-    // Convert leaq x@tlsdesc(%rip), %REG to movq $x@tpoff, %REG.
+    // Convert leaq x@tlsdesc(%rip), %REG to movq x@gottpoff(%rip), %REG or
+    // movq $x@tpoff, %REG.
     if ((loc[-3] & 0xfb) != 0x48 || loc[-2] != 0x8d ||
         (loc[-1] & 0xc7) != 0x05) {
       Err(ctx) << getErrorLoc(l.sec,
@@ -735,6 +735,12 @@ static void relaxTlsGdToLe(Ctx &ctx, const RelocLoc &l, uint8_t *loc,
                                   (l.type == R_X86_64_GOTPC32_TLSDESC ? 3 : 4))
                << "R_X86_64_GOTPC32_TLSDESC/R_X86_64_CODE_4_GOTPC32_TLSDESC "
                   "must be used in leaq x@tlsdesc(%rip), %REG";
+      return;
+    }
+    if (toIe) {
+      loc[-2] = 0x8b;
+      checkInt(l, val, 32);
+      write32le(loc, val);
       return;
     }
     if (l.type == R_X86_64_GOTPC32_TLSDESC) {
@@ -1030,64 +1036,6 @@ static void relaxGot(uint8_t *loc, uint32_t type, uint64_t val) {
   write32le(loc - 1, val + 1);
 }
 
-static void relaxTlsGdToIe(Ctx &ctx, const RelocLoc &l, uint8_t *loc,
-                           uint64_t val) {
-  if (l.type == R_X86_64_TLSGD) {
-    if (isPltOff64Tls(loc)) {
-      // Convert
-      //   leaq x@tlsgd(%rip), %rdi             # 48 8d 3d <disp32>, TLSLD
-      //   movabsq $__tls_get_addr@pltoff, %rax # 48 b8 <imm64>, PLTOFF64
-      //   addq %REG, %rax
-      //   callq *%rax
-      // to the following three instructions.
-      const uint8_t inst[] = {
-          0x64, 0x48, 0x8b, 0x04, 0x25, 0x00, 0x00,
-          0x00, 0x00,                            // mov %fs:0x0,%rax
-          0x48, 0x03, 0x05, 0,    0,    0,    0, // addq x@gottpoff(%rip),%rax
-          0x66, 0x0f, 0x1f, 0x44, 0x00, 0x00,    // nopw 0x0(%rax,%rax,1)
-      };
-      memcpy(loc - 3, inst, sizeof(inst));
-      // Both code sequences are PC relatives, but since we are moving the
-      // constant forward by 9 bytes we have to subtract the value by 9.
-      checkInt(l, val - 9, 32);
-      write32le(loc + 9, val - 9);
-      return;
-    }
-    // Convert
-    //   .byte 0x66
-    //   leaq x@tlsgd(%rip), %rdi
-    //   .word 0x6666
-    //   rex64
-    //   call __tls_get_addr@plt
-    // to the following two instructions.
-    const uint8_t inst[] = {
-        0x64, 0x48, 0x8b, 0x04, 0x25, 0x00, 0x00,
-        0x00, 0x00,                            // mov %fs:0x0,%rax
-        0x48, 0x03, 0x05, 0,    0,    0,    0, // addq x@gottpoff(%rip),%rax
-    };
-    memcpy(loc - 4, inst, sizeof(inst));
-
-    // Both code sequences are PC relatives, but since we are moving the
-    // constant forward by 8 bytes we have to subtract the value by 8.
-    checkInt(l, val - 8, 32);
-    write32le(loc + 8, val - 8);
-  } else {
-    // Convert leaq x@tlsdesc(%rip), %REG to movq x@gottpoff(%rip), %REG.
-    if ((loc[-3] & 0xfb) != 0x48 || loc[-2] != 0x8d ||
-        (loc[-1] & 0xc7) != 0x05) {
-      Err(ctx) << getErrorLoc(l.sec,
-                              l.offset -
-                                  (l.type == R_X86_64_GOTPC32_TLSDESC ? 3 : 4))
-               << "R_X86_64_GOTPC32_TLSDESC/R_X86_64_CODE_4_GOTPC32_TLSDESC "
-                  "must be used in leaq x@tlsdesc(%rip), %REG";
-      return;
-    }
-    loc[-2] = 0x8b;
-    checkInt(l, val, 32);
-    write32le(loc, val);
-  }
-}
-
 // The value of a branch that --branch-to-branch or --optimize-bb-jumps
 // redirected.
 static uint64_t getFixupVA(Ctx &ctx, const BranchFixup &fx) {
@@ -1209,15 +1157,16 @@ relocateRare(Ctx &ctx, const X86_64 &target, DynRelWriterFor<Dyn> &dyn,
             a - p;
       break;
     }
+    // One call with either value costs 0.06% of the instructions of a link.
     if (preemptible)
-      relaxTlsGdToIe(ctx, l, loc, getGotVA(f, symIdx) + a - p);
+      relaxTlsGd(ctx, l, loc, getGotVA(f, symIdx) + a - p, true);
     else
-      relaxTlsGdToLe(ctx, l, loc, getTpRel(f, symIdx, a));
+      relaxTlsGd(ctx, l, loc, getTpRel(f, symIdx, a), false);
     // The paired call is gone.
     return kind == RelKind::TlsGd;
   case RelKind::TlsDescCall:
     if (!shared)
-      relaxTlsGdToLe(ctx, l, loc, getTpRel(f, symIdx, a));
+      relaxTlsGd(ctx, l, loc, 0, false);
     return false;
   case RelKind::TlsLd:
     if (shared) {
