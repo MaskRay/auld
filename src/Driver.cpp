@@ -2687,34 +2687,24 @@ static void readSecurityNotes(Ctx &ctx) {
                             /*LowerCase=*/true, /*Width=*/16);
   }
 
-  // Force enable Shadow Stack.
-  if (ctx.arg.zShstk)
-    ctx.arg.andFeatures |= GNU_PROPERTY_X86_FEATURE_1_SHSTK;
-
-  // Force enable/disable GCS
-  if (ctx.arg.zGcs == GcsPolicy::Always)
-    ctx.arg.andFeatures |= GNU_PROPERTY_AARCH64_FEATURE_1_GCS;
-  else if (ctx.arg.zGcs == GcsPolicy::Never)
-    ctx.arg.andFeatures &= ~GNU_PROPERTY_AARCH64_FEATURE_1_GCS;
-
-  if (ctx.arg.emachine == EM_RISCV) {
-    // Force enable/disable Zicfilp.
-    if (ctx.arg.zZicfilp == ZicfilpPolicy::Unlabeled) {
-      ctx.arg.andFeatures |= GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_UNLABELED;
-      ctx.arg.andFeatures &= ~GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_FUNC_SIG;
-    } else if (ctx.arg.zZicfilp == ZicfilpPolicy::FuncSig) {
-      ctx.arg.andFeatures |= GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_FUNC_SIG;
-      ctx.arg.andFeatures &= ~GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_UNLABELED;
-    } else if (ctx.arg.zZicfilp == ZicfilpPolicy::Never)
-      ctx.arg.andFeatures &= ~(GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_UNLABELED |
-                               GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_FUNC_SIG);
-
-    // Force enable/disable Zicfiss.
-    if (ctx.arg.zZicfiss == ZicfissPolicy::Always)
-      ctx.arg.andFeatures |= GNU_PROPERTY_RISCV_FEATURE_1_CFI_SS;
-    else if (ctx.arg.zZicfiss == ZicfissPolicy::Never)
-      ctx.arg.andFeatures &= ~GNU_PROPERTY_RISCV_FEATURE_1_CFI_SS;
-  }
+  // Force features on or off. checkOptions refused -z gcs, zicfilp and zicfiss
+  // on other targets.
+  auto force = [&](bool given, uint32_t on, uint32_t off) {
+    if (given)
+      ctx.arg.andFeatures = (ctx.arg.andFeatures | on) & ~off;
+  };
+  constexpr uint32_t gcs = GNU_PROPERTY_AARCH64_FEATURE_1_GCS;
+  constexpr uint32_t unlabeled = GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_UNLABELED;
+  constexpr uint32_t funcSig = GNU_PROPERTY_RISCV_FEATURE_1_CFI_LP_FUNC_SIG;
+  constexpr uint32_t ss = GNU_PROPERTY_RISCV_FEATURE_1_CFI_SS;
+  force(ctx.arg.zShstk, GNU_PROPERTY_X86_FEATURE_1_SHSTK, 0);
+  force(ctx.arg.zGcs == GcsPolicy::Always, gcs, 0);
+  force(ctx.arg.zGcs == GcsPolicy::Never, 0, gcs);
+  force(ctx.arg.zZicfilp == ZicfilpPolicy::Unlabeled, unlabeled, funcSig);
+  force(ctx.arg.zZicfilp == ZicfilpPolicy::FuncSig, funcSig, unlabeled);
+  force(ctx.arg.zZicfilp == ZicfilpPolicy::Never, 0, unlabeled | funcSig);
+  force(ctx.arg.zZicfiss == ZicfissPolicy::Always, ss, 0);
+  force(ctx.arg.zZicfiss == ZicfissPolicy::Never, 0, ss);
 
   // If we are utilising GCS at any stage, the sharedFiles should be checked to
   // ensure they also support this feature.
