@@ -353,20 +353,6 @@ DynamicSection::DynamicSection(Ctx &ctx)
     flags = SHF_ALLOC;
 }
 
-// The output section .rela.dyn may include these synthetic sections:
-//
-// - ctx.in.relaDyn
-// - ctx.in.relaPlt: this is included if a linker script places .rela.plt inside
-//   .rela.dyn
-//
-// DT_RELASZ is the total size of the included sections.
-static uint64_t addRelaSz(Ctx &ctx, const RelocationSection &relaDyn) {
-  size_t size = relaDyn.size;
-  if (ctx.in.relaPlt->parent == relaDyn.parent)
-    size += ctx.in.relaPlt->size;
-  return size;
-}
-
 // Add remaining entries to complete .dynamic contents.
 std::vector<std::pair<int32_t, uint64_t>> DynamicSection::computeContents() {
   std::vector<std::pair<int32_t, uint64_t>> entries;
@@ -444,8 +430,10 @@ std::vector<std::pair<int32_t, uint64_t>> DynamicSection::computeContents() {
 
   if (ctx.in.relaDyn->isNeeded()) {
     addInSec(ctx.in.relaDyn->dynamicTag, *ctx.in.relaDyn);
-    entries.emplace_back(ctx.in.relaDyn->sizeDynamicTag,
-                         addRelaSz(ctx, *ctx.in.relaDyn));
+    // A linker script may place .rela.plt inside .rela.dyn.
+    const bool hasRelaPlt = ctx.in.relaPlt->parent == ctx.in.relaDyn->parent;
+    addInt(ctx.in.relaDyn->sizeDynamicTag,
+           ctx.in.relaDyn->size + (hasRelaPlt ? ctx.in.relaPlt->size : 0));
 
     bool isRela = ctx.arg.isRela;
     addInt(isRela ? DT_RELAENT : DT_RELENT,
@@ -455,23 +443,24 @@ std::vector<std::pair<int32_t, uint64_t>> DynamicSection::computeContents() {
     if (ctx.arg.zCombreloc && numRelativeRels)
       addInt(isRela ? DT_RELACOUNT : DT_RELCOUNT, numRelativeRels);
   }
-  if (ctx.in.relrDyn && ctx.in.relrDyn->parent && ctx.in.relrDyn->isNeeded()) {
-    addInSec(ctx.arg.useAndroidRelrTags ? DT_ANDROID_RELR : DT_RELR,
-             *ctx.in.relrDyn);
-    addInt(ctx.arg.useAndroidRelrTags ? DT_ANDROID_RELRSZ : DT_RELRSZ,
-           ctx.in.relrDyn->parent->size());
-    addInt(ctx.arg.useAndroidRelrTags ? DT_ANDROID_RELRENT : DT_RELRENT,
-           ctx.arg.wordsize);
-  }
-  if (ctx.in.relrAuthDyn && ctx.in.relrAuthDyn->parent &&
-      ctx.in.relrAuthDyn->isNeeded()) {
-    addInSec(DT_AARCH64_AUTH_RELR, *ctx.in.relrAuthDyn);
-    addInt(DT_AARCH64_AUTH_RELRSZ, ctx.in.relrAuthDyn->parent->size());
-    addInt(DT_AARCH64_AUTH_RELRENT, sizeof(uint64_t));
-  }
+  auto addRelr = [&](const RelrSection *relr, int32_t tag, int32_t sizeTag,
+                     int32_t entTag) {
+    if (!relr || !relr->parent || !relr->isNeeded())
+      return;
+    addInSec(tag, *relr);
+    addInt(sizeTag, relr->parent->size());
+    addInt(entTag, relr->entsize);
+  };
+  if (ctx.arg.useAndroidRelrTags)
+    addRelr(ctx.in.relrDyn, DT_ANDROID_RELR, DT_ANDROID_RELRSZ,
+            DT_ANDROID_RELRENT);
+  else
+    addRelr(ctx.in.relrDyn, DT_RELR, DT_RELRSZ, DT_RELRENT);
+  addRelr(ctx.in.relrAuthDyn, DT_AARCH64_AUTH_RELR, DT_AARCH64_AUTH_RELRSZ,
+          DT_AARCH64_AUTH_RELRENT);
   if (ctx.in.relaPlt->isNeeded()) {
     addInSec(DT_JMPREL, *ctx.in.relaPlt);
-    entries.emplace_back(DT_PLTRELSZ, ctx.in.relaPlt->size);
+    addInt(DT_PLTRELSZ, ctx.in.relaPlt->size);
     // A lazy binding stub does not save the registers of a variant calling
     // convention: the tag asks the loader to bind such functions eagerly.
     const bool isRISCV = ctx.arg.emachine == EM_RISCV;
@@ -523,25 +512,22 @@ std::vector<std::pair<int32_t, uint64_t>> DynamicSection::computeContents() {
   if (ctx.in.hashTab && ctx.in.hashTab->parent)
     addInSec(DT_HASH, *ctx.in.hashTab);
 
-  if (ctx.out.preinitArray) {
-    addInt(DT_PREINIT_ARRAY, ctx.out.preinitArray->addr);
-    addInt(DT_PREINIT_ARRAYSZ, ctx.out.preinitArray->size());
-  }
-  if (ctx.out.initArray) {
-    addInt(DT_INIT_ARRAY, ctx.out.initArray->addr);
-    addInt(DT_INIT_ARRAYSZ, ctx.out.initArray->size());
-  }
-  if (ctx.out.finiArray) {
-    addInt(DT_FINI_ARRAY, ctx.out.finiArray->addr);
-    addInt(DT_FINI_ARRAYSZ, ctx.out.finiArray->size());
-  }
+  auto addArray = [&](const OutputSection *sec, int32_t tag, int32_t sizeTag) {
+    if (!sec)
+      return;
+    addInt(tag, sec->addr);
+    addInt(sizeTag, sec->size());
+  };
+  addArray(ctx.out.preinitArray, DT_PREINIT_ARRAY, DT_PREINIT_ARRAYSZ);
+  addArray(ctx.out.initArray, DT_INIT_ARRAY, DT_INIT_ARRAYSZ);
+  addArray(ctx.out.finiArray, DT_FINI_ARRAY, DT_FINI_ARRAYSZ);
 
-  if (Symbol *b = ctx.symtab->find(ctx.arg.init))
-    if (b->isDefined())
-      addInt(DT_INIT, b->getVA(ctx));
-  if (Symbol *b = ctx.symtab->find(ctx.arg.fini))
-    if (b->isDefined())
-      addInt(DT_FINI, b->getVA(ctx));
+  auto addFunction = [&](int32_t tag, StringRef name) {
+    if (Symbol *b = ctx.symtab->find(name); b && b->isDefined())
+      addInt(tag, b->getVA(ctx));
+  };
+  addFunction(DT_INIT, ctx.arg.init);
+  addFunction(DT_FINI, ctx.arg.fini);
 
   if (ctx.in.verSym && ctx.in.verSym->isNeeded())
     addInSec(DT_VERSYM, *ctx.in.verSym);
