@@ -32,6 +32,11 @@
 # LINK: a6s.o a7.o a6c.o -o %o
 # LINK: a42.o a6c.o -o %o
 # LINK: a42.o a43.o a0.o -o %o --noinhibit-exec
+## Tag_RISCV_arch written by hand, as llvm-mc adds the implied extensions: the
+## later version wins, in either order.
+# LINK: arch1.o arch2.o -o %o
+# LINK: arch2.o arch1.o -o %o
+# LINK: arch1.o arch3.o -o %o
 ## Errors.
 # LINK: err1.o -o %o
 # LINK: err2.o -o %o
@@ -210,3 +215,33 @@ _start:
 .attribute 14, 42
 #--- a43.s
 .attribute 14, 43
+#--- arch1.s
+.section .riscv.attributes,"",@0x70000003
+.byte 0x41
+0: .4byte 2f - 0b
+.asciz "riscv"
+1: .byte 1
+.4byte 2f - 1b
+.byte 5
+.asciz "rv64i2p0_m2p0_a2p1"
+2:
+#--- arch2.s
+.section .riscv.attributes,"",@0x70000003
+.byte 0x41
+0: .4byte 2f - 0b
+.asciz "riscv"
+1: .byte 1
+.4byte 2f - 1b
+.byte 5
+.asciz "rv64i2p1_m1p9_a2p0_zba1p0"
+2:
+#--- arch3.s
+.section .riscv.attributes,"",@0x70000003
+.byte 0x41
+0: .4byte 2f - 0b
+.asciz "riscv"
+1: .byte 1
+.4byte 2f - 1b
+.byte 5
+.asciz "rv64i2p1_smlwidlist0p9_sswid0p9"
+2:
