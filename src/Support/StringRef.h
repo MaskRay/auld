@@ -11,144 +11,97 @@
 #include <utility>
 
 namespace lld::elf {
-class StringRef {
-  const char *d = nullptr;
-  size_t n = 0;
-
+// substr and slice clamp their arguments.
+class StringRef : public std::string_view {
 public:
-  static constexpr size_t npos = ~size_t(0);
-
   constexpr StringRef() = default;
   constexpr StringRef(std::nullptr_t) = delete;
   constexpr StringRef(const char *s)
-      : d(s), n(s ? std::char_traits<char>::length(s) : 0) {}
-  constexpr StringRef(const char *s, size_t len) : d(s), n(len) {}
-  StringRef(const std::string &s) : d(s.data()), n(s.size()) {}
-  constexpr StringRef(std::string_view s) : d(s.data()), n(s.size()) {}
+      : std::string_view(s ? std::string_view(s) : std::string_view()) {}
+  constexpr StringRef(const char *s, size_t len) : std::string_view(s, len) {}
+  StringRef(const std::string &s) : std::string_view(s) {}
+  constexpr StringRef(std::string_view s) : std::string_view(s) {}
 
-  constexpr const char *data() const { return d; }
-  constexpr size_t size() const { return n; }
-  constexpr bool empty() const { return n == 0; }
-  constexpr const char *begin() const { return d; }
-  constexpr const char *end() const { return d + n; }
-  constexpr char front() const { return d[0]; }
-  constexpr char back() const { return d[n - 1]; }
-  constexpr char operator[](size_t i) const { return d[i]; }
+  std::string str() const { return std::string(*this); }
 
-  std::string str() const { return d ? std::string(d, n) : std::string(); }
-  constexpr operator std::string_view() const { return {d, n}; }
-
+  // std::string_view's own versions call compare(), whose memcmp the compiler
+  // does not expand for a constant argument.
   bool equals(StringRef r) const {
-    return n == r.n && (n == 0 || memcmp(d, r.d, n) == 0);
+    return size() == r.size() &&
+           (empty() || memcmp(data(), r.data(), size()) == 0);
   }
-  int compare(StringRef r) const {
-    if (size_t m = std::min(n, r.n))
-      if (int c = memcmp(d, r.d, m))
-        return c < 0 ? -1 : 1;
-    return n == r.n ? 0 : n < r.n ? -1 : 1;
+  bool starts_with(StringRef p) const {
+    return size() >= p.size() && take_front(p.size()).equals(p);
   }
+  bool starts_with(char c) const { return !empty() && front() == c; }
+  bool ends_with(StringRef s) const {
+    return size() >= s.size() && take_back(s.size()).equals(s);
+  }
+
   static char toLower(char c) {
     return c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c;
   }
   int compare_insensitive(StringRef r) const {
-    size_t m = std::min(n, r.n);
+    size_t m = std::min(size(), r.size());
     for (size_t i = 0; i != m; ++i) {
-      unsigned char a = toLower(d[i]), b = toLower(r.d[i]);
+      unsigned char a = toLower(data()[i]), b = toLower(r[i]);
       if (a != b)
         return a < b ? -1 : 1;
     }
-    return n == r.n ? 0 : n < r.n ? -1 : 1;
+    return size() == r.size() ? 0 : size() < r.size() ? -1 : 1;
   }
   bool equals_insensitive(StringRef r) const {
-    return n == r.n && compare_insensitive(r) == 0;
+    return size() == r.size() && compare_insensitive(r) == 0;
   }
 
-  bool starts_with(StringRef p) const {
-    return n >= p.n && (p.n == 0 || memcmp(d, p.d, p.n) == 0);
-  }
-  bool starts_with(char c) const { return n && d[0] == c; }
-  bool ends_with(StringRef s) const {
-    return n >= s.n && (s.n == 0 || memcmp(d + n - s.n, s.d, s.n) == 0);
-  }
   bool starts_with_insensitive(StringRef p) const {
-    return n >= p.n && substr(0, p.n).equals_insensitive(p);
+    return size() >= p.size() && substr(0, p.size()).equals_insensitive(p);
   }
   bool ends_with_insensitive(StringRef s) const {
-    return n >= s.n && substr(n - s.n).equals_insensitive(s);
+    return size() >= s.size() &&
+           substr(size() - s.size()).equals_insensitive(s);
   }
 
-  size_t find(char c, size_t from = 0) const {
-    if (from >= n)
-      return npos;
-    const void *p = memchr(d + from, c, n - from);
-    return p ? static_cast<const char *>(p) - d : npos;
-  }
-  size_t find(StringRef s, size_t from = 0) const {
-    return std::string_view(d, n).find(std::string_view(s.d, s.n), from);
-  }
-  size_t rfind(char c, size_t from = npos) const {
-    return std::string_view(d, n).rfind(c, from);
-  }
-  size_t find_first_of(StringRef chars, size_t from = 0) const {
-    return std::string_view(d, n).find_first_of(
-        std::string_view(chars.d, chars.n), from);
-  }
-  size_t find_first_not_of(StringRef chars, size_t from = 0) const {
-    return std::string_view(d, n).find_first_not_of(
-        std::string_view(chars.d, chars.n), from);
-  }
-  size_t find_first_not_of(char c, size_t from = 0) const {
-    return std::string_view(d, n).find_first_not_of(c, from);
-  }
-  size_t find_last_of(StringRef chars, size_t from = npos) const {
-    return std::string_view(d, n).find_last_of(
-        std::string_view(chars.d, chars.n), from);
-  }
-  size_t find_last_not_of(StringRef chars, size_t from = npos) const {
-    return std::string_view(d, n).find_last_not_of(
-        std::string_view(chars.d, chars.n), from);
-  }
-  size_t find_last_not_of(char c, size_t from = npos) const {
-    return std::string_view(d, n).find_last_not_of(c, from);
-  }
   bool contains(StringRef s) const { return find(s) != npos; }
   bool contains(char c) const { return find(c) != npos; }
   size_t count(char c) const { return std::count(begin(), end(), c); }
 
   constexpr StringRef substr(size_t start, size_t len = npos) const {
-    start = std::min(start, n);
-    return {d + start, std::min(len, n - start)};
+    start = std::min(start, size());
+    return {data() + start, std::min(len, size() - start)};
   }
   constexpr StringRef take_front(size_t k = 1) const {
-    return {d, std::min(k, n)};
+    return {data(), std::min(k, size())};
   }
   constexpr StringRef take_back(size_t k = 1) const {
-    return k >= n ? *this : StringRef(d + n - k, k);
+    return k >= size() ? *this : StringRef(data() + size() - k, k);
   }
   constexpr StringRef drop_front(size_t k = 1) const { return substr(k); }
-  constexpr StringRef drop_back(size_t k = 1) const { return {d, n - k}; }
+  constexpr StringRef drop_back(size_t k = 1) const {
+    return {data(), size() - k};
+  }
   constexpr StringRef slice(size_t start, size_t end) const {
-    start = std::min(start, n);
-    end = std::clamp(end, start, n);
-    return {d + start, end - start};
+    start = std::min(start, size());
+    end = std::clamp(end, start, size());
+    return {data() + start, end - start};
   }
 
   bool consume_front(StringRef p) {
     if (!starts_with(p))
       return false;
-    *this = substr(p.n);
+    remove_prefix(p.size());
     return true;
   }
   bool consume_back(StringRef s) {
     if (!ends_with(s))
       return false;
-    n -= s.n;
+    remove_suffix(s.size());
     return true;
   }
   bool consume_front_insensitive(StringRef p) {
     if (!starts_with_insensitive(p))
       return false;
-    *this = substr(p.n);
+    remove_prefix(p.size());
     return true;
   }
 
@@ -167,20 +120,20 @@ public:
   }
 
   StringRef ltrim(StringRef chars = " \t\n\v\f\r") const {
-    return drop_front(std::min(n, find_first_not_of(chars)));
+    return drop_front(std::min(size(), find_first_not_of(chars)));
   }
   StringRef rtrim(StringRef chars = " \t\n\v\f\r") const {
-    return drop_back(n - std::min(n, find_last_not_of(chars) + 1));
+    return drop_back(size() - std::min(size(), find_last_not_of(chars) + 1));
   }
   StringRef rtrim(char c) const {
-    return drop_back(n - std::min(n, find_last_not_of(c) + 1));
+    return drop_back(size() - std::min(size(), find_last_not_of(c) + 1));
   }
   StringRef trim(StringRef chars = " \t\n\v\f\r") const {
     return ltrim(chars).rtrim(chars);
   }
 
   std::string lower() const {
-    std::string r(d, n);
+    std::string r = str();
     for (char &c : r)
       c = toLower(c);
     return r;
@@ -193,8 +146,6 @@ public:
 };
 
 inline bool operator==(StringRef a, StringRef b) { return a.equals(b); }
-inline bool operator<(StringRef a, StringRef b) { return a.compare(b) < 0; }
-inline bool operator<=(StringRef a, StringRef b) { return a.compare(b) <= 0; }
 
 inline std::string operator+(StringRef a, StringRef b) {
   std::string r;
