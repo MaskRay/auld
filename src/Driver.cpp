@@ -2281,8 +2281,10 @@ static void compileBitcodeFiles(Ctx &ctx) {
   ctx.lto->setBitcodeLibFuncs(bitcodeLibFuncs);
   for (BitcodeFile *file : ctx.bitcodeFiles)
     ctx.lto->add(*file);
+  // lld's madvise of the input buffers is left out: a heap copy would read as
+  // zeros.
   if (!ctx.bitcodeFiles.empty())
-    markBuffersAsDontNeed(ctx);
+    TimeTraceScope timeScope("Mark buffers as dontneed");
 
   for (ObjFile *obj : ctx.lto->compile()) {
     obj->parse(/*ignoreComdats=*/true);

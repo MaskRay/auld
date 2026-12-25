@@ -16,7 +16,7 @@ extern "C" {
 #endif
 
 /* Bumped on every change of a struct or function below. */
-#define LLD_ELF_LTO_PLUGIN_VERSION 2
+#define LLD_ELF_LTO_PLUGIN_VERSION 3
 /* The one symbol the plugin exports: LtoPluginGetApiFn. */
 #define LLD_ELF_LTO_PLUGIN_ENTRY "auldLtoPluginGetApi"
 
@@ -32,31 +32,25 @@ typedef enum LtoDiagKind {
   LtoDiagFatal    /* lld's fatal(): the host does not return */
 } LtoDiagKind;
 
-/* What auld provides. Every callback may be called from any thread. */
+/* What auld provides. `diag` may be called from any thread. */
 typedef struct LtoHost {
   void *ctx;
   void (*diag)(void *ctx, LtoDiagKind kind, LtoStr msg);
-  /* lld's markBuffersAsDontNeed(ctx, true), after regular LTO's link. */
-  void (*markBuffersAsDontNeed)(void *ctx);
 } LtoHost;
 
 /* lto::InputFile::Symbol, flattened. */
-enum {
-  LtoSymUndefined = 1 << 0,
-  LtoSymWeak = 1 << 1,
-  LtoSymCommon = 1 << 2,
-  LtoSymTLS = 1 << 3,
-  LtoSymCanOmit = 1 << 4 /* canBeOmittedFromSymbolTable() */
-};
-
 typedef struct LtoSymbol {
   LtoStr name;
   LtoStr sectionName;
   uint64_t commonSize;
   uint32_t commonAlign;
   int32_t comdatIndex; /* -1 if none */
-  uint8_t flags;       /* LtoSym* */
   uint8_t visibility;  /* STV_* */
+  bool isUndefined;
+  bool isWeak;
+  bool isCommon;
+  bool isTLS;
+  bool canBeOmittedFromSymbolTable;
 } LtoSymbol;
 
 typedef struct LtoComdat {
@@ -81,14 +75,14 @@ typedef struct LtoInputInfo {
   size_t numDependentLibraries;
 } LtoInputInfo;
 
-/* lto::SymbolResolution, one byte per symbol. */
-enum {
-  LtoResPrevailing = 1 << 0,
-  LtoResFinalDefinitionInLinkageUnit = 1 << 1,
-  LtoResVisibleToRegularObj = 1 << 2,
-  LtoResExportDynamic = 1 << 3,
-  LtoResLinkerRedefined = 1 << 4
-};
+/* lto::SymbolResolution. */
+typedef struct LtoResolution {
+  bool prevailing;
+  bool finalDefinitionInLinkageUnit;
+  bool visibleToRegularObj;
+  bool exportDynamic;
+  bool linkerRedefined;
+} LtoResolution;
 
 /* lld's LtoKind, from --lto=. */
 typedef enum LtoKind {
@@ -205,7 +199,7 @@ typedef struct LtoPluginApi {
      to LTO and compile gets the never-added lazy inputs (empty index files). */
   LtoCompiler *(*createCompiler)(const LtoConfig *config);
   void (*setBitcodeLibFuncs)(LtoCompiler *c, LtoStrList names);
-  void (*add)(LtoCompiler *c, LtoInput *input, const uint8_t *resolutions,
+  void (*add)(LtoCompiler *c, LtoInput *input, const LtoResolution *resolutions,
               size_t numResolutions);
   size_t (*compile)(LtoCompiler *c, LtoInput *const *lazyInputs,
                     size_t numLazyInputs, const LtoObject **objects);

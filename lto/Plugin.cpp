@@ -314,11 +314,12 @@ LtoInput *createInput(LtoStr buffer, LtoStr name, LtoStr archivePath,
     LtoSymbol &r = in->symbols.emplace_back();
     r.name = toStr(s.getName());
     r.sectionName = save(s.getSectionName());
-    r.flags = (s.isUndefined() ? LtoSymUndefined : 0) |
-              (s.isWeak() ? LtoSymWeak : 0) |
-              (s.isCommon() ? LtoSymCommon : 0) | (s.isTLS() ? LtoSymTLS : 0) |
-              (s.canBeOmittedFromSymbolTable() ? LtoSymCanOmit : 0);
     r.visibility = mapVisibility(s.getVisibility());
+    r.isUndefined = s.isUndefined();
+    r.isWeak = s.isWeak();
+    r.isCommon = s.isCommon();
+    r.isTLS = s.isTLS();
+    r.canBeOmittedFromSymbolTable = s.canBeOmittedFromSymbolTable();
     r.comdatIndex = s.getComdatIndex();
     r.commonSize = s.isCommon() ? s.getCommonSize() : 0;
     r.commonAlign = s.isCommon() ? s.getCommonAlignment() : 0;
@@ -517,8 +518,11 @@ lto::Config LtoCompiler::createConfig() {
     c.Options.MCOptions.AsmVerbose = true;
   }
 
+  // Only the time trace event of lld's hook, as in compileBitcodeFiles.
   if (cfg.thinLTOIndexOnly)
-    c.PostRegularLTOLinkHook = [] { host->markBuffersAsDontNeed(host->ctx); };
+    c.PostRegularLTOLinkHook = [] {
+      TimeTraceScope timeScope("Mark buffers as dontneed");
+    };
 
   if (cfg.saveTempsArgs.size) {
     DenseSet<StringRef> saveTempsArgs(from_range, toRefs(cfg.saveTempsArgs));
@@ -736,19 +740,18 @@ void setBitcodeLibFuncs(LtoCompiler *c, LtoStrList names) {
   c->ltoObj->setBitcodeLibFuncs(toRefs(names));
 }
 
-void add(LtoCompiler *c, LtoInput *in, const uint8_t *res, size_t n) {
+void add(LtoCompiler *c, LtoInput *in, const LtoResolution *res, size_t n) {
   lto::InputFile &obj = *in->obj;
   if (c->cfg.thinLTOEmitIndexFiles)
     c->thinIndices.insert(obj.getName());
   std::vector<lto::SymbolResolution> resols(n);
   for (size_t i = 0; i != n; ++i) {
     lto::SymbolResolution &r = resols[i];
-    r.Prevailing = (res[i] & LtoResPrevailing) != 0;
-    r.FinalDefinitionInLinkageUnit =
-        (res[i] & LtoResFinalDefinitionInLinkageUnit) != 0;
-    r.VisibleToRegularObj = (res[i] & LtoResVisibleToRegularObj) != 0;
-    r.ExportDynamic = (res[i] & LtoResExportDynamic) != 0;
-    r.LinkerRedefined = (res[i] & LtoResLinkerRedefined) != 0;
+    r.Prevailing = res[i].prevailing;
+    r.FinalDefinitionInLinkageUnit = res[i].finalDefinitionInLinkageUnit;
+    r.VisibleToRegularObj = res[i].visibleToRegularObj;
+    r.ExportDynamic = res[i].exportDynamic;
+    r.LinkerRedefined = res[i].linkerRedefined;
   }
   c->added = true;
   checkError(c->ltoObj->add(std::move(in->obj), resols));

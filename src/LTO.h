@@ -31,8 +31,6 @@ StringRef findFatLTOBitcode(ObjFile &f);
 SmallVector<StringRef, 0> getRuntimeLibcallSymbols(Ctx &);
 SmallVector<StringRef, 0> getLibFuncSymbols(Ctx &);
 
-void markBuffersAsDontNeed(Ctx &);
-
 // The bitcode file whose COMDAT `signature` prevailed, or null.
 const InputFile *findComdatOwner(Ctx &, StringRef signature);
 

@@ -39,10 +39,6 @@ static void hostDiag(void *p, LtoDiagKind kind, LtoStr msg) {
   static_cast<Ctx *>(p)->e.report(levels[kind], ltoRef(msg));
 }
 
-static void hostMarkBuffersAsDontNeed(void *p) {
-  markBuffersAsDontNeed(*static_cast<Ctx *>(p));
-}
-
 #ifndef _WIN32
 // $LLD_LTO_PLUGIN, else auld-lto.so beside the executable; empty if the
 // executable's directory is unknown.
@@ -85,7 +81,7 @@ static const LtoPluginApi *loadLtoPlugin(Ctx &ctx) {
               .data();
       return;
     }
-    pluginHost = {&ctx, hostDiag, hostMarkBuffersAsDontNeed};
+    pluginHost = {&ctx, hostDiag};
     api->init(&pluginHost);
     pluginApi = api;
     exitHook.store(api->shutdown, std::memory_order_release);
@@ -195,27 +191,27 @@ void BitcodeFile::load(bool fatLTOObject) {
 
 static void createBitcodeSymbol(Ctx &ctx, Symbol *&sym, const LtoSymbol &objSym,
                                 BitcodeFile &f) {
-  uint8_t binding = (objSym.flags & LtoSymWeak) ? STB_WEAK : STB_GLOBAL;
-  uint8_t type = (objSym.flags & LtoSymTLS) ? STT_TLS : STT_NOTYPE;
+  uint8_t binding = objSym.isWeak ? STB_WEAK : STB_GLOBAL;
+  uint8_t type = objSym.isTLS ? STT_TLS : STT_NOTYPE;
   uint8_t visibility = objSym.visibility;
 
   if (!sym)
     sym = ctx.symtab->insert(ltoRef(objSym.name));
 
-  if (objSym.flags & LtoSymUndefined) {
+  if (objSym.isUndefined) {
     sym->resolve(ctx, Undefined{&f, binding, visibility, type});
     sym->referenced = true;
     return;
   }
 
-  if (objSym.flags & LtoSymCommon) {
+  if (objSym.isCommon) {
     sym->resolve(ctx, CommonSymbol{&f, binding, visibility, STT_OBJECT,
                                    objSym.commonAlign, objSym.commonSize});
   } else {
     Defined newSym(&f, binding, visibility, type, 0, 0, nullptr);
     // Omittable if every bitcode definition is and, as
     // parseVersionAndComputeIsPreemptible tests, !isUsedInRegularObj.
-    sym->ltoCanOmit = (objSym.flags & LtoSymCanOmit) &&
+    sym->ltoCanOmit = objSym.canBeOmittedFromSymbolTable &&
                       (!sym->isDefined() || sym->ltoCanOmit);
     sym->resolve(ctx, newSym);
   }
@@ -240,10 +236,10 @@ void BitcodeFile::parse() {
   // Process defined symbols first. See the comment in
   // ObjFile<ELFT>::initializeSymbols.
   for (size_t i = 0; i != info->numSymbols; ++i)
-    if (!(info->symbols[i].flags & LtoSymUndefined))
+    if (!info->symbols[i].isUndefined)
       createBitcodeSymbol(ctx, globals[i], info->symbols[i], *this);
   for (size_t i = 0; i != info->numSymbols; ++i)
-    if (info->symbols[i].flags & LtoSymUndefined)
+    if (info->symbols[i].isUndefined)
       createBitcodeSymbol(ctx, globals[i], info->symbols[i], *this);
 
   for (size_t i = 0; i != info->numDependentLibraries; ++i)
@@ -255,7 +251,7 @@ void BitcodeFile::parseLazy() {
     getLtoPlugin(ctx);
   for (size_t i = 0; i != numSymbols; ++i) {
     const LtoSymbol &irSym = info->symbols[i];
-    if (!(irSym.flags & LtoSymUndefined)) {
+    if (!irSym.isUndefined) {
       Symbol *sym = ctx.symtab->insert(ltoRef(irSym.name));
       sym->resolve(ctx, LazySymbol{*this});
       globals[i] = sym;
@@ -267,8 +263,8 @@ void BitcodeFile::postParse() {
   for (size_t i = 0; i != info->numSymbols; ++i) {
     const LtoSymbol &irSym = info->symbols[i];
     const Symbol &sym = *globals[i];
-    if (sym.file == this || !sym.isDefined() ||
-        (irSym.flags & (LtoSymUndefined | LtoSymCommon | LtoSymWeak)))
+    if (sym.file == this || !sym.isDefined() || irSym.isUndefined ||
+        irSym.isCommon || irSym.isWeak)
       continue;
     int c = irSym.comdatIndex;
     if (c != -1 && !keptComdats[c])
@@ -294,12 +290,6 @@ SmallVector<StringRef, 0> elf::getRuntimeLibcallSymbols(Ctx &ctx) {
 SmallVector<StringRef, 0> elf::getLibFuncSymbols(Ctx &ctx) {
   return ltoRefs(getLtoPlugin(ctx).getLibFuncSymbols(
       ctx.bitcodeFiles.front()->info->triple));
-}
-
-// lld's madvise of the input buffers is left out (a heap copy would read as
-// zeros); its time trace event is kept.
-void elf::markBuffersAsDontNeed(Ctx &ctx) {
-  TimeTraceScope timeScope("Mark buffers as dontneed");
 }
 
 void elf::importLtoTimeTrace(Ctx &ctx) {
@@ -344,46 +334,42 @@ void BitcodeCompiler::add(BitcodeFile &f) {
   bool isExec = !ctx.arg.shared && !ctx.arg.relocatable;
   ArrayRef<Symbol *> syms = f.getSymbols();
   const LtoSymbol *objSyms = f.info->symbols;
-  SmallVector<uint8_t, 0> resols(syms.size());
+  SmallVector<LtoResolution, 0> resols(syms.size());
 
   // Provide a resolution to the LTO API for each symbol.
   for (size_t i = 0, e = syms.size(); i != e; ++i) {
     Symbol *sym = syms[i];
     const LtoSymbol &objSym = objSyms[i];
-    uint8_t &r = resols[i];
+    LtoResolution &r = resols[i];
 
     // IRObjectFile reports a symbol defined in module asm twice: the
     // undefined copy must not prevail.
-    bool prevailing = !(objSym.flags & LtoSymUndefined) && sym->file == &f;
-    if (prevailing)
-      r |= LtoResPrevailing;
+    r.prevailing = !objSym.isUndefined && sym->file == &f;
 
     // Preserved: everything with -r, symbols of regular objects, of --wrap, of
     // dynamic linking, and C-named sections with __start_/__stop_ symbols.
-    if (ctx.arg.relocatable || sym->isUsedInRegularObj ||
-        sym->referencedAfterWrap || (prevailing && sym->isExported) ||
-        usedStartStop.contains(ltoRef(objSym.sectionName)))
-      r |= LtoResVisibleToRegularObj;
+    r.visibleToRegularObj = ctx.arg.relocatable || sym->isUsedInRegularObj ||
+                            sym->referencedAfterWrap ||
+                            (r.prevailing && sym->isExported) ||
+                            usedStartStop.contains(ltoRef(objSym.sectionName));
     // Identify symbols exported dynamically, and that therefore could be
     // referenced by a shared library not visible to the linker.
-    if (sym->computeBinding(ctx) != STB_LOCAL &&
-        (ctx.arg.exportDynamic || sym->isExported))
-      r |= LtoResExportDynamic;
-    if ((isExec || sym->visibility() != STV_DEFAULT) && sym->isDefined() &&
+    r.exportDynamic = sym->computeBinding(ctx) != STB_LOCAL &&
+                      (ctx.arg.exportDynamic || sym->isExported);
+    r.finalDefinitionInLinkageUnit =
+        (isExec || sym->visibility() != STV_DEFAULT) && sym->isDefined() &&
         // Not an absolute symbol of an ELF file or a script (PC-relative
         // references to it would fail); a bitcode symbol has no section.
         !(sym->section == nullptr &&
-          (sym->file->isInternal() || sym->file->isElf())))
-      r |= LtoResFinalDefinitionInLinkageUnit;
+          (sym->file->isInternal() || sym->file->isElf()));
 
-    if (prevailing)
+    if (r.prevailing)
       Undefined(ctx.internalFile, STB_GLOBAL, STV_DEFAULT, sym->type)
           .overwrite(*sym);
 
     // No interprocedural optimization of --wrap symbols: their values are not
     // final yet.
-    if (sym->scriptDefined)
-      r |= LtoResLinkerRedefined;
+    r.linkerRedefined = sym->scriptDefined;
   }
   api.add(compiler, f.obj, resols.data(), resols.size());
   f.obj = nullptr;
