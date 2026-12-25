@@ -49,7 +49,9 @@ static StringRef getSeparator(StringRef msg) {
 
 bool elf::writeAll(int fd, StringRef data) {
   while (!data.empty()) {
-    ssize_t r = ::write(fd, data.data(), data.size());
+    // Windows takes an int.
+    ssize_t r =
+        ::write(fd, data.data(), std::min<size_t>(data.size(), 1 << 30));
     if (r > 0)
       data = data.substr(r);
     else if (r == 0 || errno != EINTR)

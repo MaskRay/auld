@@ -1,18 +1,14 @@
 //===- Tar.cpp ------------------------------------------------------------===//
 
 #include "Support/Tar.h"
+#include "ErrorHandler.h"
 #include "Support/File.h"
 #include <cstdio>
 #include <fcntl.h>
 #include <unistd.h>
 #ifdef _WIN32
 #include <io.h>
-struct iovec {
-  void *iov_base;
-  size_t iov_len;
-};
-#else
-#include <sys/uio.h>
+#define lseek _lseeki64
 #endif
 
 using namespace lld;
@@ -85,15 +81,17 @@ static void writeSize(UstarHeader &hdr, uint64_t size) {
 }
 
 // The header that precedes the pax attributes.
-static void writePaxHeader(UstarHeader &hdr, size_t paxAttrSize) {
-  hdr = makeUstarHeader();
+static UstarHeader makePaxHeader(size_t paxAttrSize) {
+  UstarHeader hdr = makeUstarHeader();
   writeSize(hdr, paxAttrSize);
   hdr.typeFlag = 'x';
   computeChecksum(hdr);
+  return hdr;
 }
 
 // A path fits in a ustar header if it is shorter than 100 bytes, or splits at
 // a '/' into a prefix of at most 137 bytes and a name shorter than 100 bytes.
+// Else both stay empty.
 static bool splitUstar(StringRef path, StringRef &prefix, StringRef &name) {
   if (path.size() < sizeof(UstarHeader::name)) {
     prefix = "";
@@ -115,14 +113,15 @@ static bool splitUstar(StringRef path, StringRef &prefix, StringRef &name) {
   return true;
 }
 
-static void writeUstarHeader(UstarHeader &hdr, StringRef prefix, StringRef name,
-                             size_t size) {
-  hdr = makeUstarHeader();
+static UstarHeader makeUstarHeader(StringRef prefix, StringRef name,
+                                   size_t size) {
+  UstarHeader hdr = makeUstarHeader();
   memcpy(hdr.name, name.data(), name.size());
   memcpy(hdr.mode, "0000664", 8);
   writeSize(hdr, size);
   memcpy(hdr.prefix, prefix.data(), prefix.size());
   computeChecksum(hdr);
+  return hdr;
 }
 
 std::unique_ptr<TarWriter> TarWriter::create(StringRef outputPath,
@@ -139,75 +138,32 @@ TarWriter::TarWriter(int fd, StringRef baseDir)
 TarWriter::~TarWriter() { close(fd); }
 
 void TarWriter::append(StringRef path, StringRef data) {
-  std::string fullpath;
-  fullpath.reserve(baseDir.size() + 1 + path.size());
-  fullpath += baseDir;
-  fullpath += '/';
-  fullpath.append(path.data(), path.size());
-
   // We do not want to include the same file more than once.
-  auto [it, inserted] = files.insert(std::move(fullpath));
+  auto [it, inserted] = files.insert(baseDir + "/" + path);
   if (!inserted)
     return;
 
-  // Padding to the block size, then the two null blocks that end an archive.
-  static const char zeros[blockSize * 3] = {};
-  auto padding = [](size_t size) { return -size & (blockSize - 1); };
-  UstarHeader hdrs[2];
-  std::string paxAttr;
-  iovec iov[6];
-  int n = 0;
-  auto add = [&](const void *p, size_t size) {
-    iov[n++] = {const_cast<void *>(p), size};
+  std::string head;
+  auto addHeader = [&](const UstarHeader &hdr) {
+    head.append(reinterpret_cast<const char *>(&hdr), blockSize);
   };
-  StringRef prefix;
-  StringRef name;
-  if (splitUstar(*it, prefix, name)) {
-    writeUstarHeader(hdrs[0], prefix, name, data.size());
-    add(&hdrs[0], blockSize);
-  } else {
+  StringRef prefix, name;
+  if (!splitUstar(*it, prefix, name)) {
     // A pax header is an extension: a regular header has to follow it.
-    paxAttr = formatPax("path", *it);
-    writePaxHeader(hdrs[0], paxAttr.size());
-    writeUstarHeader(hdrs[1], "", "", data.size());
-    add(&hdrs[0], blockSize);
-    add(paxAttr.data(), paxAttr.size());
-    add(zeros, padding(paxAttr.size()));
-    add(&hdrs[1], blockSize);
+    std::string paxAttr = formatPax("path", *it);
+    addHeader(makePaxHeader(paxAttr.size()));
+    head += paxAttr;
+    head.resize(alignTo(head.size(), blockSize));
   }
-  add(data.data(), data.size());
-  add(zeros, padding(data.size()) + blockSize * 2);
+  addHeader(makeUstarHeader(prefix, name, data.size()));
 
-  // Write the terminator with every member and overwrite it with the next
-  // one, so that the file is a complete archive at any moment.
-  uint64_t off = pos;
-  for (int i = 0; i != n; ++i)
-    pos += iov[i].iov_len;
-  pos -= blockSize * 2;
-#ifdef _WIN32
-  // No pwritev: seek, then write the pieces.
-  if (_lseeki64(fd, off, SEEK_SET) != int64_t(off))
+  // Write the two null blocks that end an archive with every member, and
+  // overwrite them with the next one: the file is always a complete archive.
+  if (lseek(fd, pos, SEEK_SET) < 0)
     return;
-  for (iovec *v = iov, *e = iov + n; v != e; ++v)
-    for (size_t done = 0; done != v->iov_len;) {
-      int w = _write(fd, static_cast<char *>(v->iov_base) + done,
-                     std::min<size_t>(v->iov_len - done, 1u << 30));
-      if (w <= 0)
-        return;
-      done += w;
-    }
-#else
-  for (iovec *v = iov, *e = iov + n; v != e;) {
-    ssize_t w = pwritev(fd, v, e - v, off);
-    if (w <= 0)
-      return;
-    off += w;
-    for (; v != e && size_t(w) >= v->iov_len; ++v)
-      w -= v->iov_len;
-    if (v != e) {
-      v->iov_base = static_cast<char *>(v->iov_base) + w;
-      v->iov_len -= w;
-    }
-  }
-#endif
+  const uint64_t end = pos + head.size() + data.size();
+  pos = alignTo(end, blockSize);
+  writeAll(fd, head);
+  writeAll(fd, data);
+  writeAll(fd, std::string(pos - end + blockSize * 2, 0));
 }
