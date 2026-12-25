@@ -1,7 +1,8 @@
 //===- Compress.cpp - port of lld's section (de)compression ---------------===//
 
 // The output is a function of zlib's and zstd's output-buffer sizes as well as
-// their parameters, so the buffers keep the sizes lld's SmallVectors have.
+// their parameters: they are given the sizes of lld's SmallVectors, in arena
+// memory that has room for the largest.
 #include "Compress.h"
 #include "ELFTypes.h"
 #include "Support/Arena.h"
@@ -17,30 +18,6 @@ using namespace lld;
 using namespace lld::elf;
 
 constexpr size_t shardSize = 1 << 20;
-
-namespace {
-// A buffer that is resized like lld's SmallVector<uint8_t, 0> but stays in
-// place: it is the last allocation of this thread's arena.
-struct ShardBuf {
-  uint8_t *data;
-  size_t size;
-
-  explicit ShardBuf(size_t n) : data(allocN<uint8_t>(n)), size(n) {}
-  void resize_for_overwrite(size_t n) {
-    if (!arena().resizeLast(data, size, n)) {
-      uint8_t *p = allocN<uint8_t>(n);
-      memcpy(p, data, size);
-      asanPoison(data, size);
-      data = p;
-    }
-    size = n;
-  }
-  void truncate(size_t n) {
-    arena().resizeLast(data, size, n);
-    size = n;
-  }
-};
-} // namespace
 
 // A thread's compression states live in its arena and are reset per shard:
 // the workers call neither malloc nor free.
@@ -76,20 +53,19 @@ static void deflateShard(ArrayRef<uint8_t> in, int level, int flush,
   s.avail_in = in.size();
 
   // Half of the input size, grown by 1.5x if insufficient.
-  ShardBuf out(std::max<size_t>(in.size() / 2, 64));
-  size_t pos = 0;
+  const size_t capacity = compressBound(in.size()) * 3 / 2 + 64;
+  uint8_t *out = allocN<uint8_t>(capacity);
+  size_t size = std::max<size_t>(in.size() / 2, 64), pos = 0;
   do {
-    if (pos == out.size)
-      out.resize_for_overwrite(out.size * 3 / 2);
-    s.next_out = out.data + pos;
-    s.avail_out = out.size - pos;
+    if (pos == size)
+      size = size * 3 / 2;
+    s.next_out = out + pos;
+    s.avail_out = size - pos;
     (void)deflate(&s, flush);
-    pos = s.next_out - out.data;
+    pos = s.next_out - out;
   } while (s.avail_out == 0);
-
-  out.truncate(pos);
-  shard.data = out.data;
-  shard.size = pos;
+  shard = {.data = out, .size = uint32_t(pos)};
+  arena().resizeLast(out, capacity, pos);
 }
 
 // ZSTD's streaming compression API, one frame per shard.
@@ -106,24 +82,19 @@ static void zstdShard(ArrayRef<uint8_t> in, int level, CompressedShard &shard) {
   ZSTD_CCtx_setParameter(cctx, ZSTD_c_compressionLevel, level);
   ZSTD_inBuffer zib = {in.data(), in.size(), 0};
   // A quarter of the input size, grown by 1.5x if insufficient.
-  ShardBuf out(std::max<size_t>(zib.size / 4, 64));
-  ZSTD_outBuffer zob = {out.data, out.size, 0};
-  for (;;) {
-    size_t size = ZSTD_compressStream2(cctx, &zob, &zib, ZSTD_e_end);
-    if (size == 0)
-      break;
+  const size_t capacity = ZSTD_compressBound(in.size()) * 3 / 2 + 64;
+  uint8_t *out = allocN<uint8_t>(capacity);
+  ZSTD_outBuffer zob = {out, std::max<size_t>(in.size() / 4, 64), 0};
+  while (size_t size = ZSTD_compressStream2(cctx, &zob, &zib, ZSTD_e_end)) {
     if (ZSTD_isError(size)) {
       fprintf(stderr, "auld: zstd: %s\n", ZSTD_getErrorName(size));
       _Exit(1);
     }
-    if (zob.pos == zob.size) {
-      out.resize_for_overwrite(zob.size * 3 / 2);
-      zob = {out.data, out.size, zob.pos};
-    }
+    if (zob.pos == zob.size)
+      zob.size = zob.size * 3 / 2;
   }
-  out.truncate(zob.pos);
-  shard.data = out.data;
-  shard.size = zob.pos;
+  shard = {.data = out, .size = uint32_t(zob.pos)};
+  arena().resizeLast(out, capacity, zob.pos);
 }
 
 // The input is split into 1-MiB shards.
