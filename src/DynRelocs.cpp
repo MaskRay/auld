@@ -467,7 +467,7 @@ bool AndroidPackedRelocationSection::updateAllocSize() {
   // the number of relocations in the group, its flags, and whichever of
   // r_offset delta, r_info and r_addend delta the flags say the group shares;
   // the relocations follow with the fields that are not shared.
-  size_t oldSize = relocData.size();
+  const size_t oldSize = size;
 
   // Write the section as an array of records to `scratch`. For those of the
   // input sections, apply their relocations to throwaway copies.
@@ -522,10 +522,11 @@ bool AndroidPackedRelocationSection::updateAllocSize() {
     delete[] ehBuf;
   }
 
-  relocData.assign({'A', 'P', 'S', '2'});
+  contents.clear();
+  append("APS2");
   auto add = [&](int64_t v) {
     uint8_t leb[10];
-    relocData.append(leb, leb + encodeSLEB128(v, leb));
+    append(toStringRef({leb, encodeSLEB128(v, leb)}));
   };
 
   // The format header includes the number of relocations and the initial
@@ -534,7 +535,27 @@ bool AndroidPackedRelocationSection::updateAllocSize() {
   add(numEntries());
   add(0);
 
+  // An offset and an addend are relative to those of the previous relocation.
   const bool isRela = ctx.arg.isRela;
+  uint64_t offset = 0;
+  uint64_t addend = 0;
+  auto addGroup = [&](size_t numRels, unsigned flags) {
+    add(numRels);
+    add(flags);
+  };
+  auto addOffset = [&](const Elf_Rela &r) {
+    add(r.r_offset - offset);
+    offset = r.r_offset;
+  };
+  auto addAddend = [&](const Elf_Rela &r) {
+    if (!isRela)
+      return;
+    add(r.r_addend - addend);
+    addend = r.r_addend;
+  };
+  const unsigned hasAddendIfRela =
+      isRela ? RELOCATION_GROUP_HAS_ADDEND_FLAG : 0;
+
   SmallVector<Elf_Rela, 0> relatives(scratch.begin(),
                                      scratch.begin() + numRelative());
   if (!isStrictlySorted(relatives.begin(), relatives.end())) {
@@ -554,23 +575,46 @@ bool AndroidPackedRelocationSection::updateAllocSize() {
       }
     }
 
-  // Try to find groups of relative relocations which are spaced one word
-  // apart from one another. These generally correspond to vtable entries. The
-  // format allows these groups to be encoded using a sort of run-length
-  // encoding, but each group will cost 7 bytes in addition to the offset from
-  // the previous group, so it is only profitable to do this for groups of
-  // size 8 or larger.
-  std::vector<Elf_Rela> ungroupedRelatives;
-  std::vector<ArrayRef<Elf_Rela>> relativeGroups;
+  // Find groups of relative relocations which are spaced one word apart from
+  // one another. These generally correspond to vtable entries. The format
+  // allows these groups to be encoded using a sort of run-length encoding, but
+  // each group will cost 7 bytes in addition to the offset from the previous
+  // group, so it is only profitable to do this for groups of size 8 or larger.
+  // The first of two groups sets the current offset to the start of the run
+  // (and also encodes the first relocation), and the second encodes the
+  // remaining relocations.
+  SmallVector<Elf_Rela, 0> ungrouped;
   for (auto i = relatives.begin(), e = relatives.end(); i != e;) {
     auto j = i + 1;
     while (j != e && (j - 1)->r_offset + ctx.arg.wordsize == j->r_offset)
       ++j;
-    if (j - i < 8)
-      ungroupedRelatives.insert(ungroupedRelatives.end(), i, j);
-    else
-      relativeGroups.emplace_back(&*i, size_t(j - i));
-    i = j;
+    if (j - i < 8) {
+      ungrouped.insert(ungrouped.end(), i, j);
+      i = j;
+      continue;
+    }
+    const unsigned flags = RELOCATION_GROUPED_BY_OFFSET_DELTA_FLAG |
+                           RELOCATION_GROUPED_BY_INFO_FLAG | hasAddendIfRela;
+    addGroup(1, flags);
+    addOffset(*i);
+    add(ctx.target->relativeRel);
+    addAddend(*i);
+    addGroup(j - i - 1, flags);
+    add(ctx.arg.wordsize);
+    add(ctx.target->relativeRel);
+    while (++i != j)
+      addAddend(*i);
+    offset = (j - 1)->r_offset;
+  }
+
+  if (!ungrouped.empty()) {
+    addGroup(ungrouped.size(),
+             RELOCATION_GROUPED_BY_INFO_FLAG | hasAddendIfRela);
+    add(ctx.target->relativeRel);
+    for (const Elf_Rela &r : ungrouped) {
+      addOffset(r);
+      addAddend(r);
+    }
   }
 
   // For non-relative relocations, we would like to:
@@ -604,90 +648,28 @@ bool AndroidPackedRelocationSection::updateAllocSize() {
   // For Rela, the addend for most non-relative relocations is zero, and thus we
   // can usually get a smaller relocation section if we group relocations with 0
   // addend as well.
-  std::vector<Elf_Rela> ungroupedNonRelatives;
-  std::vector<ArrayRef<Elf_Rela>> nonRelativeGroups;
+  ungrouped.clear();
   for (auto i = nonRelatives.begin(), e = nonRelatives.end(); i != e;) {
-    auto j = i + 1;
-    while (j != e && i->r_info == j->r_info &&
-           (!isRela || i->r_addend == j->r_addend))
-      ++j;
-    if (j - i < 3 || (isRela && i->r_addend != 0))
-      ungroupedNonRelatives.insert(ungroupedNonRelatives.end(), i, j);
-    else
-      nonRelativeGroups.emplace_back(&*i, size_t(j - i));
-    i = j;
-  }
-
-  // Sort ungrouped relocations by offset to minimize the encoded length.
-  std::sort(ungroupedNonRelatives.begin(), ungroupedNonRelatives.end(),
-            offsetLess<Elf_Rela>);
-
-  unsigned hasAddendIfRela = isRela ? RELOCATION_GROUP_HAS_ADDEND_FLAG : 0;
-
-  uint64_t offset = 0;
-  uint64_t addend = 0;
-  auto addOffset = [&](const Elf_Rela &r) {
-    add(r.r_offset - offset);
-    offset = r.r_offset;
-  };
-  auto addAddend = [&](const Elf_Rela &r) {
-    if (!isRela)
-      return;
-    add(r.r_addend - addend);
-    addend = r.r_addend;
-  };
-
-  // Emit the run-length encoding for the groups of adjacent relative
-  // relocations. Each group is represented using two groups in the packed
-  // format. The first is used to set the current offset to the start of the
-  // group (and also encodes the first relocation), and the second encodes the
-  // remaining relocations.
-  for (ArrayRef<Elf_Rela> g : relativeGroups) {
-    // The first relocation in the group.
-    add(1);
-    add(RELOCATION_GROUPED_BY_OFFSET_DELTA_FLAG |
-        RELOCATION_GROUPED_BY_INFO_FLAG | hasAddendIfRela);
-    addOffset(g[0]);
-    add(ctx.target->relativeRel);
-    addAddend(g[0]);
-
-    // The remaining relocations.
-    add(g.size() - 1);
-    add(RELOCATION_GROUPED_BY_OFFSET_DELTA_FLAG |
-        RELOCATION_GROUPED_BY_INFO_FLAG | hasAddendIfRela);
-    add(ctx.arg.wordsize);
-    add(ctx.target->relativeRel);
-    for (const Elf_Rela &r : g.slice(1))
-      addAddend(r);
-    offset = g.back().r_offset;
-  }
-
-  // Now the ungrouped relatives.
-  if (!ungroupedRelatives.empty()) {
-    add(ungroupedRelatives.size());
-    add(RELOCATION_GROUPED_BY_INFO_FLAG | hasAddendIfRela);
-    add(ctx.target->relativeRel);
-    for (const Elf_Rela &r : ungroupedRelatives) {
-      addOffset(r);
-      addAddend(r);
+    auto j = std::find_if(i, e, [&](const Elf_Rela &r) {
+      return r.r_info != i->r_info || r.r_addend != i->r_addend;
+    });
+    if (j - i < 3 || i->r_addend != 0) {
+      ungrouped.insert(ungrouped.end(), i, j);
+      i = j;
+      continue;
     }
-  }
-
-  // Grouped non-relatives.
-  for (ArrayRef<Elf_Rela> g : nonRelativeGroups) {
-    add(g.size());
-    add(RELOCATION_GROUPED_BY_INFO_FLAG);
-    add(g[0].r_info);
-    for (const Elf_Rela &r : g)
-      addOffset(r);
+    addGroup(j - i, RELOCATION_GROUPED_BY_INFO_FLAG);
+    add(i->r_info);
+    for (; i != j; ++i)
+      addOffset(*i);
     addend = 0;
   }
 
-  // Finally the ungrouped non-relative relocations.
-  if (!ungroupedNonRelatives.empty()) {
-    add(ungroupedNonRelatives.size());
-    add(hasAddendIfRela);
-    for (const Elf_Rela &r : ungroupedNonRelatives) {
+  // Sort ungrouped relocations by offset to minimize the encoded length.
+  std::sort(ungrouped.begin(), ungrouped.end(), offsetLess<Elf_Rela>);
+  if (!ungrouped.empty()) {
+    addGroup(ungrouped.size(), hasAddendIfRela);
+    for (const Elf_Rela &r : ungrouped) {
       addOffset(r);
       add(r.r_info);
       addAddend(r);
@@ -696,20 +678,15 @@ bool AndroidPackedRelocationSection::updateAllocSize() {
 
   // Don't allow the section to shrink; otherwise the size of the section can
   // oscillate infinitely.
-  if (relocData.size() < oldSize)
-    relocData.append(oldSize - relocData.size(), 0);
+  if (size < oldSize)
+    append(std::string(oldSize - size, '\0'));
 
   // Returns whether the section size changed. We need to keep recomputing both
   // section layout and the contents of this section until the size converges
   // because changing this section's size can affect section layout, which in
   // turn can affect the sizes of the LEB-encoded integers stored in this
   // section.
-  size = relocData.size();
-  return relocData.size() != oldSize;
-}
-
-void AndroidPackedRelocationSection::writeTo(uint8_t *buf, size_t) {
-  memcpy(buf, relocData.data(), relocData.size());
+  return size != oldSize;
 }
 
 //===--- .relr.dyn ---===//

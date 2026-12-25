@@ -134,13 +134,14 @@ class AndroidPackedRelocationSection final : public RelocationSection {
 public:
   AndroidPackedRelocationSection(Ctx &ctx, const char *name);
   bool updateAllocSize() override;
-  void updateSize() override { size = relocData.size(); }
+  void updateSize() override {}
   bool isWrittenInPlace() const override { return false; }
-  void writeTo(uint8_t *buf, size_t) override;
+  void writeTo(uint8_t *buf, size_t task) override {
+    SyntheticSection::writeTo(buf, task);
+  }
   void sortRelocs() override {}
 
 private:
-  SmallVector<uint8_t, 0> relocData;
   // The records at the current layout, as RelocationSection has them.
   SmallVector<Elf_Rela, 0> scratch;
 };
