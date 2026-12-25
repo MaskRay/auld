@@ -1208,9 +1208,14 @@ void Writer::optimizeBasicBlockJumps() {
     fixSymbolsAfterShrinking(ctx);
 }
 
-static bool finalizeSynthetic(SyntheticSection *sec) {
+// sh_link names linkTo's output section, if that is in the output: a static
+// link has .rela.plt, for R_*_IRELATIVE relocations, but no .dynsym.
+static bool finalizeSynthetic(SyntheticSection *sec,
+                              const SyntheticSection *linkTo = nullptr) {
   if (!sec || !sec->isNeeded() || !sec->parent)
     return false;
+  if (linkTo && linkTo->parent)
+    sec->parent->link = linkTo->parent->sectionIndex;
   TimeTraceScope timeScope("Finalize synthetic sections", sec->name());
   sec->finalizeContents();
   return true;
@@ -1654,23 +1659,23 @@ void Writer::finalizeSections() {
     TimeTraceScope timeScope("Finalize synthetic sections");
     Timer t("finalize");
     if (auto *shndx = ctx.in.symTabShndx; shndx && shndx->parent)
-      shndx->finalizeContents();
+      shndx->parent->link = ctx.in.symTab->parent->sectionIndex;
     finalizeSynthetic(ctx.in.got);
-    finalizeSynthetic(ctx.in.relaPlt);
+    finalizeSynthetic(ctx.in.relaPlt, ctx.in.dynSymTab);
     finalizeSynthetic(ctx.in.ppc32Got2);
 
     // Dynamic section must be the last one in this list and dynamic
     // symbol table section (dynSymTab) must be the first one.
-    finalizeSynthetic(ctx.in.relaDyn);
-    finalizeSynthetic(ctx.in.dynSymTab);
-    finalizeSynthetic(ctx.in.gnuHashTab);
-    finalizeSynthetic(ctx.in.hashTab);
-    finalizeSynthetic(ctx.in.verDef);
+    finalizeSynthetic(ctx.in.relaDyn, ctx.in.dynSymTab);
+    finalizeSynthetic(ctx.in.dynSymTab, ctx.in.dynStrTab);
+    finalizeSynthetic(ctx.in.gnuHashTab, ctx.in.dynSymTab);
+    finalizeSynthetic(ctx.in.hashTab, ctx.in.dynSymTab);
+    finalizeSynthetic(ctx.in.verDef, ctx.in.dynStrTab);
     finalizeSynthetic(ctx.in.ehFrameHdr);
     resolveMergedSymbols(ctx);
-    finalizeSynthetic(ctx.in.verSym);
-    finalizeSynthetic(ctx.in.verNeed);
-    finalizeSynthetic(ctx.in.dynamic);
+    finalizeSynthetic(ctx.in.verSym, ctx.in.dynSymTab);
+    finalizeSynthetic(ctx.in.verNeed, ctx.in.dynStrTab);
+    finalizeSynthetic(ctx.in.dynamic, ctx.in.dynStrTab);
   }
 
   if (!ctx.script->hasSectionsCommand && !ctx.arg.relocatable)
@@ -1689,7 +1694,7 @@ void Writer::finalizeSections() {
 
   {
     TimeTraceScope timeScope("Finalize synthetic sections");
-    finalizeSynthetic(ctx.in.symTab);
+    finalizeSynthetic(ctx.in.symTab, ctx.in.strTab);
     finalizeSynthetic(ctx.in.debugNames);
     finalizeSynthetic(ctx.in.ppc64LongBranchTarget);
     finalizeSynthetic(ctx.in.armCmseSGSection);

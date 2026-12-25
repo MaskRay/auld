@@ -112,9 +112,6 @@ void DynSymbolTableSection::addSymbols(bool computeBinding) {
 }
 
 void DynSymbolTableSection::finalizeContents() {
-  if (OutputSection *sec = strTabSec.parent)
-    parent->link = sec->sectionIndex;
-
   // Section's Info field has the index of the first non-local symbol.
   // Because the first symbol entry is a null entry, 1 is the first.
   parent->info = 1;
@@ -173,9 +170,6 @@ GnuHashTableSection::GnuHashTableSection(Ctx &ctx)
                        ctx.arg.wordsize) {}
 
 void GnuHashTableSection::finalizeContents() {
-  if (OutputSection *sec = ctx.in.dynSymTab->parent)
-    parent->link = sec->sectionIndex;
-
   // Computes bloom filter size in word size. We want to allocate 12
   // bits for each symbol. It must be a power of two.
   maskWords = bit_ceil(numDefined * 12 / (ctx.arg.wordsize * 8) + 1);
@@ -317,17 +311,9 @@ HashTableSection::HashTableSection(Ctx &ctx)
 }
 
 void HashTableSection::finalizeContents() {
-  DynSymbolTableSection *symTab = ctx.in.dynSymTab;
-
-  if (OutputSection *sec = symTab->parent)
-    parent->link = sec->sectionIndex;
-
-  unsigned numEntries = 2;               // nbucket and nchain.
-  numEntries += symTab->getNumSymbols(); // The chain entries.
-
-  // Create as many buckets as there are symbols.
-  numEntries += symTab->getNumSymbols();
-  size = numEntries * 4;
+  // nbucket and nchain, then as many buckets as there are symbols, then the
+  // chain entries.
+  size = (2 + 2 * ctx.in.dynSymTab->getNumSymbols()) * 4;
 }
 
 void HashTableSection::writeTo(uint8_t *buf, size_t) {
@@ -588,8 +574,6 @@ std::vector<std::pair<int32_t, uint64_t>> DynamicSection::computeContents() {
 }
 
 void DynamicSection::finalizeContents() {
-  if (OutputSection *sec = ctx.in.dynStrTab->parent)
-    parent->link = sec->sectionIndex;
   size = computeContents().size() * entsize;
 }
 
@@ -627,9 +611,6 @@ void VersionDefinitionSection::finalizeContents() {
   for (const VersionDefinition &v : defs)
     add(v.id, v.name);
 
-  if (OutputSection *sec = ctx.in.dynStrTab->parent)
-    parent->link = sec->sectionIndex;
-
   // sh_info should be set to the number of definitions. This fact is missed in
   // documentation, but confirmed by binutils community:
   // https://sourceware.org/ml/binutils/2014-11/msg00355.html
@@ -644,8 +625,6 @@ VersionTableSection::VersionTableSection(Ctx &ctx)
 }
 
 void VersionTableSection::finalizeContents() {
-  if (OutputSection *osec = ctx.in.dynSymTab->parent)
-    parent->link = osec->sectionIndex;
   size = (ctx.in.dynSymTab->symbols.size() + 1) * 2;
 }
 
@@ -736,9 +715,6 @@ void VersionNeedSection::finalizeContents() {
     verneedOff += sizeof(Elf_Verneed);
   }
   write32(ctx, &contents[verneedOff - 4], 0); // The last vn_next
-
-  if (OutputSection *sec = ctx.in.dynStrTab->parent)
-    parent->link = sec->sectionIndex;
   parent->info = numVerneeds;
 }
 

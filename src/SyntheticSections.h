@@ -395,7 +395,6 @@ class SymtabShndxSection final : public SyntheticSection {
 public:
   SymtabShndxSection(Ctx &ctx);
   bool isNeeded() const override;
-  void finalizeContents() override;
   size_t numWriteTasks() const override { return 0; }
 };
 

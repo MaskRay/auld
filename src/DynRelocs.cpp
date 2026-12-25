@@ -292,15 +292,6 @@ void RelocationSection::finalizeContents() {
     relativeCount = numRelative();
   numEarlyRelative = relativeRelocs.size();
 
-  // When linking glibc statically, .rel{,a}.plt contains R_*_IRELATIVE
-  // relocations due to IFUNC (e.g. strcpy). sh_link will be set to 0 in that
-  // case.
-  DynSymbolTableSection *symTab = ctx.in.dynSymTab;
-  if (symTab && symTab->parent)
-    parent->link = symTab->parent->sectionIndex;
-  else
-    parent->link = 0;
-
   if (ctx.in.relaPlt == this && ctx.in.gotPlt->parent) {
     parent->flags |= SHF_INFO_LINK;
     parent->info = ctx.in.gotPlt->parent->sectionIndex;

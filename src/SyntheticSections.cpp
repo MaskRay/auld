@@ -747,8 +747,6 @@ void SymbolTableSection::assignIndices() {
 }
 
 void SymbolTableSection::finalizeContents() {
-  if (OutputSection *sec = strTabSec.parent)
-    parent->link = sec->sectionIndex;
   assignIndices();
   parent->info = firstGlobal;
   if (ctx.arg.copyRelocs)
@@ -998,10 +996,6 @@ bool SymtabShndxSection::isNeeded() const {
     if (cmd.osec)
       ++size;
   return size >= SHN_LORESERVE;
-}
-
-void SymtabShndxSection::finalizeContents() {
-  parent->link = ctx.in.symTab->parent->sectionIndex;
 }
 
 //===--- merged strings ---===//
