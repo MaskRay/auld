@@ -50,16 +50,9 @@ public:
   // The threads that may unmap the address space after a fast exit.
   unsigned exitThreads = 1;
 
-  void error(StringRef msg);
+  void report(DiagLevel level, StringRef msg);
   // Runs --error-handling-script first, with `tag` and `name` as arguments.
   void error(StringRef msg, StringRef tag, StringRef name);
-  [[noreturn]] void fatal(StringRef msg);
-  void log(StringRef msg);
-  void message(StringRef msg);
-  void warn(StringRef msg);
-  void report(DiagLevel level, StringRef msg);
-  // One line per '\n'-separated part of msg (the parts of a joined Error).
-  void llvmDiagnostic(bool isError, StringRef msg);
 
   // Reports the entries of d whose task is in [lo, hi), by task, and removes
   // them; exits at a Fatal entry.
@@ -71,6 +64,10 @@ public:
   void flushStreams();
 
 private:
+  void error(StringRef msg);
+  void warn(StringRef msg);
+  // One line per '\n'-separated part of msg (the parts of a joined Error).
+  void llvmDiagnostic(bool isError, StringRef msg);
   void flushOut();
   std::string getLocation(StringRef msg);
   void reportDiagnostic(StringRef location, StringRef diagKind, StringRef msg);

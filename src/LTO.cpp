@@ -33,21 +33,10 @@ static const char *pluginError;
 static LtoHost pluginHost;
 
 static void hostDiag(void *p, LtoDiagKind kind, LtoStr msg) {
-  Ctx &ctx = *static_cast<Ctx *>(p);
-  StringRef m = ltoRef(msg);
-  switch (kind) {
-  case LtoDiagError:
-    ctx.e.error(m);
-    break;
-  case LtoDiagWarning:
-    ctx.e.warn(m);
-    break;
-  case LtoDiagMessage:
-    ctx.e.message(m);
-    break;
-  case LtoDiagFatal:
-    ctx.e.fatal(m);
-  }
+  // By LtoDiagKind.
+  constexpr DiagLevel levels[] = {DiagLevel::Err, DiagLevel::Warn,
+                                  DiagLevel::Msg, DiagLevel::Fatal};
+  static_cast<Ctx *>(p)->e.report(levels[kind], ltoRef(msg));
 }
 
 static void hostMarkBuffersAsDontNeed(void *p) {

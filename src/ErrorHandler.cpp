@@ -128,19 +128,6 @@ void ErrorHandler::reportDiagnostic(StringRef location, StringRef diagKind,
   sep = getSeparator(msg);
 }
 
-void ErrorHandler::log(StringRef msg) {
-  if (!verbose)
-    return;
-  std::lock_guard<std::mutex> lock(mu);
-  reportDiagnostic(logName, "", msg);
-}
-
-void ErrorHandler::message(StringRef msg) {
-  std::lock_guard<std::mutex> lock(mu);
-  outs(msg);
-  outs("\n");
-}
-
 void ErrorHandler::warn(StringRef msg) {
   if (fatalWarnings) {
     error(msg);
@@ -244,21 +231,22 @@ void ErrorHandler::error(StringRef msg, StringRef tag, StringRef name) {
   }
 }
 
-void ErrorHandler::fatal(StringRef msg) {
-  error(msg);
-  exitLld(1);
-}
-
 void ErrorHandler::report(DiagLevel level, StringRef msg) {
   switch (level) {
   case DiagLevel::None:
     break;
   case DiagLevel::Log:
-    log(msg);
+    if (verbose) {
+      std::lock_guard<std::mutex> lock(mu);
+      reportDiagnostic(logName, "", msg);
+    }
     break;
-  case DiagLevel::Msg:
-    message(msg);
+  case DiagLevel::Msg: {
+    std::lock_guard<std::mutex> lock(mu);
+    outs(msg);
+    outs("\n");
     break;
+  }
   case DiagLevel::Warn:
     warn(msg);
     break;
@@ -266,8 +254,8 @@ void ErrorHandler::report(DiagLevel level, StringRef msg) {
     error(msg);
     break;
   case DiagLevel::Fatal:
-    fatal(msg);
-    break;
+    error(msg);
+    exitLld(1);
   case DiagLevel::LLVMWarn:
   case DiagLevel::LLVMErr:
     llvmDiagnostic(level == DiagLevel::LLVMErr, msg);
