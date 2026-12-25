@@ -39,8 +39,6 @@ public:
   virtual bool noteRelaxedGotLoad(const InputSection &sec, const Elf_Rela &r) {
     return false;
   }
-  // Runs once after the scan, before the GOT and PLT slots are allocated.
-  virtual void finalizeRelocScan() {}
   // Apply the relocations of a section whose bytes are at buf.
   virtual void relocateAlloc(InputSection &sec, uint8_t *buf) {}
   virtual void relocateNonAlloc(InputSection &sec, uint8_t *buf) {}

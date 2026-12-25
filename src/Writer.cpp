@@ -1274,9 +1274,23 @@ void Writer::finalizeAddressDependentContent() {
     ctx.in.got->finalizeContents();
     changed |= gotSize != ctx.in.got->size;
     // An R_AARCH64_AUTH_RELATIVE place holds 32 bits of the value: only now
-    // is it known which entries of .relr.auth.dyn do not fit.
-    if (ctx.in.relrAuthDyn)
-      changed |= ctx.in.relrAuthDyn->moveLargeAuthRelocs();
+    // is it known which entries of .relr.auth.dyn must move to .rela.dyn.
+    if (RelrSection *relr = ctx.in.relrAuthDyn) {
+      const size_t oldSize = relr->relocs.size();
+      relr->relocs.clear();
+      for (ObjFile *f : ctx.objectFiles)
+        for (DynamicReloc &r : f->dynRelocs) {
+          if (r.type != R_AARCH64_AUTH_ABS64)
+            continue;
+          if (isInt<32>(r.ref.getVA(ctx, r.addend))) {
+            relr->relocs.push_back(r);
+            continue;
+          }
+          r.type = R_AARCH64_AUTH_RELATIVE;
+          ctx.in.relaDyn->addReloc(r);
+        }
+      changed |= relr->relocs.size() != oldSize;
+    }
     changed |= ctx.in.relaDyn->updateAllocSize();
     if (ctx.in.relrDyn)
       changed |= ctx.in.relrDyn->updateAllocSize();
@@ -2988,12 +3002,12 @@ void Writer::writeSections() {
   RelocationSection &relaDyn = *ctx.in.relaDyn;
   if (relaDyn.isNeeded() && relaDyn.isWrittenInPlace()) {
     if (isWritten(relaDyn.parent))
-      relaDyn.setBuf(relaDyn.parent->loc + relaDyn.outSecOff);
+      relaDyn.buf = relaDyn.parent->loc + relaDyn.outSecOff;
     else
       // A script discarded the section or made it NOBITS: the apply still
       // writes its records somewhere.
-      relaDyn.setBuf(static_cast<uint8_t *>(
-          mmapAnon(relaDyn.numEntries() * relaDyn.relEntSize)));
+      relaDyn.buf = static_cast<uint8_t *>(
+          mmapAnon(relaDyn.numEntries() * relaDyn.relEntSize));
   }
 
   // Keys: in -r or --emit-relocs mode lld writes the relocation sections

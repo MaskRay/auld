@@ -13,6 +13,7 @@ namespace lld::elf {
 class InputSection;
 class Symbol;
 struct SymRef;
+struct DynamicReloc;
 class DWARFCache;
 struct ObjDwarf;
 
@@ -329,13 +330,10 @@ struct DynRelCount {
   // relocations of input sections that follow them: for .eh_frame from their
   // start, else from the file's dynSymbolicBase.
   uint32_t relativeStart = 0, symbolicStart = 0;
-  // The section also has an entry in ObjFile::authRelCounts.
-  bool hasAuth = false;
   // The section's index in its file.
   uint32_t shndx = 0;
   // The offsets of the entries of .relr.dyn.
   uint32_t *relrOffsets = nullptr;
-  bool any() const { return numRelative | numSymbolic | numRelr | hasAuth; }
 };
 // A section with dynamic relocations.
 struct DynRelRun {
@@ -456,10 +454,9 @@ public:
   // scan), and where the file's symbolic relocations start in .rela.dyn.
   uint32_t numDynRelative = 0, numDynSymbolic = 0, numDynRelr = 0;
   uint32_t dynSymbolicBase = 0;
-  // By section index: the R_AARCH64_AUTH_ABS64 that become AUTH_RELATIVE
-  // (from authRelaBase) or .relr.auth.dyn entries (relocation indices).
-  DynRelCount *authRelCounts = nullptr;
-  uint32_t numAuthRela = 0, numAuthRelr = 0, authRelaBase = 0;
+  // The relocations that the scan records instead: IRELATIVE for
+  // R_AARCH64_FUNCINIT64, AUTH_RELATIVE and .relr.auth.dyn's (AUTH_ABS64).
+  ArenaVec<DynamicReloc> dynRelocs;
   // (symbol index, ctx.symAux index) of the few locals with GOT or PLT
   // slots, sorted by symbol index. Filled serially after the scan.
   ArenaVec<std::pair<uint32_t, uint32_t>> localAux;

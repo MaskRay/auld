@@ -944,7 +944,8 @@ static GotEntry::Kind addRelativeGotReloc(Ctx &ctx, uint64_t off, SymRef ref) {
   if (ctx.in.relrDyn &&
       !(ref.isLocal() ? isTaggedSym(*ref.localFile(), ref.localIdx())
                       : ref.global()->isTagged())) {
-    ctx.in.relrDyn->addGotReloc(off);
+    ctx.in.relrDyn->relocs.push_back(
+        {ctx.target->relativeRel, DynamicReloc::SymVA, ctx.in.got, off, ref});
     return GotEntry::VA;
   }
   ctx.in.relaDyn->addReloc(
@@ -1343,7 +1344,22 @@ handleSymbol(Ctx &ctx, SymRef ref, uint16_t flags, CopySections &copies) {
 }
 
 void elf::postScanRelocations(Ctx &ctx) {
-  ctx.target->finalizeRelocScan();
+  // Adds what the scan recorded: as lld does, the IRELATIVE relocations before
+  // those of the GOT and the PLT, and the others after.
+  size_t numScanned = 0;
+  for (ObjFile *f : ctx.objectFiles)
+    numScanned += f->dynRelocs.size;
+  ctx.in.relaDyn->relocs.reserve(numScanned);
+  auto addScanned = [&](bool irelative) {
+    for (ObjFile *f : ctx.objectFiles)
+      for (const DynamicReloc &r : f->dynRelocs)
+        if ((r.type == ctx.target->iRelativeRel) == irelative)
+          (r.type == R_AARCH64_AUTH_ABS64 ? ctx.in.relrAuthDyn->relocs
+                                          : ctx.in.relaDyn->relocs)
+              .push_back(r);
+    ctx.in.relaDyn->updateSize();
+  };
+  addScanned(true);
 
   GotSection &got = *ctx.in.got;
   if (ctx.needsTlsLd.load(std::memory_order_relaxed) && got.addTlsIndex()) {
@@ -1385,6 +1401,7 @@ void elf::postScanRelocations(Ctx &ctx) {
         if (uint16_t flags = f->getLocalFlags(i) & ~USED)
           handleSymbol(ctx, SymRef(*f, i), flags, copies);
 
+  addScanned(false);
   if (ctx.hasDynsym || ctx.arg.zIfuncNoplt)
     finalizeDynRelCounts(ctx);
 

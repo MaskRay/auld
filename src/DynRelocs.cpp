@@ -329,11 +329,6 @@ void RelocationSection::writeTo(uint8_t *buf, size_t) {
   for (const DynamicReloc &rel : relocs)
     if (rel.type != iRelativeRel)
       put(p, rel);
-  // As lld adds them: the R_AARCH64_AUTH_RELATIVE of the scan follow the
-  // records, and what the address loop moved here follows those.
-  p += size_t(numInputAuth) * relEntSize;
-  for (const DynamicReloc &rel : lateRelocs)
-    put(p, rel);
   for (const DynamicReloc &rel : relocs)
     if (rel.type == iRelativeRel)
       put(p, rel);
@@ -407,14 +402,6 @@ static void sortRels(Ctx &ctx, const RelocationSection &r, Rel *rels,
             });
 }
 
-void RelocationSection::setBuf(uint8_t *b) {
-  buf = b;
-  // The section's own records come first.
-  inputAuthStart = numRelative() + numInputSymbolic;
-  for (const DynamicReloc &rel : relocs)
-    inputAuthStart += rel.type != ctx.target->iRelativeRel;
-}
-
 void RelocationSection::sortRelocs() {
   if (!buf)
     return;
@@ -462,13 +449,11 @@ bool AndroidPackedRelocationSection::updateAllocSize() {
 
   // Write the section as an array of records to `scratch`. For those of the
   // input sections, apply their relocations to throwaway copies.
-  const size_t numInput =
-      size_t(numInputRelative) + numInputSymbolic + numInputAuth;
   scratch.resize(numEntries());
-  setBuf(reinterpret_cast<uint8_t *>(scratch.data()));
+  buf = reinterpret_cast<uint8_t *>(scratch.data());
   assignRelativeIndices(ctx);
   RelocationSection::writeTo(buf, 0);
-  if (numInput) {
+  if (numInputRelative || numInputSymbolic) {
     ArrayRef<DynRelRun> runs = getDynRelRuns(ctx);
     uint8_t *ehBuf = nullptr;
     for (const DynRelRun &run : runs)
@@ -691,46 +676,8 @@ RelrSection::RelrSection(Ctx &ctx, bool isAArch64Auth)
           isAArch64Auth
               ? SHT_AARCH64_AUTH_RELR
               : (ctx.arg.useAndroidRelrTags ? SHT_ANDROID_RELR : SHT_RELR),
-          SHF_ALLOC, ctx.arg.wordsize),
-      isAArch64Auth(isAArch64Auth) {
+          SHF_ALLOC, ctx.arg.wordsize) {
   entsize = ctx.arg.wordsize;
-}
-
-bool RelrSection::moveLargeAuthRelocs() {
-  if (!numInputRelocs)
-    return false;
-  const uint32_t before = numInputRelocs;
-  // In lld's --threads=1 order of scanning them.
-  for (ObjFile *f : ctx.objectFiles) {
-    if (!f->numAuthRelr)
-      continue;
-    for (uint32_t shndx = 1, e = f->getSections().size(); shndx != e; ++shndx) {
-      DynRelCount &c = f->authRelCounts[shndx];
-      if (!c.numRelr)
-        continue;
-      const InputSection *sec = f->getSections()[shndx];
-      const Elf_Rela *relas = getRelas(*sec).data();
-      uint32_t kept = 0;
-      for (uint32_t j = 0; j != c.numRelr; ++j) {
-        const Elf_Rela &r = relas[c.relrOffsets[j]];
-        const uint32_t symIdx = r.getSymbol();
-        if (isInt<32>(getRelocSymVA(*f, symIdx, r.r_addend))) {
-          c.relrOffsets[kept++] = c.relrOffsets[j];
-          continue;
-        }
-        ctx.in.relaDyn->lateRelocs.push_back(
-            {R_AARCH64_AUTH_RELATIVE, DynamicReloc::SymVA, sec, r.r_offset,
-             SymRef(*f, symIdx), r.r_addend});
-      }
-      f->numAuthRelr -= c.numRelr - kept;
-      numInputRelocs -= c.numRelr - kept;
-      c.numRelr = kept;
-    }
-  }
-  if (numInputRelocs == before)
-    return false;
-  ctx.in.relaDyn->updateSize();
-  return true;
 }
 
 bool RelrSection::updateAllocSize() {
@@ -752,36 +699,27 @@ bool RelrSection::updateAllocSize() {
   uint32_t numInput = 0;
   if (numInputRelocs)
     for (const DynRelRun &run : getDynRelRuns(ctx)) {
-      DynRelCount *c = run.count;
-      if (isAArch64Auth) {
-        c = static_cast<const ObjFile *>(run.sec->file)->authRelCounts;
-        c = c ? &c[run.sec->shndx] : nullptr;
-      }
-      if (!c || !c->numRelr)
+      if (!run.count->numRelr)
         continue;
-      runs.push_back({run.sec, c});
+      runs.push_back(run);
       starts.push_back(numInput);
-      numInput += c->numRelr;
+      numInput += run.count->numRelr;
     }
-  const size_t e = numInput + gotOffsets.size();
+  const size_t e = numInput + relocs.size();
   std::unique_ptr<uint64_t[]> offsets(new uint64_t[e]);
   parallelFor(
       ctx, 0, runs.size(),
       [&](size_t i) {
         const DynRelCount &c = *runs[i].count;
-        // .relr.auth.dyn: relrOffsets holds relocation indices.
-        const Elf_Rela *relas =
-            isAArch64Auth ? getRelas(*runs[i].sec).data() : nullptr;
         const uint64_t va = getRunVA(ctx, runs[i].sec);
         uint64_t *out = &offsets[starts[i]];
         for (uint32_t j = 0; j != c.numRelr; ++j)
-          out[j] = va + (relas ? uint64_t(relas[c.relrOffsets[j]].r_offset)
-                               : c.relrOffsets[j]);
+          out[j] = va + c.relrOffsets[j];
       },
       64);
   uint64_t *begin = offsets.get(), *mid = begin + numInput, *end = begin + e;
-  for (size_t i = 0; i != gotOffsets.size(); ++i)
-    mid[i] = ctx.in.got->getVA(gotOffsets[i]);
+  for (size_t i = 0; i != relocs.size(); ++i)
+    mid[i] = relocs[i].sec->getVA(relocs[i].offsetInSec);
   if (std::is_sorted(begin, mid) && std::is_sorted(mid, end))
     std::inplace_merge(begin, mid, end);
   else

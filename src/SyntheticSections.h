@@ -204,11 +204,8 @@ public:
     return size_t(numInputRelative) + relativeRelocs.size();
   }
   size_t numEntries() const {
-    return numRelative() + numInputSymbolic + relocs.size() + numInputAuth +
-           lateRelocs.size();
+    return numRelative() + numInputSymbolic + relocs.size();
   }
-  // Sets where the relocation apply writes.
-  void setBuf(uint8_t *b);
   virtual void updateSize() { size = numEntries() * entsize; }
   // False if the section is not an array of Elf_Rel[a] in the output: the
   // relocation apply then writes to a scratch array.
@@ -216,13 +213,8 @@ public:
 
   // relativeRelocs: the linker's own R_*_RELATIVE, in .got and .branch_lt.
   SmallVector<DynamicReloc, 0> relocs, relativeRelocs;
-  // Records added by the address loop: moved here from .relr.auth.dyn.
-  SmallVector<DynamicReloc, 0> lateRelocs;
   // The relocations of input sections (finalizeDynRelCounts).
   uint32_t numInputRelative = 0, numInputSymbolic = 0;
-  // The R_AARCH64_AUTH_RELATIVE of input sections, and the index of the
-  // first one in `buf`.
-  uint32_t numInputAuth = 0, inputAuthStart = 0;
   // The index of relativeRelocs, .got's, among the relative relocations.
   uint32_t gotRelativeStart = 0;
   // DT_RELACOUNT.
@@ -250,23 +242,16 @@ protected:
 class RelrSection final : public SyntheticSection {
 public:
   RelrSection(Ctx &ctx, bool isAArch64Auth = false);
-  // .relr.auth.dyn: moves the relocations whose value does not fit the 32
-  // bits of the place to .rela.dyn; true if any moved.
-  bool moveLargeAuthRelocs();
-  void addGotReloc(uint64_t offset) { gotOffsets.push_back(offset); }
-  bool isNeeded() const override {
-    return numInputRelocs || !gotOffsets.empty();
-  }
+  bool isNeeded() const override { return numInputRelocs || !relocs.empty(); }
   bool updateAllocSize();
   void writeTo(uint8_t *buf, size_t) override;
 
-  // The linker's own: offsets in .got.
-  SmallVector<uint32_t, 0> gotOffsets;
-  // Those of input sections (finalizeDynRelCounts).
+  // The linker's own, in .got. .relr.auth.dyn: those of input sections.
+  SmallVector<DynamicReloc, 0> relocs;
+  // .relr.dyn: the number of those of input sections (finalizeDynRelCounts).
   uint32_t numInputRelocs = 0;
 
 private:
-  const bool isAArch64Auth;
   SmallVector<uint64_t, 0> relrRelocs;
 };
 

@@ -29,7 +29,6 @@ class AArch64 : public PlainTarget<AArch64Plain> {
 public:
   AArch64(Ctx &);
   void scanSection(InputSection &sec) override;
-  void finalizeRelocScan() override;
   void relocateAlloc(InputSection &sec, uint8_t *buf) override;
   void relocateAlloc(InputSection &sec, uint8_t *buf,
                      ArrayRef<Elf_Rela> relas) override;
@@ -50,13 +49,6 @@ public:
   void writePltHeader(uint8_t *buf) const override;
   void writePlt(uint8_t *buf, const Symbol &sym,
                 uint64_t pltEntryAddr) const override;
-
-  // The IRELATIVE relocations of R_AARCH64_FUNCINIT64, each file's in scan
-  // order.
-  std::mutex funcInitMu;
-  SmallVector<DynamicReloc, 0> funcInits;
-  // True if the scan counted a relative relocation of the PAuth ABI.
-  std::atomic<bool> hasAuthReloc{false};
 
 private:
   void setScanClasses();
@@ -623,10 +615,11 @@ void AArch64::setScanClasses() {
 }
 
 // R_AARCH64_FUNCINIT64 always needs a dynamic relocation: an IRELATIVE whose
-// resolver is the symbol, added to .rela.dyn by finalizeRelocScan.
-LLVM_ATTRIBUTE_NOINLINE static void
-scanFuncInit(Ctx &ctx, AArch64 &target, InputSection &sec, const ObjFile &f,
-             uint32_t symIdx, uint64_t offset, int64_t addend) {
+// resolver is the symbol.
+LLVM_ATTRIBUTE_NOINLINE static void scanFuncInit(Ctx &ctx, InputSection &sec,
+                                                 ObjFile &f, uint32_t symIdx,
+                                                 uint64_t offset,
+                                                 int64_t addend) {
   const uint32_t type = R_AARCH64_FUNCINIT64;
   // Use a simple -z notext rule that treats all sections as writable.
   if (!(sec.flags & SHF_WRITE) && ctx.arg.zText)
@@ -642,9 +635,8 @@ scanFuncInit(Ctx &ctx, AArch64 &target, InputSection &sec, const ObjFile &f,
     printLocation(diag, sec, f, symIdx, offset);
     return;
   }
-  std::lock_guard<std::mutex> lock(target.funcInitMu);
-  target.funcInits.push_back({target.iRelativeRel, DynamicReloc::SymVA, &sec,
-                              offset, ref, addend});
+  f.dynRelocs.push_back({ctx.target->iRelativeRel, DynamicReloc::SymVA, &sec,
+                         offset, ref, addend});
 }
 
 // lld's AArch64::getImplicitAddend; false if the type has no addend to read.
@@ -762,53 +754,35 @@ static bool isOutsideTaggedSym(const ObjFile &f, uint32_t symIdx, int64_t a) {
   return a < 0 || uint64_t(a) >= SymRef(f, symIdx).getSize();
 }
 
-// Scans relocation `relIdx` of `numRels`, an R_AARCH64_AUTH_ABS64; true if
-// it stays as a dynamic relocation against the symbol.
-LLVM_ATTRIBUTE_NOINLINE static bool
-scanAuthAbs(Ctx &ctx, AArch64 &target, InputSection &sec, ObjFile &f,
-            uint32_t symIdx, uint64_t offset, uint32_t relIdx,
-            uint32_t numRels) {
+// Scans an R_AARCH64_AUTH_ABS64; true if it stays as a dynamic relocation
+// against the symbol.
+LLVM_ATTRIBUTE_NOINLINE static bool scanAuthAbs(Ctx &ctx, InputSection &sec,
+                                                ObjFile &f, uint32_t symIdx,
+                                                uint64_t offset,
+                                                int64_t addend) {
   const AuthAction action = classifyAuth(ctx, sec, f, symIdx, offset);
   if (action == AuthAction::Error)
     // Copy relocations/canonical PLT entries are unsupported for
     // R_AARCH64_AUTH_ABS64.
     DynScan(ctx, sec, 0).reportNonPic(R_AARCH64_AUTH_ABS64, symIdx, offset);
-  if (action != AuthAction::Relr && action != AuthAction::Rela)
-    return action == AuthAction::Symbolic;
-  if (!target.hasAuthReloc.load(std::memory_order_relaxed))
-    target.hasAuthReloc.store(true, std::memory_order_relaxed);
-  // One task scans a file's sections in order: the file's totals so far are
-  // where this section's relocations start.
-  if (!f.authRelCounts)
-    f.authRelCounts = callocN<DynRelCount>(f.getSections().size());
-  DynRelCount &c = f.authRelCounts[sec.shndx];
-  if (!c.any()) {
-    c.relativeStart = f.numAuthRela;
-    f.addDynRelCount(sec).hasAuth = true;
-  }
-  if (action == AuthAction::Rela) {
-    ++c.numRelative;
-    ++f.numAuthRela;
-    return false;
-  }
-  if (!c.relrOffsets)
-    c.relrOffsets = allocN<uint32_t>(numRels - relIdx);
-  c.relrOffsets[c.numRelr++] = relIdx;
-  ++f.numAuthRelr;
-  return false;
+  if (action == AuthAction::Relr || action == AuthAction::Rela)
+    f.dynRelocs.push_back({action == AuthAction::Relr ? R_AARCH64_AUTH_ABS64
+                                                      : R_AARCH64_AUTH_RELATIVE,
+                           DynamicReloc::SymVA, &sec, offset, SymRef(f, symIdx),
+                           addend});
+  return action == AuthAction::Symbolic;
 }
 
 // Dyn is false if the output has no dynamic symbol table: every relocation
 // but R_AARCH64_AUTH_ABS64 is then a link-time constant, and nothing else is
 // classified or counted.
 template <bool Dyn, class Implicit>
-static void scan(Ctx &ctx, AArch64 &target, InputSection &sec,
-                 ArrayRef<Elf_Rela> rels, Implicit implicit) {
+static void scan(Ctx &ctx, InputSection &sec, ArrayRef<Elf_Rela> rels,
+                 Implicit implicit) {
   auto &f = *static_cast<ObjFile *>(sec.file);
   const bool shared = Dyn && ctx.arg.shared;
   const bool memtag = Dyn && ctx.in.memtagGlobalDescriptors;
-  const size_t n = rels.size();
-  auto scanOne = [&](const ScanItem<Dyn> &it, size_t &i) {
+  auto scanOne = [&](const ScanItem<Dyn> &it, size_t &) {
     switch (getRelExpr(it.type)) {
     case RelExpr::None:
       break;
@@ -832,8 +806,7 @@ static void scan(Ctx &ctx, AArch64 &target, InputSection &sec,
     case RelExpr::FuncInit: {
       if (it.ifunc)
         it.setFlags(HAS_DIRECT_RELOC);
-      scanFuncInit(ctx, target, sec, f, it.symIdx, it.r.r_offset,
-                   it.r.r_addend);
+      scanFuncInit(ctx, sec, f, it.symIdx, it.r.r_offset, it.r.r_addend);
       break;
     }
       // Only the low 12 bits are used: independent of the load base.
@@ -872,7 +845,7 @@ static void scan(Ctx &ctx, AArch64 &target, InputSection &sec,
     case RelExpr::AuthAbs64:
       if (it.ifunc)
         it.setFlags(HAS_DIRECT_RELOC);
-      if (scanAuthAbs(ctx, target, sec, f, it.symIdx, it.r.r_offset, i, n))
+      if (scanAuthAbs(ctx, sec, f, it.symIdx, it.r.r_offset, it.r.r_addend))
         it.dyn.addSymbolic();
       break;
 
@@ -924,41 +897,8 @@ static void scan(Ctx &ctx, AArch64 &target, InputSection &sec,
 
 void AArch64::scanSection(InputSection &sec) {
   invokeOnRelas(sec, [&](ArrayRef<Elf_Rela> rels, auto implicit) {
-    dispatchDyn(ctx,
-                [&](auto dyn) { scan<dyn>(ctx, *this, sec, rels, implicit); });
+    dispatchDyn(ctx, [&](auto dyn) { scan<dyn>(ctx, sec, rels, implicit); });
   });
-}
-
-// Adds the IRELATIVE relocations of R_AARCH64_FUNCINIT64, in lld's
-// --threads=1 order.
-void AArch64::finalizeRelocScan() {
-  if (hasAuthReloc) {
-    // The R_AARCH64_AUTH_RELATIVE of a file start where those of the files
-    // before it end: lld's --threads=1 order.
-    uint32_t rela = 0, relr = 0;
-    for (ObjFile *f : ctx.objectFiles) {
-      f->authRelaBase = rela;
-      rela += f->numAuthRela;
-      relr += f->numAuthRelr;
-    }
-    ctx.in.relaDyn->numInputAuth = rela;
-    ctx.in.relaDyn->updateSize();
-    if (ctx.in.relrAuthDyn)
-      ctx.in.relrAuthDyn->numInputRelocs = relr;
-  }
-  if (funcInits.empty())
-    return;
-  // Files are scanned in parallel: put them in lld's --threads=1 order.
-  DenseMap<const InputFile *, uint32_t> fileIndex;
-  for (size_t i = 0; i != ctx.objectFiles.size(); ++i)
-    fileIndex[ctx.objectFiles[i]] = i;
-  std::stable_sort(funcInits.begin(), funcInits.end(),
-                   [&](const DynamicReloc &a, const DynamicReloc &b) {
-                     return fileIndex.lookup(a.sec->file) <
-                            fileIndex.lookup(b.sec->file);
-                   });
-  for (const DynamicReloc &r : funcInits)
-    ctx.in.relaDyn->addReloc(r);
 }
 
 // The plain relocations (TargetImpl.h).
@@ -1333,15 +1273,28 @@ static void relaxAuthTlsDescForNonPreemptibleUndefined(uint8_t *loc,
   }
 }
 
-// Applies relocation `relIdx` of `sec`, an R_AARCH64_AUTH_ABS64, as the scan
-// classified it. authCur is the section's cursor into .rela.dyn.
+// Applies an R_AARCH64_AUTH_ABS64 as the scan classified it. A relative one
+// has a record: `rec` is the section's cursor into ObjFile::dynRelocs.
 template <class DynWriter>
 LLVM_ATTRIBUTE_NOINLINE static void
 relocateAuthAbs(Ctx &ctx, DynWriter &dyn, const RelocLoc &l,
-                const InputSection &sec, const ObjFile &f, uint32_t relIdx,
-                uint64_t p, int64_t a, uint8_t *loc, uint8_t *&authCur) {
+                const InputSection &sec, const ObjFile &f, uint64_t p,
+                int64_t a, uint8_t *loc, const DynamicReloc *&rec) {
+  const AuthAction action = classifyAuth(ctx, sec, f, l.symIdx, l.offset);
+  if (action == AuthAction::Relr || action == AuthAction::Rela) {
+    // The records are in the order of the scan: by section, then relocation.
+    rec = rec ? rec + 1
+              : std::partition_point(
+                    f.dynRelocs.begin(), f.dynRelocs.end(),
+                    [&](const DynamicReloc &r) {
+                      return static_cast<const InputSection *>(r.sec)->shndx <
+                             sec.shndx;
+                    });
+    while (rec->type == ctx.target->iRelativeRel)
+      ++rec;
+  }
   uint64_t val;
-  switch (classifyAuth(ctx, sec, f, l.symIdx, l.offset)) {
+  switch (action) {
   case AuthAction::Const:
     // Resolve to the addend. No dynamic relocation and corresponding signing
     // schema encoding is needed.
@@ -1354,29 +1307,21 @@ relocateAuthAbs(Ctx &ctx, DynWriter &dyn, const RelocLoc &l,
       return;
     val = a;
     break;
-  case AuthAction::Relr: {
-    const DynRelCount &c = f.authRelCounts[sec.shndx];
+  case AuthAction::Relr:
     // Moved to .rela.dyn by the address loop: the place is left as it is.
-    if (!std::binary_search(c.relrOffsets, c.relrOffsets + c.numRelr, relIdx))
+    if (rec->type != R_AARCH64_AUTH_ABS64)
       return;
     val = getRelocSymVA(f, l.symIdx, a);
     break;
-  }
-  case AuthAction::Rela: {
-    const RelocationSection &r = *ctx.in.relaDyn;
-    if (!authCur)
-      authCur = r.buf + size_t(r.inputAuthStart + f.authRelaBase +
-                               f.authRelCounts[sec.shndx].relativeStart) *
-                            r.relEntSize;
-    val = getRelocSymVA(f, l.symIdx, a);
-    emitDynRel(authCur, r.relFormat, p, R_AARCH64_AUTH_RELATIVE, val);
+  case AuthAction::Rela:
     if (ctx.in.memtagGlobalDescriptors && isTaggedSym(f, l.symIdx) &&
         isOutsideTaggedSym(f, l.symIdx, a))
       val = -a;
-    else if (!ctx.arg.writeAddends)
+    else if (ctx.arg.writeAddends)
+      val = getRelocSymVA(f, l.symIdx, a);
+    else
       return;
     break;
-  }
   }
   relocate(ctx, l, loc, val);
 }
@@ -1395,8 +1340,7 @@ static void relocateImpl(Ctx &ctx, InputSection &sec, InputSection &relSec,
   DynRelWriterFor<Dyn> dyn(ctx, relSec);
   const bool memtag = ctx.in.memtagGlobalDescriptors != nullptr;
   Relaxer relaxer{ctx, sec, f, relas, n, secAddr, shared, fixups};
-  // Where the section's R_AARCH64_AUTH_RELATIVE go; set by the first one.
-  uint8_t *authCur = nullptr;
+  const DynamicReloc *authRec = nullptr;
   for (size_t i = 0; i < n; ++i) {
     const Elf_Rela &r = relas[i];
     if (LLVM_UNLIKELY(!fixups.empty()) && fixups[0].relIdx == i) {
@@ -1493,7 +1437,7 @@ static void relocateImpl(Ctx &ctx, InputSection &sec, InputSection &relSec,
       write64(ctx, loc, getRelocSymVA(f, symIdx, a));
       continue;
     case RelExpr::AuthAbs64:
-      relocateAuthAbs(ctx, dyn, l, relSec, f, i, p, a, loc, authCur);
+      relocateAuthAbs(ctx, dyn, l, relSec, f, p, a, loc, authRec);
       continue;
     case RelExpr::LowBits:
       if (!viaDyn(preemptible, RelGroup::LowBits, DynRel::None, symVA))
