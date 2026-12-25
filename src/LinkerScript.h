@@ -434,9 +434,9 @@ public:
                                   ArrayRef<StringRef> &phdrs);
   void processInsertCommands();
   void adjustSectionsAfterSorting();
-  void allocateHeaders(SmallVector<std::unique_ptr<PhdrEntry>, 0> &phdrs);
+  void allocateHeaders(SmallVector<PhdrEntry *, 0> &phdrs);
   // Creates program headers as instructed by the PHDRS command.
-  SmallVector<std::unique_ptr<PhdrEntry>, 0> createPhdrs();
+  SmallVector<PhdrEntry *, 0> createPhdrs();
   // NOCROSSREFS: reports the relocations between the listed sections.
   void checkNoCrossRefs();
   // --print-memory-usage: to stdout.

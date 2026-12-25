@@ -84,7 +84,7 @@ private:
   void finalizeSections();
   void setReservedSymbolSections();
 
-  SmallVector<std::unique_ptr<PhdrEntry>, 0> createPhdrs();
+  SmallVector<PhdrEntry *, 0> createPhdrs();
   void addRelIpltSymbols();
   void addStartEndSymbols();
   void addStartStopSymbols(OutputSection &osec);
@@ -119,26 +119,16 @@ private:
 
 void elf::writeResult(Ctx &ctx) { Writer(ctx).run(); }
 
-static void
-removeEmptyPTLoad(Ctx &ctx, SmallVector<std::unique_ptr<PhdrEntry>, 0> &phdrs) {
-  auto it = std::stable_partition(phdrs.begin(), phdrs.end(), [&](auto &p) {
-    if (p->p_type != PT_LOAD)
-      return true;
-    if (!p->firstSec)
-      return false;
-    uint64_t size = p->lastSec->addr + p->lastSec->size() - p->firstSec->addr;
-    return size != 0;
-  });
-
-  // Clear OutputSection::ptLoad for sections contained in removed
-  // segments.
-  DenseSet<PhdrEntry *> removed;
-  for (auto it2 = it; it2 != phdrs.end(); ++it2)
-    removed.insert(it2->get());
+static void removeEmptyPTLoad(Ctx &ctx) {
+  auto isEmpty = [](const PhdrEntry *p) {
+    return p->p_type == PT_LOAD &&
+           (!p->firstSec ||
+            p->lastSec->addr + p->lastSec->size() == p->firstSec->addr);
+  };
   for (OutputSection *sec : ctx.outputSections)
-    if (removed.count(sec->ptLoad))
+    if (sec->ptLoad && isEmpty(sec->ptLoad))
       sec->ptLoad = nullptr;
-  phdrs.erase(it, phdrs.end());
+  elf::erase_if(ctx.phdrs, isEmpty);
 }
 
 static Symbol *addOptionalRegular(Ctx &ctx, StringRef name, InputSection *sec,
@@ -321,7 +311,7 @@ void Writer::run() {
     // assignAddresses we know the size of the sections.
     if (ctx.script->hasSectionsCommand)
       ctx.script->allocateHeaders(ctx.phdrs);
-    removeEmptyPTLoad(ctx, ctx.phdrs);
+    removeEmptyPTLoad(ctx);
 
     if (!ctx.arg.oFormatBinary)
       assignFileOffsets();
@@ -689,9 +679,9 @@ void Writer::setReservedSymbolSections() {
   auto isLarge = [&ctx = ctx](OutputSection *osec) {
     return ctx.arg.emachine == EM_X86_64 && osec->flags & SHF_X86_64_LARGE;
   };
-  for (auto &p : ctx.phdrs)
+  for (PhdrEntry *p : ctx.phdrs)
     if (p->p_type == PT_LOAD)
-      last = p.get();
+      last = p;
   for (OutputSection *os : ctx.outputSections)
     if (os->ptLoad && !(os->ptLoad->p_flags & PF_W) && !isLarge(os))
       lastRO = os;
@@ -1626,8 +1616,7 @@ void Writer::finalizeSections() {
         return cmd->type == shType;
       });
       if (i != ctx.outputSections.end())
-        ctx.phdrs.emplace_back(std::make_unique<PhdrEntry>(ctx, pType, PF_R))
-            ->add(*i);
+        ctx.phdrs.emplace_back(make<PhdrEntry>(ctx, pType, PF_R))->add(*i);
     };
     // PT_ARM_EXIDX is the ARM EHABI equivalent of PT_GNU_EH_FRAME
     if (ctx.arg.emachine == EM_ARM)
@@ -1638,9 +1627,9 @@ void Writer::finalizeSections() {
                                     ctx.phdrs.size());
 
     // Find the TLS segment. This happens before the section layout loop.
-    for (auto &p : ctx.phdrs)
+    for (PhdrEntry *p : ctx.phdrs)
       if (p->p_type == PT_TLS)
-        ctx.tlsPhdr = p.get();
+        ctx.tlsPhdr = p;
   }
 
   // Some symbols are defined in term of program headers. Now that we
@@ -1717,6 +1706,17 @@ void Writer::finalizeSections() {
     ctx.script->checkFinalScriptConditions();
 }
 
+// Defines the symbols of the start and the end of osec that are referenced.
+static void addBoundarySymbols(Ctx &ctx, StringRef start, StringRef end,
+                               OutputSection &osec, uint8_t visibility) {
+  Symbol *startSym =
+      addOptionalRegular(ctx, start, osec.anchor(false), 0, visibility);
+  Symbol *endSym =
+      addOptionalRegular(ctx, end, osec.anchor(true), 0, visibility);
+  if (startSym || endSym)
+    osec.usedInExpression = true;
+}
+
 // If a section name is valid as a C identifier (which is rare because of
 // the leading '.'), linkers are expected to define __start_<secname> and
 // __stop_<secname> symbols. They are at beginning and end of the section,
@@ -1739,12 +1739,9 @@ void Writer::addStartEndSymbols() {
   //
   // In rare situations, the .text section may not exist. If that's the
   // case, use the image base address as a last resort.
-  auto define = [=, this](StringRef start, StringRef end, OutputSection *os) {
+  auto define = [this](StringRef start, StringRef end, OutputSection *os) {
     if (os) {
-      Symbol *startSym = addOptionalRegular(ctx, start, os->anchor(false), 0);
-      Symbol *stopSym = addOptionalRegular(ctx, end, os->anchor(true), 0);
-      if (startSym || stopSym)
-        os->usedInExpression = true;
+      addBoundarySymbols(ctx, start, end, *os, STV_HIDDEN);
     } else {
       addOptionalRegular(ctx, start, ctx.out.elfHeader->anchor(false), 0);
       addOptionalRegular(ctx, end, ctx.out.elfHeader->anchor(false), 0);
@@ -1762,18 +1759,10 @@ void Writer::addStartEndSymbols() {
 }
 
 void Writer::addStartStopSymbols(OutputSection &osec) {
-  StringRef s = osec.name;
-  if (!isValidCIdentifier(s))
-    return;
-  StringSaver &ss = ctx.saver;
-  Symbol *startSym =
-      addOptionalRegular(ctx, ss.save("__start_" + s.str()), osec.anchor(false),
-                         0, ctx.arg.zStartStopVisibility);
-  Symbol *stopSym =
-      addOptionalRegular(ctx, ss.save("__stop_" + s.str()), osec.anchor(true),
-                         0, ctx.arg.zStartStopVisibility);
-  if (startSym || stopSym)
-    osec.usedInExpression = true;
+  if (isValidCIdentifier(osec.name))
+    addBoundarySymbols(ctx, ctx.saver.save("__start_" + osec.name.str()),
+                       ctx.saver.save("__stop_" + osec.name.str()), osec,
+                       ctx.arg.zStartStopVisibility);
 }
 
 static bool needsPtLoad(OutputSection *sec) {
@@ -1838,11 +1827,15 @@ void Writer::checkExecuteOnlyReport() {
 
 // Decide which program headers to create and which sections to include in each
 // one.
-SmallVector<std::unique_ptr<PhdrEntry>, 0> Writer::createPhdrs() {
-  SmallVector<std::unique_ptr<PhdrEntry>, 0> ret;
-  auto addHdr = [&, &ctx = ctx](unsigned type, unsigned flags) -> PhdrEntry * {
-    ret.push_back(std::make_unique<PhdrEntry>(ctx, type, flags));
-    return ret.back().get();
+SmallVector<PhdrEntry *, 0> Writer::createPhdrs() {
+  SmallVector<PhdrEntry *, 0> ret;
+  auto addHdr = [&, &ctx = ctx](unsigned type, unsigned flags) {
+    return ret.emplace_back(make<PhdrEntry>(ctx, type, flags));
+  };
+  // A segment for one section, if that exists.
+  auto addSection = [&](unsigned type, OutputSection *sec) {
+    if (sec)
+      addHdr(type, sec->getPhdrFlags())->add(sec);
   };
 
   // Add the first PT_LOAD segment for regular output sections.
@@ -1857,8 +1850,7 @@ SmallVector<std::unique_ptr<PhdrEntry>, 0> Writer::createPhdrs() {
     addHdr(PT_PHDR, PF_R)->add(ctx.out.programHeaders);
 
     // PT_INTERP must be the second entry if exists.
-    if (OutputSection *cmd = findSection(ctx, ".interp"))
-      addHdr(PT_INTERP, cmd->getPhdrFlags())->add(cmd);
+    addSection(PT_INTERP, findSection(ctx, ".interp"));
 
     // Add the headers. We will remove them if they don't fit.
     // In the other partitions the headers are ordinary sections, so they don't
@@ -1872,17 +1864,16 @@ SmallVector<std::unique_ptr<PhdrEntry>, 0> Writer::createPhdrs() {
   // read-only by dynamic linker after processing relocations.
   // Current dynamic loaders only support one PT_GNU_RELRO PHDR, give
   // an error message if more than one PT_GNU_RELRO PHDR is required.
-  SmallVector<std::unique_ptr<PhdrEntry>, 0> relRos;
+  SmallVector<PhdrEntry *, 0> relRos;
   DenseSet<OutputSection *> relroEnds;
   PhdrEntry *activeRelRo = nullptr;
   for (OutputSection *sec : ctx.outputSections) {
     if (!needsPtLoad(sec))
       continue;
     if (isRelroSection(ctx, sec)) {
-      if (!activeRelRo) {
-        relRos.push_back(std::make_unique<PhdrEntry>(ctx, PT_GNU_RELRO, PF_R));
-        activeRelRo = relRos.back().get();
-      }
+      if (!activeRelRo)
+        activeRelRo =
+            relRos.emplace_back(make<PhdrEntry>(ctx, PT_GNU_RELRO, PF_R));
       activeRelRo->add(sec);
     } else if (activeRelRo) {
       activeRelRo = nullptr;
@@ -1930,45 +1921,40 @@ SmallVector<std::unique_ptr<PhdrEntry>, 0> Writer::createPhdrs() {
   }
 
   // Add a TLS segment if any.
-  auto tlsHdr = std::make_unique<PhdrEntry>(ctx, PT_TLS, PF_R);
+  PhdrEntry *tls = nullptr;
   for (OutputSection *sec : ctx.outputSections)
-    if (sec->flags & SHF_TLS)
-      tlsHdr->add(sec);
-  if (tlsHdr->firstSec)
-    ret.push_back(std::move(tlsHdr));
+    if (sec->flags & SHF_TLS) {
+      if (!tls)
+        tls = addHdr(PT_TLS, PF_R);
+      tls->add(sec);
+    }
 
   // Add an entry for .dynamic.
-  if (OutputSection *sec = ctx.in.dynamic->parent)
-    addHdr(PT_DYNAMIC, sec->getPhdrFlags())->add(sec);
+  addSection(PT_DYNAMIC, ctx.in.dynamic->parent);
 
   // PT_GNU_RELRO includes all sections that should be marked as
   // read-only by dynamic linker after processing relocations.
-  for (std::unique_ptr<PhdrEntry> &phdr : relRos) {
+  for (PhdrEntry *phdr : relRos) {
     phdr->p_align = 1;
-    ret.push_back(std::move(phdr));
+    ret.push_back(phdr);
   }
 
   // PT_GNU_EH_FRAME is a special section pointing on .eh_frame_hdr.
-  if (ctx.in.ehFrameHdr && ctx.in.ehFrameHdr->parent &&
-      ctx.in.ehFrameHdr->isNeeded())
-    addHdr(PT_GNU_EH_FRAME, ctx.in.ehFrameHdr->parent->getPhdrFlags())
-        ->add(ctx.in.ehFrameHdr->parent);
+  if (ctx.in.ehFrameHdr && ctx.in.ehFrameHdr->isNeeded())
+    addSection(PT_GNU_EH_FRAME, ctx.in.ehFrameHdr->parent);
 
   if (ctx.arg.osabi == ELFOSABI_OPENBSD) {
     // PT_OPENBSD_MUTABLE makes the dynamic linker fill the segment with
     // zero data, like bss, but it can be treated differently.
-    if (OutputSection *cmd = findSection(ctx, ".openbsd.mutable"))
-      addHdr(PT_OPENBSD_MUTABLE, cmd->getPhdrFlags())->add(cmd);
+    addSection(PT_OPENBSD_MUTABLE, findSection(ctx, ".openbsd.mutable"));
 
     // PT_OPENBSD_RANDOMIZE makes the dynamic linker fill the segment
     // with random data.
-    if (OutputSection *cmd = findSection(ctx, ".openbsd.randomdata"))
-      addHdr(PT_OPENBSD_RANDOMIZE, cmd->getPhdrFlags())->add(cmd);
+    addSection(PT_OPENBSD_RANDOMIZE, findSection(ctx, ".openbsd.randomdata"));
 
     // PT_OPENBSD_SYSCALLS makes the kernel and dynamic linker register
     // system call sites.
-    if (OutputSection *cmd = findSection(ctx, ".openbsd.syscalls"))
-      addHdr(PT_OPENBSD_SYSCALLS, cmd->getPhdrFlags())->add(cmd);
+    addSection(PT_OPENBSD_SYSCALLS, findSection(ctx, ".openbsd.syscalls"));
   }
 
   // PT_GNU_STACK is a special section to tell the loader to make the
@@ -2018,8 +2004,7 @@ SmallVector<std::unique_ptr<PhdrEntry>, 0> Writer::createPhdrs() {
 // linker can set the permissions.
 void Writer::fixSectionAlignments() {
   const PhdrEntry *prev = nullptr;
-  for (auto &ph : ctx.phdrs) {
-    const PhdrEntry *p = ph.get();
+  for (const PhdrEntry *p : ctx.phdrs) {
     if (p->p_type != PT_LOAD || !p->firstSec)
       continue;
     OutputSection *cmd = p->firstSec;
@@ -2094,9 +2079,9 @@ void Writer::assignFileOffsets() {
   uint64_t off = ctx.out.elfHeader->size() + ctx.out.programHeaders->size();
 
   PhdrEntry *lastRX = nullptr;
-  for (auto &p : ctx.phdrs)
+  for (PhdrEntry *p : ctx.phdrs)
     if (p->p_type == PT_LOAD && (p->p_flags & PF_X))
-      lastRX = p.get();
+      lastRX = p;
 
   // Layout SHF_ALLOC sections before non-SHF_ALLOC sections. A non-SHF_ALLOC
   // will not occupy file offsets contained by a PT_LOAD.
@@ -2170,7 +2155,7 @@ void Writer::assignFileOffsetsBinary() {
 // Finalize the program headers. We call this function after we assign
 // file offsets and VAs to all sections.
 void Writer::setPhdrs() {
-  for (std::unique_ptr<PhdrEntry> &p : ctx.phdrs) {
+  for (PhdrEntry *p : ctx.phdrs) {
     OutputSection *first = p->firstSec;
     OutputSection *last = p->lastSec;
 
@@ -2340,7 +2325,7 @@ template <class E> void Writer::writeHeader() {
 
   // Write the program header table.
   auto *hBuf = reinterpret_cast<typename E::Phdr *>(eHdr + 1);
-  for (std::unique_ptr<PhdrEntry> &p : ctx.phdrs) {
+  for (PhdrEntry *p : ctx.phdrs) {
     hBuf->p_type = p->p_type;
     hBuf->p_flags = p->p_flags;
     hBuf->p_offset = p->p_offset;
@@ -2710,7 +2695,7 @@ void Writer::writeTrapInstr() {
     prev = sec;
   }
 
-  for (std::unique_ptr<PhdrEntry> &p : ctx.phdrs)
+  for (PhdrEntry *p : ctx.phdrs)
     if (p->p_type == PT_LOAD && (p->p_flags & PF_X))
       fillTrap(
           ctx.target->trapInstr,
@@ -2722,9 +2707,9 @@ void Writer::writeTrapInstr() {
   // an executable segment to ensure that other tools don't accidentally
   // trim the instruction padding (e.g. when stripping the file).
   PhdrEntry *last = nullptr;
-  for (std::unique_ptr<PhdrEntry> &p : ctx.phdrs)
+  for (PhdrEntry *p : ctx.phdrs)
     if (p->p_type == PT_LOAD)
-      last = p.get();
+      last = p;
 
   if (last && (last->p_flags & PF_X)) {
     last->p_filesz = alignToPowerOf2(last->p_filesz, ctx.arg.maxPageSize);

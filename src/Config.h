@@ -582,7 +582,7 @@ struct Ctx {
   SmallVector<SyntheticSection *, 0> syntheticSections;
   SmallVector<SyntheticSection *, 0> leadingSections;
   InStruct in;
-  SmallVector<std::unique_ptr<PhdrEntry>, 0> phdrs;
+  SmallVector<PhdrEntry *, 0> phdrs;
   PhdrEntry *tlsPhdr = nullptr;
   // The mapped output file.
   uint8_t *bufferStart = nullptr;
