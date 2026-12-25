@@ -1508,8 +1508,6 @@ Error elf::readAddressAreas(DWARFContext &dwarf,
   DWARFAddressRangesVector ranges;
   for (DWARFUnit *cu : dwarf.compile_units()) {
     Error e = cu->tryExtractUnitDIE();
-    // Only for the warnings about malformed DIEs.
-    cu->forEachDie([](const DWARFDie &) {});
     ranges.size = 0;
     if (!e)
       e = cu->collectAddressRanges(ranges);
