@@ -372,131 +372,93 @@ void LinkerDriver::addLibrary(StringRef name) {
 // Some command line options or some combinations of them are not allowed.
 // This function checks for such errors.
 static void checkOptions(Ctx &ctx) {
-  if (ctx.arg.emachine == EM_ARM) {
-    if (!ctx.arg.cmseImplib) {
-      if (!ctx.arg.cmseInputLib.empty())
-        ErrAlways(ctx) << "--in-implib may not be used without --cmse-implib";
-      if (!ctx.arg.cmseOutputLib.empty())
-        ErrAlways(ctx) << "--out-implib may not be used without --cmse-implib";
-    }
-    if (ctx.arg.fixCortexA8 && !ctx.arg.isLE)
-      ErrAlways(ctx)
-          << "--fix-cortex-a8 is not supported on big endian targets";
-  } else {
-    if (ctx.arg.cmseImplib)
-      ErrAlways(ctx) << "--cmse-implib is only supported on ARM targets";
-    if (!ctx.arg.cmseInputLib.empty())
-      ErrAlways(ctx) << "--in-implib is only supported on ARM targets";
-    if (!ctx.arg.cmseOutputLib.empty())
-      ErrAlways(ctx) << "--out-implib is only supported on ARM targets";
-    if (ctx.arg.fixCortexA8)
-      ErrAlways(ctx) << "--fix-cortex-a8 is only supported on ARM targets";
-    if (ctx.arg.armBe8)
-      ErrAlways(ctx) << "--be8 is only supported on ARM targets";
-  }
-
-  if (ctx.arg.emachine != EM_AARCH64) {
-    if (ctx.arg.executeOnly)
-      ErrAlways(ctx) << "--execute-only is only supported on AArch64 targets";
-    if (ctx.arg.fixCortexA53Errata843419)
-      ErrAlways(ctx) << "--fix-cortex-a53-843419 is only supported on AArch64";
-    if (ctx.arg.zPacPlt)
-      ErrAlways(ctx) << "-z pac-plt only supported on AArch64";
-    if (ctx.arg.zForceBti)
-      ErrAlways(ctx) << "-z force-bti only supported on AArch64";
-    if (ctx.arg.zBtiReport != ReportPolicy::None)
-      ErrAlways(ctx) << "-z bti-report only supported on AArch64";
-    if (ctx.arg.zPauthReport != ReportPolicy::None)
-      ErrAlways(ctx) << "-z pauth-report only supported on AArch64";
-    if (ctx.arg.zGcsReport != ReportPolicy::None)
-      ErrAlways(ctx) << "-z gcs-report only supported on AArch64";
-    if (ctx.arg.zGcsReportDynamic != ReportPolicy::None)
-      ErrAlways(ctx) << "-z gcs-report-dynamic only supported on AArch64";
-    if (ctx.arg.zGcs != GcsPolicy::Implicit)
-      ErrAlways(ctx) << "-z gcs only supported on AArch64";
-  }
-
-  if (ctx.arg.emachine != EM_AARCH64 && ctx.arg.emachine != EM_ARM &&
-      ctx.arg.zExecuteOnlyReport != ReportPolicy::None)
-    ErrAlways(ctx)
-        << "-z execute-only-report only supported on AArch64 and ARM";
-
-  if (ctx.arg.emachine != EM_PPC64) {
-    if (ctx.arg.tocOptimize)
-      ErrAlways(ctx) << "--toc-optimize is only supported on PowerPC64 targets";
-    if (ctx.arg.pcRelOptimize)
-      ErrAlways(ctx)
-          << "--pcrel-optimize is only supported on PowerPC64 targets";
-  }
-
-  if (ctx.arg.emachine != EM_RISCV) {
-    if (ctx.arg.relaxGP)
-      ErrAlways(ctx) << "--relax-gp is only supported on RISC-V targets";
-    if (ctx.arg.zZicfilpUnlabeledReport != ReportPolicy::None)
-      ErrAlways(ctx) << "-z zicfilip-unlabeled-report is only supported on "
-                        "RISC-V targets";
-    if (ctx.arg.zZicfilpFuncSigReport != ReportPolicy::None)
-      ErrAlways(ctx) << "-z zicfilip-func-sig-report is only supported on "
-                        "RISC-V targets";
-    if (ctx.arg.zZicfissReport != ReportPolicy::None)
-      ErrAlways(ctx) << "-z zicfiss-report is only supported on RISC-V targets";
-    if (ctx.arg.zZicfilp != ZicfilpPolicy::Implicit)
-      ErrAlways(ctx) << "-z zicfilp is only supported on RISC-V targets";
-    if (ctx.arg.zZicfiss != ZicfissPolicy::Implicit)
-      ErrAlways(ctx) << "-z zicfiss is only supported on RISC-V targets";
-  }
-
-  if (ctx.arg.emachine != EM_386 && ctx.arg.emachine != EM_X86_64 &&
-      ctx.arg.zCetReport != ReportPolicy::None)
-    ErrAlways(ctx) << "-z cet-report only supported on X86 and X86_64";
-
-  if (ctx.arg.zMarkPlt) {
-    if (ctx.arg.emachine != EM_X86_64)
-      ErrAlways(ctx) << "-z mark-plt only supported on X86_64";
-    else if (!ctx.arg.isRela)
-      ErrAlways(ctx) << "-z mark-plt requires -z rela";
-  }
-
-  if (ctx.arg.pie && ctx.arg.shared)
-    ErrAlways(ctx) << "-shared and -pie may not be used together";
-
-  if (!ctx.arg.shared && !ctx.arg.filterList.empty())
-    ErrAlways(ctx) << "-F may not be used without -shared";
-
-  if (!ctx.arg.shared && !ctx.arg.auxiliaryList.empty())
-    ErrAlways(ctx) << "-f may not be used without -shared";
-
-  if (ctx.arg.strip == StripPolicy::All && ctx.arg.emitRelocs)
-    ErrAlways(ctx) << "--strip-all and --emit-relocs may not be used together";
-
-  if (ctx.arg.zText && ctx.arg.zIfuncNoplt)
-    ErrAlways(ctx) << "-z text and -z ifunc-noplt may not be used together";
-
-  if (ctx.arg.relocatable) {
-    if (ctx.arg.shared)
-      ErrAlways(ctx) << "-r and -shared may not be used together";
-    if (ctx.arg.gdbIndex)
-      ErrAlways(ctx) << "-r and --gdb-index may not be used together";
-    if (ctx.arg.icf != ICFLevel::None)
-      ErrAlways(ctx) << "-r and --icf may not be used together";
-    if (ctx.arg.pie)
-      ErrAlways(ctx) << "-r and -pie may not be used together";
-    if (ctx.arg.exportDynamic)
-      ErrAlways(ctx) << "-r and --export-dynamic may not be used together";
-    if (ctx.arg.debugNames)
-      ErrAlways(ctx) << "-r and --debug-names may not be used together";
-    if (!ctx.arg.zSectionHeader)
-      ErrAlways(ctx) << "-r and -z nosectionheader may not be used together";
-  }
-
-  if (ctx.arg.executeOnly) {
-    if (ctx.arg.singleRoRx && !ctx.script->hasSectionsCommand)
-      ErrAlways(ctx)
-          << "--execute-only and --no-rosegment cannot be used together";
-  }
-
-  if (ctx.arg.zRetpolineplt && ctx.arg.zForceIbt)
-    ErrAlways(ctx) << "-z force-ibt may not be used with -z retpolineplt";
+  const Config &a = ctx.arg;
+  const uint16_t m = a.emachine;
+  const bool arm = m == EM_ARM, aarch64 = m == EM_AARCH64;
+  const bool ppc64 = m == EM_PPC64, riscv = m == EM_RISCV;
+  const bool x86_64 = m == EM_X86_64, x86 = m == EM_386 || x86_64;
+  const ReportPolicy none = ReportPolicy::None;
+  const std::pair<bool, const char *> errors[] = {
+      {arm && !a.cmseImplib && !a.cmseInputLib.empty(),
+       "--in-implib may not be used without --cmse-implib"},
+      {arm && !a.cmseImplib && !a.cmseOutputLib.empty(),
+       "--out-implib may not be used without --cmse-implib"},
+      {arm && a.fixCortexA8 && !a.isLE,
+       "--fix-cortex-a8 is not supported on big endian targets"},
+      {!arm && a.cmseImplib, "--cmse-implib is only supported on ARM targets"},
+      {!arm && !a.cmseInputLib.empty(),
+       "--in-implib is only supported on ARM targets"},
+      {!arm && !a.cmseOutputLib.empty(),
+       "--out-implib is only supported on ARM targets"},
+      {!arm && a.fixCortexA8,
+       "--fix-cortex-a8 is only supported on ARM targets"},
+      {!arm && a.armBe8, "--be8 is only supported on ARM targets"},
+      {!aarch64 && a.executeOnly,
+       "--execute-only is only supported on AArch64 targets"},
+      {!aarch64 && a.fixCortexA53Errata843419,
+       "--fix-cortex-a53-843419 is only supported on AArch64"},
+      {!aarch64 && a.zPacPlt, "-z pac-plt only supported on AArch64"},
+      {!aarch64 && a.zForceBti, "-z force-bti only supported on AArch64"},
+      {!aarch64 && a.zBtiReport != none,
+       "-z bti-report only supported on AArch64"},
+      {!aarch64 && a.zPauthReport != none,
+       "-z pauth-report only supported on AArch64"},
+      {!aarch64 && a.zGcsReport != none,
+       "-z gcs-report only supported on AArch64"},
+      {!aarch64 && a.zGcsReportDynamic != none,
+       "-z gcs-report-dynamic only supported on AArch64"},
+      {!aarch64 && a.zGcs != GcsPolicy::Implicit,
+       "-z gcs only supported on AArch64"},
+      {!aarch64 && !arm && a.zExecuteOnlyReport != none,
+       "-z execute-only-report only supported on AArch64 and ARM"},
+      {!ppc64 && a.tocOptimize,
+       "--toc-optimize is only supported on PowerPC64 targets"},
+      {!ppc64 && a.pcRelOptimize,
+       "--pcrel-optimize is only supported on PowerPC64 targets"},
+      {!riscv && a.relaxGP, "--relax-gp is only supported on RISC-V targets"},
+      {!riscv && a.zZicfilpUnlabeledReport != none,
+       "-z zicfilip-unlabeled-report is only supported on RISC-V targets"},
+      {!riscv && a.zZicfilpFuncSigReport != none,
+       "-z zicfilip-func-sig-report is only supported on RISC-V targets"},
+      {!riscv && a.zZicfissReport != none,
+       "-z zicfiss-report is only supported on RISC-V targets"},
+      {!riscv && a.zZicfilp != ZicfilpPolicy::Implicit,
+       "-z zicfilp is only supported on RISC-V targets"},
+      {!riscv && a.zZicfiss != ZicfissPolicy::Implicit,
+       "-z zicfiss is only supported on RISC-V targets"},
+      {!x86 && a.zCetReport != none,
+       "-z cet-report only supported on X86 and X86_64"},
+      {!x86_64 && a.zMarkPlt, "-z mark-plt only supported on X86_64"},
+      {x86_64 && a.zMarkPlt && !a.isRela, "-z mark-plt requires -z rela"},
+      {a.pie && a.shared, "-shared and -pie may not be used together"},
+      {!a.shared && !a.filterList.empty(),
+       "-F may not be used without -shared"},
+      {!a.shared && !a.auxiliaryList.empty(),
+       "-f may not be used without -shared"},
+      {a.strip == StripPolicy::All && a.emitRelocs,
+       "--strip-all and --emit-relocs may not be used together"},
+      {a.zText && a.zIfuncNoplt,
+       "-z text and -z ifunc-noplt may not be used together"},
+      {a.relocatable && a.shared, "-r and -shared may not be used together"},
+      {a.relocatable && a.gdbIndex,
+       "-r and --gdb-index may not be used together"},
+      {a.relocatable && a.icf != ICFLevel::None,
+       "-r and --icf may not be used together"},
+      {a.relocatable && a.pie, "-r and -pie may not be used together"},
+      {a.relocatable && a.exportDynamic,
+       "-r and --export-dynamic may not be used together"},
+      {a.relocatable && a.debugNames,
+       "-r and --debug-names may not be used together"},
+      {a.relocatable && !a.zSectionHeader,
+       "-r and -z nosectionheader may not be used together"},
+      {a.executeOnly && a.singleRoRx && !ctx.script->hasSectionsCommand,
+       "--execute-only and --no-rosegment cannot be used together"},
+      {a.zRetpolineplt && a.zForceIbt,
+       "-z force-ibt may not be used with -z retpolineplt"},
+  };
+  for (const auto &[wrong, message] : errors)
+    if (wrong)
+      ErrAlways(ctx) << message;
 }
 
 static const char *getReproduceOption(opt::InputArgList &args) {
