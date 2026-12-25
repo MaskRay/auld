@@ -1605,58 +1605,41 @@ static ArrayRef<SharedFile::VerdefDigest> parseVerdefs(ELFFileBase &f,
 }
 
 // Parse SHT_GNU_verneed to properly set the name of a versioned undefined
-// symbol. Quiet, it returns false where lld reports an error.
-bool SharedFile::parseVerneed(const Elf_Shdr *sec, bool quiet) {
-  return isBigEndian(ekind) ? parseVerneedT<ELF64BE>(sec, quiet)
-                            : parseVerneedT<ELF64LE>(sec, quiet);
-}
-
+// symbol.
 template <class E>
-bool SharedFile::parseVerneedT(const Elf_Shdr *sec, bool quiet) {
+static ArrayRef<uint32_t> parseVerneed(ELFFileBase &f, const Elf_Shdr *sec) {
   if (!sec)
-    return true;
-  if (!quiet)
-    getSectionContents(*sec); // lld's Fatal for a section outside the file
-  else if (!inFile(*sec))
-    return false;
-  const uint8_t *begin = data(*sec), *end = begin + sec->sh_size;
-  ArenaVec<uint32_t> table;
-  auto bad = [&](const char *msg) {
-    if (!quiet)
-      Err(ctx) << this << msg;
-    return quiet;
-  };
-  const uint8_t *p = begin;
+    return {};
+  Ctx &ctx = f.ctx;
+  ArrayRef<uint8_t> data = f.getSectionContents(*sec);
+  ArenaVec<uint32_t> verneeds;
+  const uint8_t *p = data.begin();
   for (unsigned i = 0; i != sec->sh_info; ++i) {
-    if (p + sizeof(typename E::Verneed) > end) {
-      if (bad(" has an invalid Verneed"))
-        return false;
+    if (p + sizeof(typename E::Verneed) > data.end()) {
+      Err(ctx) << &f << " has an invalid Verneed";
       break;
     }
     auto *vn = reinterpret_cast<const typename E::Verneed *>(p);
     const uint8_t *q = p + vn->vn_aux;
     for (unsigned j = 0; j != vn->vn_cnt; ++j) {
-      if (q + sizeof(typename E::Vernaux) > end) {
-        if (bad(" has an invalid Vernaux"))
-          return false;
+      if (q + sizeof(typename E::Vernaux) > data.end()) {
+        Err(ctx) << &f << " has an invalid Vernaux";
         break;
       }
       auto *aux = reinterpret_cast<const typename E::Vernaux *>(q);
-      if (aux->vna_name >= stringTable.size()) {
-        if (bad(" has a Vernaux with an invalid vna_name"))
-          return false;
+      if (aux->vna_name >= f.getStringTable().size()) {
+        Err(ctx) << &f << " has a Vernaux with an invalid vna_name";
         break;
       }
       uint32_t version = aux->vna_other & VERSYM_VERSION;
-      while (table.size <= version)
-        table.push_back(0);
-      table[version] = aux->vna_name;
+      while (verneeds.size <= version)
+        verneeds.push_back(0);
+      verneeds[version] = aux->vna_name;
       q += aux->vna_next;
     }
     p += vn->vn_next;
   }
-  verneeds = {table.data, table.size};
-  return true;
+  return {verneeds.data, verneeds.size};
 }
 
 // Parse PT_GNU_PROPERTY segments in DSO. The process is similar to
@@ -1713,11 +1696,7 @@ static uint32_t getAlignment(ArrayRef<Elf_Shdr> sections, const Elf_Sym &sym) {
 
 // Decides what parse() does with each global of .dynsym and interns the names
 // it inserts. A .gnu.version shorter than .dynsym reads as VER_NDX_GLOBAL.
-void SharedFile::classifySymbols() {
-  ArrayRef<Elf_Versym> versym;
-  if (versymSec)
-    versym = {reinterpret_cast<const Elf_Versym *>(data(*versymSec)),
-              size_t(versymSec->sh_size / sizeof(Elf_Versym))};
+void SharedFile::classifySymbols(ArrayRef<Elf_Versym> versym) {
   SymbolTable &symtab = *ctx.symtab;
   const size_t strtabSize = stringTable.size();
   ArrayRef<Elf_Sym> syms = getGlobalELFSyms();
@@ -1776,10 +1755,10 @@ void SharedFile::classifySymbols() {
   }
 }
 
-// Load phase: reads the version sections and classifies the symbols, unless
-// parse() has to report what is wrong with them. Runs on a worker: no malloc.
+// Load phase: reads the version sections and classifies the symbols. Runs on a
+// worker: no malloc.
 void SharedFile::internSymbols() {
-  const Elf_Shdr *verdefSec = nullptr;
+  const Elf_Shdr *verdefSec = nullptr, *verneedSec = nullptr;
   for (const Elf_Shdr &sec : getELFShdrs()) {
     if (sec.sh_type == SHT_GNU_versym)
       versymSec = &sec;
@@ -1790,13 +1769,16 @@ void SharedFile::internSymbols() {
   }
   verdefs = isBigEndian(ekind) ? parseVerdefs<ELF64BE>(*this, verdefSec)
                                : parseVerdefs<ELF64LE>(*this, verdefSec);
-  if (numSymbols == 0 || !parseVerneed(verneedSec, /*quiet=*/true))
-    return;
-  if (versymSec && !(inFile(*versymSec) &&
-                     versymSec->sh_entsize == sizeof(Elf_Versym) &&
-                     versymSec->sh_size % sizeof(Elf_Versym) == 0))
-    return;
-  classifySymbols();
+  runDeferred(versionDiags, 0, [&] {
+    verneeds = isBigEndian(ekind) ? parseVerneed<ELF64BE>(*this, verneedSec)
+                                  : parseVerneed<ELF64LE>(*this, verneedSec);
+  });
+  ArrayRef<Elf_Versym> versym;
+  runDeferred(versionDiags, 1, [&] {
+    if (versymSec)
+      versym = getSectionContentsAsArray<Elf_Versym>(*versymSec);
+  });
+  classifySymbols(versym);
 }
 
 // Fully parse the shared object file.
@@ -1842,15 +1824,9 @@ void SharedFile::parse() {
 
   ctx.sharedFiles.push_back(this);
 
-  // What internSymbols() left undone, in lld's order of diagnostics.
-  if (!dynSyms)
-    parseVerneed(verneedSec, /*quiet=*/false);
+  ctx.e.replay(versionDiags, 0, 1);
   parseGnuAndFeatures();
-  if (!dynSyms) {
-    if (versymSec)
-      getSectionContentsAsArray<Elf_Versym>(*versymSec); // lld's Fatal
-    classifySymbols();
-  }
+  ctx.e.replay(versionDiags, 1, 2);
 
   // Add symbols to the symbol table.
   ArrayRef<Elf_Sym> syms = getGlobalELFSyms();

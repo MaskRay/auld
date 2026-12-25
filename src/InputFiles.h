@@ -582,9 +582,7 @@ public:
   SmallVector<Symbol *, 0> requiredSymbols;
 
 private:
-  bool parseVerneed(const Elf_Shdr *sec, bool quiet);
-  template <class E> bool parseVerneedT(const Elf_Shdr *sec, bool quiet);
-  void classifySymbols();
+  void classifySymbols(ArrayRef<Elf_Versym> versym);
   void parseGnuAndFeatures();
 
   // What parse() does with a global of .dynsym: lld's checks in its order.
@@ -599,9 +597,10 @@ private:
   };
   // Version index -> offset of its Vernaux name (lld's parseVerneed).
   ArrayRef<uint32_t> verneeds;
-  const Elf_Shdr *versymSec = nullptr, *verneedSec = nullptr;
-  // nullptr if a version section needs parse()'s diagnostics.
+  const Elf_Shdr *versymSec = nullptr;
   DynSym *dynSyms = nullptr;
+  // Of .gnu.version_r (0) and .gnu.version (1), for parse().
+  DeferredDiags versionDiags;
 };
 
 // An LLVM bitcode file, whose symbols auld-lto.so lists (src/LTO.cpp).

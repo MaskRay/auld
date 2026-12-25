@@ -301,7 +301,7 @@ void ErrorHandler::replay(DeferredDiags &d, uint64_t lo, uint64_t hi) {
     if (x.once)
       warnOnce(*x.once);
     else
-      report(x.level, x.msg);
+      SyncStream(*this, x.level).os = x.msg;
   }
 }
 
