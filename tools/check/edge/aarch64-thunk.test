@@ -58,6 +58,9 @@
 # LINK: many.o many2.o -o %o --section-start=.text=0x1000000 --section-start=.far=0x8ff9000
 # LINK: many.o many2.o -o %o -pie --section-start=.text=0x1000000 --section-start=.far=0x8ff9000
 # LINK: many.o many2.o -o %o --fix-cortex-a53-843419 --section-start=.text=0x1000000 --section-start=.far=0x8ff9000
+# The last pass moves .b out of reach of the thunk in .a.
+# LINK: leave.o leavefar.o -o %o -T leave.lds
+# LINK: leave.o leavefar.o -o %o -T leave.lds --noinhibit-exec
 #--- lim.s
 .globl _start
 _start:
@@ -264,3 +267,20 @@ far2:
 #--- many2.s
 .globl big
 big = 0x1000000000
+#--- leave.s
+.globl _start
+.section .text.a,"ax"
+_start:
+  bl far
+.section .text.b,"ax"
+  bl far
+  b far
+#--- leavefar.s
+.globl far
+far = 0x90000000
+#--- leave.lds
+SECTIONS {
+  .a 0x10000 : { *(.text.a) }
+  n = n + 1;
+  .b (n < 8 ? 0x20000 : 0x20000000) : { *(.text.b) }
+}

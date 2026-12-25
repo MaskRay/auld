@@ -1301,12 +1301,14 @@ static void relocateFixup(Ctx &ctx, const InputSection &sec, uint64_t secAddr,
     val = type == R_AARCH64_PLT32 ? fx.addend : fx.addend + 4;
   else
     val = fx.dest.getVA(ctx, fx.addend) - p;
-  if (!fx.type)
+  if (LLVM_LIKELY(!fx.type && isInt<28>(val)))
     return relocate(ctx, {sec, offset, type, r->getSymbol()}, buf + offset,
                     val);
   // A range error names the destination, which may be of another file.
-  redirectedDest = &fx.dest;
-  relocate(ctx, {sec, offset, type, uint32_t(-1)}, buf + offset, val);
+  SymRef thunk(fx.thunk);
+  redirectedDest = fx.thunk ? &thunk : &fx.dest;
+  relocate(ctx, {sec, offset, type, r ? r->getSymbol() : uint32_t(-1)},
+           buf + offset, val);
   redirectedDest = nullptr;
 }
 
