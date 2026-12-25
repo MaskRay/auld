@@ -342,20 +342,13 @@ void RelocationSection::writeTo(uint8_t *buf, size_t) {
 // The runs in the order in which lld scans sections with one thread: the
 // .eh_frame sections, then by file and section.
 static SmallVector<DynRelRun, 0> getDynRelRunsAsScanned(Ctx &ctx) {
-  ArrayRef<DynRelRun> runs = getDynRelRuns(ctx);
-  SmallVector<DynRelRun, 0> v(runs.begin(), runs.end());
-  DenseMap<const InputFile *, uint32_t> fileIndex;
-  for (size_t i = 0; i != ctx.objectFiles.size(); ++i)
-    fileIndex[ctx.objectFiles[i]] = i + 1;
-  auto key = [&](const DynRelRun &run) {
-    const InputSection *s = run.sec;
-    return s->kind == InputSection::EHFrame
-               ? std::pair(0u, 0u)
-               : std::pair(fileIndex[s->file], s->shndx);
-  };
-  std::stable_sort(v.begin(), v.end(), [&](const auto &a, const auto &b) {
-    return key(a) < key(b);
-  });
+  SmallVector<DynRelRun, 0> v;
+  for (EhInputSection *s : ctx.in.ehFrame->sections)
+    if (s->dynRelCount)
+      v.push_back({s, s->dynRelCount});
+  for (ObjFile *f : ctx.objectFiles)
+    for (DynRelCount &c : f->dynRelCounts)
+      v.push_back({f->getSections()[c.shndx], &c});
   return v;
 }
 
