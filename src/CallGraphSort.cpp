@@ -220,29 +220,13 @@ struct Cluster {
   Edge bestPred = {-1, 0};
 };
 
-/// Call-Chain Clustering (C^3): each section starts as a cluster and joins its
-/// most likely predecessor; the clusters are then sorted by weight / size.
-class CallGraphSort {
-public:
-  CallGraphSort(Ctx &);
-
-  SectionPriorities run();
-
-private:
-  Ctx &ctx;
-  std::vector<Cluster> clusters;
-  std::vector<const InputSection *> sections;
-};
-
 // Maximum amount the combined cluster density can be worse than the original
 // cluster to consider merging.
 constexpr int MAX_DENSITY_DEGRADATION = 8;
 
 // Maximum cluster size in bytes.
 constexpr uint64_t MAX_CLUSTER_SIZE = 1024 * 1024;
-} // end anonymous namespace
 
-namespace {
 struct ProfileGraph {
   // By node number.
   std::vector<const InputSection *> sections;
@@ -274,22 +258,6 @@ static ProfileGraph getProfileGraph(Ctx &ctx, bool skipZeroWeight) {
   return g;
 }
 
-CallGraphSort::CallGraphSort(Ctx &ctx) : ctx(ctx) {
-  ProfileGraph g = getProfileGraph(ctx, /*skipZeroWeight=*/false);
-  sections = std::move(g.sections);
-  for (const InputSection *sec : sections)
-    clusters.emplace_back(clusters.size(), sec->size);
-  for (const auto &[from, to, weight] : g.edges) {
-    Cluster &toC = clusters[to];
-    toC.weight += weight;
-    // Remember the best edge.
-    if (from != to && (toC.bestPred.from == -1 || toC.bestPred.weight < weight))
-      toC.bestPred = {int(from), weight};
-  }
-  for (Cluster &c : clusters)
-    c.initialWeight = c.weight;
-}
-
 // It's bad to merge clusters which would degrade the density too much.
 static bool isNewDensityBad(Cluster &a, Cluster &b) {
   double newDensity = double(a.weight + b.weight) / double(a.size + b.size);
@@ -318,9 +286,23 @@ static void mergeClusters(std::vector<Cluster> &cs, Cluster &into, int intoIdx,
   from.weight = 0;
 }
 
-// Group InputSections into clusters using the Call-Chain Clustering heuristic
-// then sort the clusters by density.
-SectionPriorities CallGraphSort::run() {
+// Call-Chain Clustering (C^3): each section starts as a cluster and joins its
+// most likely predecessor; the clusters are then sorted by weight / size.
+static SectionPriorities computeC3Order(Ctx &ctx) {
+  auto [sections, edges] = getProfileGraph(ctx, /*skipZeroWeight=*/false);
+  std::vector<Cluster> clusters;
+  for (const InputSection *sec : sections)
+    clusters.emplace_back(clusters.size(), sec->size);
+  for (const auto &[from, to, weight] : edges) {
+    Cluster &toC = clusters[to];
+    toC.weight += weight;
+    // Remember the best edge.
+    if (from != to && (toC.bestPred.from == -1 || toC.bestPred.weight < weight))
+      toC.bestPred = {int(from), weight};
+  }
+  for (Cluster &c : clusters)
+    c.initialWeight = c.weight;
+
   std::vector<int> sorted(clusters.size());
   std::unique_ptr<int[]> leaders(new int[clusters.size()]);
 
@@ -429,5 +411,5 @@ static SectionPriorities computeCacheDirectedSortOrder(Ctx &ctx) {
 SectionPriorities elf::computeCallGraphProfileOrder(Ctx &ctx) {
   if (ctx.arg.callGraphProfileSort == CGProfileSortKind::Cdsort)
     return computeCacheDirectedSortOrder(ctx);
-  return CallGraphSort(ctx).run();
+  return computeC3Order(ctx);
 }
