@@ -40,33 +40,7 @@ struct SymbolAssignment;
 struct Ctx;
 struct BranchFixups;
 struct SynthesizedRelocs;
-class ARMExidxSyntheticSection;
-class PPC64LongBranchTargetSection;
-class BssSection;
-class DebugNamesSection;
-class DynSymbolTableSection;
-class DynamicSection;
-class GdbIndexSection;
-class GnuHashTableSection;
-class HashTableSection;
-class IBTPltSection;
-class PltSection;
-class RelrSection;
-class MemtagGlobalDescriptors;
-class VersionDefinitionSection;
-class VersionNeedSection;
-class VersionTableSection;
 struct DynRelRun;
-class EhFrameHeader;
-class EhFrameSection;
-class GotPltSection;
-class GotSection;
-class IgotPltSection;
-class IpltSection;
-class RelocationSection;
-class StringTableSection;
-class SymbolTableSection;
-class SymtabShndxSection;
 
 enum ELFKind : uint8_t {
   ELFNoneKind,
@@ -483,31 +457,31 @@ struct Command {
 
 // Named pointers to the synthetic sections (lld's In); null if not created.
 struct InStruct {
-  ARMExidxSyntheticSection *armExidx = nullptr;
-  PPC64LongBranchTargetSection *ppc64LongBranchTarget = nullptr;
-  BssSection *bss = nullptr;
+  class ARMExidxSyntheticSection *armExidx = nullptr;
+  class PPC64LongBranchTargetSection *ppc64LongBranchTarget = nullptr;
+  class BssSection *bss = nullptr;
   BssSection *bssRelRo = nullptr;
   SyntheticSection *buildId = nullptr;
-  DebugNamesSection *debugNames = nullptr;
-  DynSymbolTableSection *dynSymTab = nullptr;
-  DynamicSection *dynamic = nullptr;
-  StringTableSection *dynStrTab = nullptr;
-  EhFrameHeader *ehFrameHdr = nullptr;
-  EhFrameSection *ehFrame = nullptr;
-  GdbIndexSection *gdbIndex = nullptr;
-  GnuHashTableSection *gnuHashTab = nullptr;
-  GotSection *got = nullptr;
-  GotPltSection *gotPlt = nullptr;
-  HashTableSection *hashTab = nullptr;
-  IBTPltSection *ibtPlt = nullptr;
-  IgotPltSection *igotPlt = nullptr;
-  IpltSection *iplt = nullptr;
-  PltSection *plt = nullptr;
-  RelocationSection *relaDyn = nullptr;
+  class DebugNamesSection *debugNames = nullptr;
+  class DynSymbolTableSection *dynSymTab = nullptr;
+  class DynamicSection *dynamic = nullptr;
+  class StringTableSection *dynStrTab = nullptr;
+  class EhFrameHeader *ehFrameHdr = nullptr;
+  class EhFrameSection *ehFrame = nullptr;
+  class GdbIndexSection *gdbIndex = nullptr;
+  class GnuHashTableSection *gnuHashTab = nullptr;
+  class GotSection *got = nullptr;
+  class GotPltSection *gotPlt = nullptr;
+  class HashTableSection *hashTab = nullptr;
+  class IBTPltSection *ibtPlt = nullptr;
+  class IgotPltSection *igotPlt = nullptr;
+  class IpltSection *iplt = nullptr;
+  class PltSection *plt = nullptr;
+  class RelocationSection *relaDyn = nullptr;
   RelocationSection *relaPlt = nullptr;
-  RelrSection *relrDyn = nullptr;
+  class RelrSection *relrDyn = nullptr;
   RelrSection *relrAuthDyn = nullptr;
-  MemtagGlobalDescriptors *memtagGlobalDescriptors = nullptr;
+  class MemtagGlobalDescriptors *memtagGlobalDescriptors = nullptr;
   // PPC32: the empty section that tells each file's .got2 its output offset.
   SyntheticSection *ppc32Got2 = nullptr;
   SyntheticSection *riscvAttributes = nullptr;
@@ -518,11 +492,11 @@ struct InStruct {
   SyntheticSection *relroPadding = nullptr;
   StringTableSection *shStrTab = nullptr;
   StringTableSection *strTab = nullptr;
-  SymbolTableSection *symTab = nullptr;
-  SymtabShndxSection *symTabShndx = nullptr;
-  VersionDefinitionSection *verDef = nullptr;
-  VersionNeedSection *verNeed = nullptr;
-  VersionTableSection *verSym = nullptr;
+  class SymbolTableSection *symTab = nullptr;
+  class SymtabShndxSection *symTabShndx = nullptr;
+  class VersionDefinitionSection *verDef = nullptr;
+  class VersionNeedSection *verNeed = nullptr;
+  class VersionTableSection *verSym = nullptr;
 };
 
 struct Ctx {
