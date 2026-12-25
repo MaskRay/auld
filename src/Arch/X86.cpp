@@ -55,22 +55,16 @@ public:
   static const unsigned IBTPltHeaderSize = 16;
 };
 
-class RetpolinePic final : public X86 {
+class Retpoline final : public X86 {
 public:
-  RetpolinePic(Ctx &);
+  Retpoline(Ctx &);
   void writeGotPlt(uint8_t *buf, const Symbol &s) const override;
   void writePltHeader(uint8_t *buf) const override;
   void writePlt(uint8_t *buf, const Symbol &sym,
                 uint64_t pltEntryAddr) const override;
-};
 
-class RetpolineNoPic final : public X86 {
-public:
-  RetpolineNoPic(Ctx &);
-  void writeGotPlt(uint8_t *buf, const Symbol &s) const override;
-  void writePltHeader(uint8_t *buf) const override;
-  void writePlt(uint8_t *buf, const Symbol &sym,
-                uint64_t pltEntryAddr) const override;
+private:
+  uint8_t *writeLoad(uint8_t *buf, uint32_t slot) const;
 };
 } // namespace
 
@@ -176,117 +170,76 @@ void IntelIBT::writeIBTPlt(uint8_t *buf, size_t numEntries) const {
   }
 }
 
-RetpolinePic::RetpolinePic(Ctx &ctx) : X86(ctx) {
+Retpoline::Retpoline(Ctx &ctx) : X86(ctx) {
   pltHeaderSize = 48;
   pltEntrySize = 32;
   ipltEntrySize = 32;
 }
 
-void RetpolinePic::writeGotPlt(uint8_t *buf, const Symbol &s) const {
-  write32le(buf, s.getPltVA(ctx) + 17);
+// Writes the load of a GOT slot into %eax, which is a byte longer if PIC, and
+// returns its end.
+uint8_t *Retpoline::writeLoad(uint8_t *buf, uint32_t slot) const {
+  if (ctx.arg.isPic) {
+    *buf++ = 0x8b; // mov slot(%ebx), %eax
+    *buf++ = 0x83;
+  } else {
+    *buf++ = 0xa1; // mov slot, %eax
+  }
+  write32le(buf, slot);
+  return buf + 4;
 }
 
-void RetpolinePic::writePltHeader(uint8_t *buf) const {
-  const uint8_t insn[] = {
-      0xff, 0xb3, 4,    0,    0,    0,          // 0:    pushl 4(%ebx)
-      0x50,                                     // 6:    pushl %eax
-      0x8b, 0x83, 8,    0,    0,    0,          // 7:    mov 8(%ebx), %eax
-      0xe8, 0x0e, 0x00, 0x00, 0x00,             // d:    call next
-      0xf3, 0x90,                               // 12: loop: pause
-      0x0f, 0xae, 0xe8,                         // 14:   lfence
-      0xeb, 0xf9,                               // 17:   jmp loop
-      0xcc, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc, // 19:   int3; .align 16
-      0x89, 0x0c, 0x24,                         // 20: next: mov %ecx, (%esp)
-      0x8b, 0x4c, 0x24, 0x04,                   // 23:   mov 0x4(%esp), %ecx
-      0x89, 0x44, 0x24, 0x04,                   // 27:   mov %eax ,0x4(%esp)
-      0x89, 0xc8,                               // 2b:   mov %ecx, %eax
-      0x59,                                     // 2d:   pop %ecx
-      0xc3,                                     // 2e:   ret
-      0xcc,                                     // 2f:   int3; padding
-  };
-  memcpy(buf, insn, sizeof(insn));
+void Retpoline::writeGotPlt(uint8_t *buf, const Symbol &s) const {
+  // The pushl of the PLT entry.
+  write32le(buf, s.getPltVA(ctx) + (ctx.arg.isPic ? 17 : 16));
 }
 
-void RetpolinePic::writePlt(uint8_t *buf, const Symbol &sym,
-                            uint64_t pltEntryAddr) const {
-  unsigned relOff = ctx.in.relaPlt->entsize * sym.getPltIdx(ctx);
-  const uint8_t insn[] = {
-      0x50,                            // pushl %eax
-      0x8b, 0x83, 0,    0,    0,    0, // mov foo@GOT(%ebx), %eax
-      0xe8, 0,    0,    0,    0,       // call plt+0x20
-      0xe9, 0,    0,    0,    0,       // jmp plt+0x12
-      0x68, 0,    0,    0,    0,       // pushl $reloc_offset
-      0xe9, 0,    0,    0,    0,       // jmp plt+0
-      0xcc, 0xcc, 0xcc, 0xcc, 0xcc,    // int3; padding
-  };
-  memcpy(buf, insn, sizeof(insn));
-
-  uint32_t ebx = ctx.in.gotPlt->getVA();
-  unsigned off = pltEntryAddr - ctx.in.plt->getVA();
-  write32le(buf + 3, sym.getGotPltVA(ctx) - ebx);
-  write32le(buf + 8, -off - 12 + 32);
-  write32le(buf + 13, -off - 17 + 18);
-  write32le(buf + 18, relOff);
-  write32le(buf + 23, -off - 27);
-}
-
-RetpolineNoPic::RetpolineNoPic(Ctx &ctx) : X86(ctx) {
-  pltHeaderSize = 48;
-  pltEntrySize = 32;
-  ipltEntrySize = 32;
-}
-
-void RetpolineNoPic::writeGotPlt(uint8_t *buf, const Symbol &s) const {
-  write32le(buf, s.getPltVA(ctx) + 16);
-}
-
-void RetpolineNoPic::writePltHeader(uint8_t *buf) const {
-  const uint8_t insn[] = {
-      0xff, 0x35, 0,    0,    0,    0, // 0:    pushl GOTPLT+4
-      0x50,                            // 6:    pushl %eax
-      0xa1, 0,    0,    0,    0,       // 7:    mov GOTPLT+8, %eax
-      0xe8, 0x0f, 0x00, 0x00, 0x00,    // c:    call next
-      0xf3, 0x90,                      // 11: loop: pause
-      0x0f, 0xae, 0xe8,                // 13:   lfence
-      0xeb, 0xf9,                      // 16:   jmp loop
-      0xcc, 0xcc, 0xcc, 0xcc, 0xcc,    // 18:   int3
-      0xcc, 0xcc, 0xcc,                // 1f:   int3; .align 16
-      0x89, 0x0c, 0x24,                // 20: next: mov %ecx, (%esp)
-      0x8b, 0x4c, 0x24, 0x04,          // 23:   mov 0x4(%esp), %ecx
-      0x89, 0x44, 0x24, 0x04,          // 27:   mov %eax ,0x4(%esp)
-      0x89, 0xc8,                      // 2b:   mov %ecx, %eax
-      0x59,                            // 2d:   pop %ecx
-      0xc3,                            // 2e:   ret
-      0xcc,                            // 2f:   int3; padding
-  };
-  memcpy(buf, insn, sizeof(insn));
-
-  uint32_t gotPlt = ctx.in.gotPlt->getVA();
+void Retpoline::writePltHeader(uint8_t *buf) const {
+  const bool pic = ctx.arg.isPic;
+  const uint32_t gotPlt = pic ? 0 : ctx.in.gotPlt->getVA();
+  memset(buf, 0xcc, pltHeaderSize); // int3
+  buf[0] = 0xff;                    // pushl GOTPLT+4
+  buf[1] = pic ? 0xb3 : 0x35;
   write32le(buf + 2, gotPlt + 4);
-  write32le(buf + 8, gotPlt + 8);
+  buf[6] = 0x50; // pushl %eax
+  uint8_t *p = writeLoad(buf + 7, gotPlt + 8);
+  const uint8_t loop[] = {
+      0xe8, 0,    0,    0, 0, //       call next
+      0xf3, 0x90,             // loop: pause
+      0x0f, 0xae, 0xe8,       //       lfence
+      0xeb, 0xf9,             //       jmp loop; .align 16
+  };
+  memcpy(p, loop, sizeof(loop));
+  write32le(p + 1, buf + 0x20 - (p + 5));
+  const uint8_t next[] = {
+      0x89, 0x0c, 0x24,       // 20: next: mov %ecx, (%esp)
+      0x8b, 0x4c, 0x24, 0x04, // 23:   mov 0x4(%esp), %ecx
+      0x89, 0x44, 0x24, 0x04, // 27:   mov %eax ,0x4(%esp)
+      0x89, 0xc8,             // 2b:   mov %ecx, %eax
+      0x59,                   // 2d:   pop %ecx
+      0xc3,                   // 2e:   ret
+  };
+  memcpy(buf + 0x20, next, sizeof(next));
 }
 
-void RetpolineNoPic::writePlt(uint8_t *buf, const Symbol &sym,
-                              uint64_t pltEntryAddr) const {
-  unsigned relOff = ctx.in.relaPlt->entsize * sym.getPltIdx(ctx);
+void Retpoline::writePlt(uint8_t *buf, const Symbol &sym,
+                         uint64_t pltEntryAddr) const {
+  memset(buf, 0xcc, pltEntrySize); // int3
+  buf[0] = 0x50;                   // pushl %eax
+  uint8_t *p = writeLoad(buf + 1, getPltSlot(ctx, sym));
   const uint8_t insn[] = {
-      0x50,                         // 0:  pushl %eax
-      0xa1, 0,    0,    0,    0,    // 1:  mov foo_in_GOT, %eax
-      0xe8, 0,    0,    0,    0,    // 6:  call plt+0x20
-      0xe9, 0,    0,    0,    0,    // b:  jmp plt+0x11
-      0x68, 0,    0,    0,    0,    // 10: pushl $reloc_offset
-      0xe9, 0,    0,    0,    0,    // 15: jmp plt+0
-      0xcc, 0xcc, 0xcc, 0xcc, 0xcc, // 1a: int3; padding
-      0xcc,                         // 1f: int3; padding
+      0xe8, 0, 0, 0, 0, // call plt+0x20
+      0xe9, 0, 0, 0, 0, // jmp loop, in the header
+      0x68, 0, 0, 0, 0, // pushl $reloc_offset
+      0xe9, 0, 0, 0, 0, // jmp plt+0
   };
-  memcpy(buf, insn, sizeof(insn));
-
-  unsigned off = pltEntryAddr - ctx.in.plt->getVA();
-  write32le(buf + 2, sym.getGotPltVA(ctx));
-  write32le(buf + 7, -off - 11 + 32);
-  write32le(buf + 12, -off - 16 + 17);
-  write32le(buf + 17, relOff);
-  write32le(buf + 22, -off - 26);
+  memcpy(p, insn, sizeof(insn));
+  // The PLT relative to p.
+  const uint32_t plt = ctx.in.plt->getVA() - pltEntryAddr - (p - buf);
+  write32le(p + 1, plt + 0x20 - 5);
+  write32le(p + 6, plt + (ctx.arg.isPic ? 0x12 : 0x11) - 10);
+  write32le(p + 11, ctx.in.relaPlt->entsize * sym.getPltIdx(ctx));
+  write32le(p + 16, plt - 20);
 }
 
 namespace {
@@ -884,15 +837,9 @@ void X86::relocateAlloc(InputSection &sec, uint8_t *buf,
 }
 
 void elf::setX86TargetInfo(Ctx &ctx) {
-  if (ctx.arg.zRetpolineplt) {
-    if (ctx.arg.isPic)
-      ctx.target.reset(new RetpolinePic(ctx));
-    else
-      ctx.target.reset(new RetpolineNoPic(ctx));
-    return;
-  }
-
-  if (ctx.arg.andFeatures & GNU_PROPERTY_X86_FEATURE_1_IBT)
+  if (ctx.arg.zRetpolineplt)
+    ctx.target.reset(new Retpoline(ctx));
+  else if (ctx.arg.andFeatures & GNU_PROPERTY_X86_FEATURE_1_IBT)
     ctx.target.reset(new IntelIBT(ctx));
   else
     ctx.target.reset(new X86(ctx));
