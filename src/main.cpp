@@ -105,7 +105,7 @@ int main(int argc, char **argv) {
   bool ok;
   {
     Timer t("total");
-    ok = link(args, /*exitEarly=*/inTest == 0, /*disableOutput=*/false);
+    ok = link(args, /*exitEarly=*/inTest == 0);
   }
   exitLld(ok ? 0 : 1);
 }

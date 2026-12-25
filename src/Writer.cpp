@@ -2611,8 +2611,6 @@ void Writer::commitOutput() {
     ctx.e.outs(StringRef(reinterpret_cast<char *>(ctx.bufferStart), fileSize));
     return;
   }
-  if (ctx.e.disableOutput)
-    return discardOutput();
   if (buffer.fd >= 0) {
     // The mapping holds the file open for writing, so executing the output
     // fails with ETXTBSY until it is gone. Zapping in parallel is 5x faster.

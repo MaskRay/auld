@@ -52,27 +52,14 @@ ELFSyncStream elf::ErrAlways(Ctx &ctx) { return {ctx, DiagLevel::Err}; }
 ELFSyncStream elf::Fatal(Ctx &ctx) { return {ctx, DiagLevel::Fatal}; }
 uint64_t elf::errCount(Ctx &ctx) { return ctx.e.errorCount; }
 
-ELFSyncStream elf::InternalErr(Ctx &ctx, const uint8_t *buf) {
-  ELFSyncStream s(ctx, DiagLevel::Err);
-  s << "internal linker error: ";
-  return s;
-}
-
 Ctx::Ctx() : driver(*this) {
   discardedSec = make<InputSection>(nullptr, "", 0, 0, 0, 0, 0);
 }
 
 int Ctx::openAuxiliaryFile(StringRef filename) {
   bool first = auxiliaryFiles.insert(filename.str()).second;
-  if (filename == "-") {
-    if (!e.disableOutput)
-      return 1;
-#ifdef _WIN32
-    filename = "NUL";
-#else
-    filename = "/dev/null";
-#endif
-  }
+  if (filename == "-")
+    return 1;
   return openFile(filename.str().c_str(),
                   O_WRONLY | O_CREAT | (first ? O_TRUNC : O_APPEND));
 }
@@ -94,35 +81,23 @@ void elf::errorUnsupportedTarget(Ctx &ctx, StringRef what) {
                     "PowerPC, PowerPC64 and RISC-V are not supported yet";
 }
 
-static void initContext(Ctx &ctx, LinkerScript &script, StringRef arg0) {
-  ctx.e.logName = args::getFilenameWithoutExe(arg0);
-  ctx.e.errorLimitExceededMsg = "too many errors emitted, stopping now (use "
-                                "--error-limit=0 to see all errors)";
-  ctx.script = &script;
-  ctx.symAux.emplace_back();
-  ctx.symtab = std::make_unique<SymbolTable>(ctx);
-  ctx.arg.progName = arg0;
-}
-
-bool elf::link(ArrayRef<const char *> args, bool exitEarly,
-               bool disableOutput) {
-  // This driver-specific context will be freed later by unsafeLldMain().
-  auto *context = new Ctx;
-  Ctx &ctx = *context;
-  auto *script = new LinkerScript(ctx);
-
+bool elf::link(ArrayRef<const char *> args, bool exitEarly) {
+  // Never freed: the process exits.
+  Ctx &ctx = *new Ctx;
   setErrorHandler(&ctx.e);
   ctx.e.exitEarly = exitEarly;
-  ctx.e.disableOutput = disableOutput;
+  ctx.e.logName = args::getFilenameWithoutExe(args[0]);
 #ifdef _WIN32
   ctx.e.colors = isConsole(2);
 #else
   const char *term = getenv("TERM");
   ctx.e.colors = isatty(2) && term && StringRef(term) != "dumb";
 #endif
-  initContext(ctx, *script, args[0]);
+  ctx.script = new LinkerScript(ctx);
+  ctx.symAux.emplace_back();
+  ctx.symtab = std::make_unique<SymbolTable>(ctx);
+  ctx.arg.progName = args[0];
   ctx.driver.linkerMain(args);
-
   return errCount(ctx) == 0;
 }
 
@@ -391,8 +366,7 @@ void LinkerDriver::addLibrary(StringRef name) {
   if (std::optional<std::string> path = searchLibrary(ctx, name))
     addFile(ctx.saver.save(*path), /*withLOption=*/true);
   else
-    ctx.e.error("unable to find library -l" + name, ErrorTag::LibNotFound,
-                {name});
+    ctx.e.error("unable to find library -l" + name, "missing-lib", name);
 }
 
 // Some command line options or some combinations of them are not allowed.
@@ -1195,8 +1169,7 @@ static void readConfigs(Ctx &ctx, opt::InputArgList &args) {
            "--thinlto-index-only=";
   }
   lto.thinLTOModulesToCompile = strs(OPT_thinlto_single_module_eq);
-  ctx.arg.timeTraceEnabled =
-      args.hasArg(OPT_time_trace_eq) && !ctx.e.disableOutput;
+  ctx.arg.timeTraceEnabled = args.hasArg(OPT_time_trace_eq);
   ctx.arg.timeTraceGranularity =
       args::getInteger(args, OPT_time_trace_granularity, 500);
   ctx.arg.trace = args.hasArg(OPT_trace);

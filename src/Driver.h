@@ -40,7 +40,7 @@ SmallVector<uint8_t, 0> parseHex(StringRef s);
 bool isValidCIdentifier(StringRef s);
 
 // The link entry point: returns true if no error was reported.
-bool link(ArrayRef<const char *> args, bool exitEarly, bool disableOutput);
+bool link(ArrayRef<const char *> args, bool exitEarly);
 } // namespace lld::elf
 
 #endif

@@ -381,8 +381,9 @@ void elf::reportUnknownRelocation(const RelocLoc &l) {
 }
 
 void elf::reportNoImplicitAddend(Ctx &ctx, uint32_t type) {
-  auto diag = InternalErr(ctx, nullptr);
-  diag << "cannot read addend for relocation " << getRelocTypeName(ctx, type);
+  auto diag = ErrAlways(ctx);
+  diag << "internal linker error: cannot read addend for relocation "
+       << getRelocTypeName(ctx, type);
   // lld's toStr(RelType).
   if (getRelocTypeName(ctx, type) == "Unknown")
     diag << " (" << type << ')';
@@ -833,7 +834,7 @@ static void reportUndefinedSymbol(Ctx &ctx, const UndefinedDiag &undef,
   if (undef.isWarning)
     Warn(ctx) << msg;
   else
-    ctx.e.error(msg, ErrorTag::SymbolNotFound, {name});
+    ctx.e.error(msg, "undefined-symbol", name);
 }
 
 void elf::reportUndefinedSymbols(Ctx &ctx) {

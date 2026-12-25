@@ -68,8 +68,6 @@ void ErrorHandler::flushStreams() {
 }
 
 void ErrorHandler::outs(StringRef s) {
-  if (disableOutput)
-    return;
   outBuf.append(s.data(), s.size());
   if (outBuf.size() >= (64 << 10))
     flushOut();
@@ -109,10 +107,6 @@ std::string ErrorHandler::getLocation(StringRef msg) {
 
 void ErrorHandler::reportDiagnostic(StringRef location, StringRef diagKind,
                                     StringRef msg) {
-  if (disableOutput) {
-    sep = getSeparator(msg);
-    return;
-  }
   std::string buf;
   buf += sep;
   buf += location;
@@ -135,15 +129,13 @@ void ErrorHandler::reportDiagnostic(StringRef location, StringRef diagKind,
 }
 
 void ErrorHandler::log(StringRef msg) {
-  if (!verbose || disableOutput)
+  if (!verbose)
     return;
   std::lock_guard<std::mutex> lock(mu);
   reportDiagnostic(logName, "", msg);
 }
 
 void ErrorHandler::message(StringRef msg) {
-  if (disableOutput)
-    return;
   std::lock_guard<std::mutex> lock(mu);
   outs(msg);
   outs("\n");
@@ -182,7 +174,9 @@ void ErrorHandler::error(StringRef msg) {
     if (errorLimit == 0 || errorCount < errorLimit) {
       reportDiagnostic(getLocation(msg), "error", msg);
     } else if (errorCount == errorLimit) {
-      reportDiagnostic(logName, "error", errorLimitExceededMsg);
+      reportDiagnostic(logName, "error",
+                       "too many errors emitted, stopping now (use "
+                       "--error-limit=0 to see all errors)");
       exit = exitEarly;
     }
     ++errorCount;
@@ -218,25 +212,12 @@ int elf::executeAndWait(StringRef program, ArrayRef<StringRef> args) {
 }
 #endif
 
-void ErrorHandler::error(StringRef msg, ErrorTag tag,
-                         ArrayRef<StringRef> args) {
-  if (errorHandlingScript.empty() || disableOutput) {
-    error(msg);
-    return;
-  }
-  SmallVector<StringRef, 4> scriptArgs;
-  scriptArgs.push_back(errorHandlingScript);
-  switch (tag) {
-  case ErrorTag::LibNotFound:
-    scriptArgs.push_back("missing-lib");
-    break;
-  case ErrorTag::SymbolNotFound:
-    scriptArgs.push_back("undefined-symbol");
-    break;
-  }
-  scriptArgs.insert(scriptArgs.end(), args.begin(), args.end());
+void ErrorHandler::error(StringRef msg, StringRef tag, StringRef name) {
+  if (errorHandlingScript.empty())
+    return error(msg);
   flushStreams();
-  int res = executeAndWait(errorHandlingScript, scriptArgs);
+  int res =
+      executeAndWait(errorHandlingScript, {errorHandlingScript, tag, name});
   if (res == 0)
     return error(msg);
 

@@ -11,7 +11,6 @@ namespace lld::elf {
 // LLVMWarn and LLVMErr are what llvm::WithColor's default handlers print for a
 // library: "warning: msg" on stderr, without the program name, not counted.
 enum class DiagLevel { None, Log, Msg, Warn, Err, Fatal, LLVMWarn, LLVMErr };
-enum class ErrorTag { LibNotFound, SymbolNotFound };
 
 // Warnings of a lazily built cache: reported by the first user, where "first"
 // is in replay order if the users are deferred (ErrorHandler::warnOnce).
@@ -39,22 +38,21 @@ class ErrorHandler {
 public:
   uint64_t errorCount = 0;
   uint64_t errorLimit = 20;
-  StringRef errorLimitExceededMsg = "too many errors emitted, stopping now";
   StringRef errorHandlingScript;
-  StringRef logName = "lld";
+  StringRef logName;
   bool exitEarly = true;
   bool fatalWarnings = false;
   bool suppressWarnings = false;
   bool verbose = false;
   bool vsDiagnostics = false;
-  bool disableOutput = false;
   // ANSI colors for "error:"/"warning:" (--color-diagnostics).
   bool colors = false;
   // The threads that may unmap the address space after a fast exit.
   unsigned exitThreads = 1;
 
   void error(StringRef msg);
-  void error(StringRef msg, ErrorTag tag, ArrayRef<StringRef> args);
+  // Runs --error-handling-script first, with `tag` and `name` as arguments.
+  void error(StringRef msg, StringRef tag, StringRef name);
   [[noreturn]] void fatal(StringRef msg);
   void log(StringRef msg);
   void message(StringRef msg);

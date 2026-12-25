@@ -694,7 +694,6 @@ ELFSyncStream ErrAlways(Ctx &ctx);
 // avoided.
 ELFSyncStream Fatal(Ctx &ctx);
 uint64_t errCount(Ctx &ctx);
-ELFSyncStream InternalErr(Ctx &ctx, const uint8_t *buf);
 
 inline DiagLevel toDiagLevel(ReportPolicy policy) {
   if (policy == ReportPolicy::Error)
