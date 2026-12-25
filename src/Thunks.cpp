@@ -699,142 +699,63 @@ static bool isAArch64BTILandingPad(Ctx &ctx, const SymRef &s, int64_t a) {
   return false;
 }
 
-// Creates a thunk for long branches or Thumb-ARM interworking.
-// Arm Architectures v4t does not support Thumb2 technology, and does not
-// support BLX or LDR Arm/Thumb state switching. This means that
-// - MOVT and MOVW instructions cannot be used.
-// - We can't rewrite BL in place to BLX. We will need thunks.
-//
-// TODO: use B for short Thumb->Arm thunks instead of LDR (this doesn't work for
-//       Arm->Thumb, as in Arm state no BX PC trick; it doesn't switch state).
-static Thunk::Kind addThunkArmv4(Ctx &ctx, uint32_t reloc, const SymRef &s,
-                                 int64_t a) {
-  bool thumb_target = s.getVA(ctx, a) & 1;
+// The thunk for Thumb-ARM interworking or branch range extension, by the
+// instructions that the target has: InputFiles.cpp maps the architecture of
+// the BuildAttributes to ctx.arg's flags.
+// - A branch cannot change state: its thunk starts in the state of the caller.
+//   A branch and link can, where there is a BLX.
+// - Position independent thunks if we require position independent code.
+// - Execute only thunks if the output section is execute only code.
+static Thunk::Kind getARMThunkKind(Ctx &ctx, const InputSection &isec,
+                                   uint32_t type, const SymRef &s, int64_t a) {
+  const bool thumbJump = type == R_ARM_THM_JUMP19 || type == R_ARM_THM_JUMP24;
+  const bool thumb = thumbJump || type == R_ARM_THM_CALL;
+  const bool pic = ctx.arg.picThunk;
+  auto checkSupported = [&](bool supported, const char *target) {
+    if (!supported)
+      Fatal(ctx) << "relocation " << getRelocTypeName(ctx, type) << " to " << s
+                 << " not supported for " << target;
+  };
 
-  switch (reloc) {
-  case R_ARM_PC24:
-  case R_ARM_PLT32:
-  case R_ARM_JUMP24:
-  case R_ARM_CALL:
-    if (ctx.arg.picThunk) {
-      if (thumb_target)
-        return Thunk::ARMV4PILongBX;
-      return Thunk::ARMV4PILong;
-    }
-    if (thumb_target)
-      return Thunk::ARMV4ABSLongBX;
-    return Thunk::ARMV5LongLdrPc;
-  case R_ARM_THM_CALL:
-    if (ctx.arg.picThunk) {
-      if (thumb_target)
-        return Thunk::ThumbV4PILong;
-      return Thunk::ThumbV4PILongBX;
-    }
-    if (thumb_target)
-      return Thunk::ThumbV4ABSLong;
-    return Thunk::ThumbV4ABSLongBX;
-  }
-  Fatal(ctx) << "relocation " << getRelocTypeName(ctx, reloc) << " to " << s
-             << " not supported for Armv4 or Armv4T target";
-  llvm_unreachable("");
-}
-
-// Creates a thunk for Thumb-ARM interworking compatible with Armv5 and Armv6.
-// Arm Architectures v5 and v6 do not support Thumb2 technology. This means that
-// - MOVT and MOVW instructions cannot be used
-// - Only Thumb relocation that can generate a Thunk is a BL, this can always
-//   be transformed into a BLX
-static Thunk::Kind addThunkArmv5v6(Ctx &ctx, uint32_t reloc, const SymRef &s) {
-  switch (reloc) {
-  case R_ARM_PC24:
-  case R_ARM_PLT32:
-  case R_ARM_JUMP24:
-  case R_ARM_CALL:
-  case R_ARM_THM_CALL:
-    if (ctx.arg.picThunk)
-      return Thunk::ARMV4PILongBX;
-    return Thunk::ARMV5LongLdrPc;
-  }
-  Fatal(ctx) << "relocation " << getRelocTypeName(ctx, reloc) << " to " << s
-             << " not supported for Armv5 or Armv6 targets";
-  llvm_unreachable("");
-}
-
-// Create a thunk for Thumb long branch on V6-M.
-// Arm Architecture v6-M only supports Thumb instructions. This means
-// - MOVT and MOVW instructions cannot be used.
-// - Only a limited number of instructions can access registers r8 and above
-// - No interworking support is needed (all Thumb).
-static Thunk::Kind addThunkV6M(Ctx &ctx, const InputSection &isec,
-                               uint32_t reloc, const SymRef &s) {
-  const bool isPureCode = isec.parent->flags & SHF_ARM_PURECODE;
-  switch (reloc) {
-  case R_ARM_THM_JUMP19:
-  case R_ARM_THM_JUMP24:
-  case R_ARM_THM_CALL:
-    if (ctx.arg.isPic) {
-      if (!isPureCode)
-        return Thunk::ThumbV6MPILong;
-
-      Fatal(ctx)
-          << "relocation " << getRelocTypeName(ctx, reloc) << " to " << s
-          << " not supported for Armv6-M targets for position independent"
-             " and execute only code";
-      llvm_unreachable("");
-    }
-    if (isPureCode)
-      return Thunk::ThumbV6MABSXOLong;
-    return Thunk::ThumbV6MABSLong;
-  }
-  Fatal(ctx) << "relocation " << getRelocTypeName(ctx, reloc) << " to " << s
-             << " not supported for Armv6-M targets";
-  llvm_unreachable("");
-}
-
-// Creates a thunk for Thumb-ARM interworking or branch range extension.
-static Thunk::Kind addThunkArm(Ctx &ctx, const InputSection &isec,
-                               uint32_t reloc, const SymRef &s, int64_t a) {
-  // Decide which Thunk is needed based on:
-  // Available instruction set
-  // - An Arm Thunk can only be used if Arm state is available.
-  // - A Thumb Thunk can only be used if Thumb state is available.
-  // - Can only use a Thunk if it uses instructions that the Target supports.
-  // Relocation is branch or branch and link
-  // - Branch instructions cannot change state, can only select Thunk that
-  //   starts in the same state as the caller.
-  // - Branch and link relocations can change state, can select Thunks from
-  //   either Arm or Thumb.
-  // Position independent Thunks if we require position independent code.
-  // Execute Only Thunks if the output section is execute only code.
-
-  // Handle architectures that have restrictions on the instructions that they
-  // can use in Thunks. The flags below are set by reading the BuildAttributes
-  // of the input objects. InputFiles.cpp contains the mapping from ARM
-  // architecture to flag.
-  if (!ctx.arg.armHasMovtMovw) {
-    if (ctx.arg.armJ1J2BranchEncoding)
-      return addThunkV6M(ctx, isec, reloc, s);
-    if (ctx.arg.armHasBlx)
-      return addThunkArmv5v6(ctx, reloc, s);
-    return addThunkArmv4(ctx, reloc, s, a);
+  if (ctx.arg.armHasMovtMovw) {
+    if (thumb)
+      return pic ? Thunk::ThumbV7PILong : Thunk::ThumbV7ABSLong;
+    return pic ? Thunk::ARMV7PILong : Thunk::ARMV7ABSLong;
   }
 
-  switch (reloc) {
-  case R_ARM_PC24:
-  case R_ARM_PLT32:
-  case R_ARM_JUMP24:
-  case R_ARM_CALL:
-    if (ctx.arg.picThunk)
-      return Thunk::ARMV7PILong;
-    return Thunk::ARMV7ABSLong;
-  case R_ARM_THM_JUMP19:
-  case R_ARM_THM_JUMP24:
-  case R_ARM_THM_CALL:
-    if (ctx.arg.picThunk)
-      return Thunk::ThumbV7PILong;
-    return Thunk::ThumbV7ABSLong;
+  // Armv6-M only supports Thumb instructions, a limited number of which can
+  // access registers r8 and above.
+  if (ctx.arg.armJ1J2BranchEncoding) {
+    const bool pureCode = isec.parent->flags & SHF_ARM_PURECODE;
+    checkSupported(thumb, "Armv6-M targets");
+    checkSupported(!ctx.arg.isPic || !pureCode,
+                   "Armv6-M targets for position independent and execute only "
+                   "code");
+    if (ctx.arg.isPic)
+      return Thunk::ThumbV6MPILong;
+    return pureCode ? Thunk::ThumbV6MABSXOLong : Thunk::ThumbV6MABSLong;
   }
-  llvm_unreachable("");
+
+  // Armv5 and Armv6 do not support Thumb2: the only Thumb relocation that can
+  // generate a thunk is a BL, which can always be transformed into a BLX.
+  if (ctx.arg.armHasBlx) {
+    checkSupported(!thumbJump, "Armv5 or Armv6 targets");
+    return pic ? Thunk::ARMV4PILongBX : Thunk::ARMV5LongLdrPc;
+  }
+
+  // Armv4T has neither BLX nor an LDR that switches the state.
+  // TODO: use B for short Thumb->Arm thunks instead of LDR (this doesn't work
+  // for Arm->Thumb, as in Arm state no BX PC trick; it doesn't switch state).
+  checkSupported(!thumbJump, "Armv4 or Armv4T target");
+  const bool toThumb = s.getVA(ctx, a) & 1;
+  if (thumb) {
+    if (pic)
+      return toThumb ? Thunk::ThumbV4PILong : Thunk::ThumbV4PILongBX;
+    return toThumb ? Thunk::ThumbV4ABSLong : Thunk::ThumbV4ABSLongBX;
+  }
+  if (pic)
+    return toThumb ? Thunk::ARMV4PILongBX : Thunk::ARMV4PILong;
+  return toThumb ? Thunk::ARMV4ABSLongBX : Thunk::ARMV5LongLdrPc;
 }
 
 static Thunk *addThunkPPC64(Ctx &ctx, uint32_t type, const SymRef &s,
@@ -883,7 +804,7 @@ static Thunk *addThunkPPC64(Ctx &ctx, uint32_t type, const SymRef &s,
 static Thunk *addThunk(Ctx &ctx, const InputSection &sec, uint32_t type,
                        const SymRef &s, int64_t a) {
   if (ctx.arg.emachine == EM_ARM)
-    return make<Thunk>(ctx, s, a, addThunkArm(ctx, sec, type, s, a), false);
+    return make<Thunk>(ctx, s, a, getARMThunkKind(ctx, sec, type, s, a), false);
   if (ctx.arg.emachine == EM_PPC) {
     // lld's addThunkPPC32.
     if (!s.isInPlt(ctx))
