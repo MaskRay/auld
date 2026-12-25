@@ -4,11 +4,11 @@
 // CodeLayout.cpp), and reads the profile (lld's Driver.cpp).
 
 #include "CallGraphSort.h"
-#include "Crel.h"
 #include "Driver.h"
 #include "OutputSections.h"
 #include "SectionOrder.h"
 #include "Support/CodeLayout.h"
+#include "Support/DataExtractor.h"
 #include "Support/Parallel.h"
 #include "Symbols.h"
 #include <numeric>
@@ -116,86 +116,83 @@ static ArrayRef<T> getContents(Ctx &ctx, ObjFile &f, const Elf_Shdr &sec,
   return ret;
 }
 
-// If SHT_LLVM_CALL_GRAPH_PROFILE and its relocation section exist, returns
-// true and populates cgProfile and symbolIndices.
-static bool
-processCallGraphRelocations(Ctx &ctx, SmallVector<uint32_t, 32> &symbolIndices,
-                            ArrayRef<Elf_CGProfile> &cgProfile,
-                            ObjFile *inputObj) {
-  if (inputObj->cgProfileSectionIndex == SHN_UNDEF)
-    return false;
+// Appends the symbol of each record of a SHT_CREL section: llvm::object's
+// decodeCrel. Returns the error of a malformed section.
+static DataError getCrelSymbols(ArrayRef<uint8_t> content,
+                                SmallVector<uint32_t, 32> &symbolIndices) {
+  DataExtractor data(toStringRef(content), /*isBE=*/false);
+  DataError err;
+  uint64_t off = 0;
+  const uint64_t hdr = data.getULEB128(&off, &err);
+  uint32_t symIdx = 0;
+  for (size_t count = hdr / 8; count && !err; --count) {
+    // The first byte holds the flags of the deltas that follow; its high bit
+    // says that the offset delta continues.
+    const uint8_t b = data.getU8(&off, &err);
+    if (b >= 0x80)
+      data.getULEB128(&off, &err);
+    if (b & 1)
+      symIdx += data.getSLEB128(&off, &err);
+    if (b & 2) // type
+      data.getSLEB128(&off, &err);
+    if (b & 4 & hdr) // addend
+      data.getSLEB128(&off, &err);
+    symbolIndices.push_back(symIdx);
+  }
+  return err;
+}
 
-  ArrayRef<Elf_Shdr> objSections = inputObj->getELFShdrs();
-  symbolIndices.clear();
-  cgProfile = getContents<Elf_CGProfile>(
-      ctx, *inputObj, objSections[inputObj->cgProfileSectionIndex]);
-
-  for (size_t i = 0, e = objSections.size(); i < e; ++i) {
-    const Elf_Shdr &sec = objSections[i];
-    if (sec.sh_info == inputObj->cgProfileSectionIndex) {
-      if (sec.sh_type == SHT_CREL) {
-        const StringRef prefix = "could not retrieve cg profile rela section: ";
-        ArrayRef<uint8_t> content =
-            getContents<uint8_t>(ctx, *inputObj, sec, prefix);
-        size_t pos = 0;
-        const char *err = decodeCrel(
-            content, [](uint64_t, bool) {},
-            [&](elf::Elf_Crel r) { symbolIndices.push_back(r.r_symidx); },
-            &pos);
-        // The messages of llvm's DataExtractor.
-        char msg[128];
-        if (err && !strcmp(err, "unexpected end of data"))
-          snprintf(msg, sizeof msg,
-                   "unexpected end of data at offset 0x%zx while reading "
-                   "[0x%zx, 0x%zx)",
-                   pos, pos, pos + 1);
-        else if (err)
-          snprintf(msg, sizeof msg,
-                   "unable to decode LEB128 at offset 0x%8.8zx: %s", pos, err);
-        if (err)
-          Fatal(ctx) << prefix << msg;
-        break;
-      }
-      if (sec.sh_type == SHT_RELA) {
-        for (const Elf_Rela &rel : getContents<Elf_Rela>(
-                 ctx, *inputObj, sec,
-                 "could not retrieve cg profile rela section: "))
-          symbolIndices.push_back(rel.getSymbol());
-        break;
-      }
-      if (sec.sh_type == SHT_REL) {
-        for (const Elf_Rel &rel : getContents<Elf_Rel>(
-                 ctx, *inputObj, sec,
-                 "could not retrieve cg profile rel section: "))
-          symbolIndices.push_back(rel.getSymbol());
-        break;
-      }
+// The symbols of the relocation section of SHT_LLVM_CALL_GRAPH_PROFILE.
+static void getProfileSymbols(Ctx &ctx, ObjFile &f,
+                              SmallVector<uint32_t, 32> &symbolIndices) {
+  const StringRef relaPrefix = "could not retrieve cg profile rela section: ";
+  for (const Elf_Shdr &sec : f.getELFShdrs()) {
+    if (sec.sh_info != f.cgProfileSectionIndex)
+      continue;
+    if (sec.sh_type == SHT_CREL) {
+      if (DataError err = getCrelSymbols(
+              getContents<uint8_t>(ctx, f, sec, relaPrefix), symbolIndices))
+        Fatal(ctx) << relaPrefix << err.message();
+      return;
+    }
+    if (sec.sh_type == SHT_RELA) {
+      for (const Elf_Rela &rel : getContents<Elf_Rela>(ctx, f, sec, relaPrefix))
+        symbolIndices.push_back(rel.getSymbol());
+      return;
+    }
+    if (sec.sh_type == SHT_REL) {
+      for (const Elf_Rel &rel : getContents<Elf_Rel>(
+               ctx, f, sec, "could not retrieve cg profile rel section: "))
+        symbolIndices.push_back(rel.getSymbol());
+      return;
     }
   }
-  if (symbolIndices.empty())
-    Warn(ctx)
-        << "SHT_LLVM_CALL_GRAPH_PROFILE exists, but relocation section doesn't";
-  return !symbolIndices.empty();
 }
 
 void elf::readCallGraphsFromObjectFiles(Ctx &ctx) {
   SmallVector<uint32_t, 32> symbolIndices;
-  ArrayRef<Elf_CGProfile> cgProfile;
   for (ObjFile *obj : ctx.objectFiles) {
-    if (!processCallGraphRelocations(ctx, symbolIndices, cgProfile, obj))
+    if (obj->cgProfileSectionIndex == SHN_UNDEF)
       continue;
-
+    ArrayRef<Elf_CGProfile> cgProfile = getContents<Elf_CGProfile>(
+        ctx, *obj, obj->getELFShdrs()[obj->cgProfileSectionIndex]);
+    symbolIndices.clear();
+    getProfileSymbols(ctx, *obj, symbolIndices);
+    if (symbolIndices.empty()) {
+      Warn(ctx) << "SHT_LLVM_CALL_GRAPH_PROFILE exists, but relocation section "
+                   "doesn't";
+      continue;
+    }
     if (symbolIndices.size() != cgProfile.size() * 2)
       Fatal(ctx) << "number of relocations doesn't match Weights";
 
-    for (uint32_t i = 0, size = cgProfile.size(); i < size; ++i) {
-      const Elf_CGProfile &cgpe = cgProfile[i];
-      SymRef fromSym = obj->getSymbol(symbolIndices[i * 2]);
-      SymRef toSym = obj->getSymbol(symbolIndices[i * 2 + 1]);
-      InputSection *from = getDefinedSection(fromSym);
-      InputSection *to = getDefinedSection(toSym);
+    for (size_t i = 0; i != cgProfile.size(); ++i) {
+      InputSection *from =
+          getDefinedSection(obj->getSymbol(symbolIndices[i * 2]));
+      InputSection *to =
+          getDefinedSection(obj->getSymbol(symbolIndices[i * 2 + 1]));
       if (from && to)
-        ctx.arg.callGraphProfile[{from, to}] += cgpe.cgp_weight;
+        ctx.arg.callGraphProfile[{from, to}] += cgProfile[i].cgp_weight;
     }
   }
 }
@@ -286,8 +283,7 @@ CallGraphSort::CallGraphSort(Ctx &ctx) : ctx(ctx) {
     Cluster &toC = clusters[to];
     toC.weight += weight;
     // Remember the best edge.
-    if (from != to &&
-        (toC.bestPred.from == -1 || toC.bestPred.weight < weight))
+    if (from != to && (toC.bestPred.from == -1 || toC.bestPred.weight < weight))
       toC.bestPred = {int(from), weight};
   }
   for (Cluster &c : clusters)

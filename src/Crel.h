@@ -39,7 +39,8 @@ struct RelocsCrel {
         step();
     }
     void step() {
-      // See decodeCrel.
+      // The first byte holds the flags of the deltas that follow and the low
+      // bits of the offset delta; more ULEB128 bytes hold its other bits.
       const uint8_t b = *p++;
       crel.r_offset += b >> flagBits << shift;
       if (b >= 0x80)
@@ -84,59 +85,6 @@ struct RelocsCrel {
   const_iterator begin() const { return {count, flags, is32, p}; }
   const_iterator end() const { return {0, 0, false, nullptr}; }
 };
-
-// llvm::object::decodeCrel, bounds-checked: hdrHandler(count, hasAddend), then
-// entryHandler(Elf_Crel) per record. Returns a static message if malformed:
-// that of the LEB128 or, at the end of the data, of the byte at *errPos.
-template <class HdrHandler, class EntryHandler>
-const char *decodeCrel(ArrayRef<uint8_t> content, HdrHandler hdrHandler,
-                       EntryHandler entryHandler, size_t *errPos = nullptr) {
-  const uint8_t *p = content.data(), *end = p + content.size();
-  const char *err = nullptr;
-  // Like llvm's DataExtractor::Cursor: after an error nothing is read.
-  auto leb = [&](auto decode) -> uint64_t {
-    if (err)
-      return 0;
-    unsigned n = 0;
-    uint64_t v = decode(p, &n, end, &err);
-    if (err && errPos)
-      *errPos = p - content.data();
-    p += err ? 0 : n;
-    return v;
-  };
-  auto uleb = [&] { return leb(decodeULEB128); };
-  auto sleb = [&] { return leb(decodeSLEB128); };
-  const uint64_t hdr = uleb();
-  size_t count = hdr / 8;
-  const size_t flagBits = hdr & 4 ? 3 : 2;
-  const size_t shift = hdr % 4;
-  uint64_t offset = 0, addend = 0;
-  hdrHandler(count, bool(hdr & 4));
-  uint32_t symIdx = 0, type = 0;
-  for (; count; --count) {
-    if (p == end) {
-      if (errPos)
-        *errPos = content.size();
-      return "unexpected end of data";
-    }
-    // The delta offset and flags member may be larger than uint64_t. The first
-    // byte holds the flags; the other ULEB128 bytes hold the remaining bits.
-    const uint8_t b = *p++;
-    offset += b >> flagBits;
-    if (b >= 0x80)
-      offset += (uleb() << (7 - flagBits)) - (0x80 >> flagBits);
-    if (b & 1)
-      symIdx += sleb();
-    if (b & 2)
-      type += sleb();
-    if (b & 4 & hdr)
-      addend += sleb();
-    if (err)
-      break;
-    entryHandler(Elf_Crel{offset << shift, symIdx, type, int64_t(addend)});
-  }
-  return err;
-}
 } // namespace lld::elf
 
 #endif

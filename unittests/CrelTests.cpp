@@ -146,7 +146,6 @@ static void testLEB128() {
 
 struct CrelCase {
   const char *name;
-  bool hasAddend;
   const char *hex;
   std::vector<Elf_Crel> expected;
 };
@@ -155,7 +154,6 @@ struct CrelCase {
 // of the same source; "without addends" is re-encoded, read by llvm-readelf.
 static const CrelCase crelCases[] = {
     {"x86 .crel.text",
-     true,
      "7c0f08047c3b01263b79582b0502891302377f7dc0b5e2b3c5c604df97227d01c0aa9dcc"
      "bab97b2f05028020283b7e123b017d2b0271a9ecb80b7d29012901",
      {
@@ -176,7 +174,6 @@ static const CrelCase crelCases[] = {
          {0x2ed9b2, 10, 4, -4},
      }},
     {"x86 .crel.data",
-     true,
      "44030801450181808080808060477f01ffffffffffff1f277f7f054501faffffffffffff"
      "ffff0045010185e3097c8080808080808080807f4d7cb7b3bb01",
      {
@@ -190,14 +187,12 @@ static const CrelCase crelCases[] = {
          {0x4e5d, 1, 1, 3070391},
      }},
     {"x86 .crel.debug_info",
-     true,
      "1603060a0b0177",
      {
          {0x0, 6, 10, 0},
          {0x4, 7, 1, 0},
      }},
     {"a64 .crel.text",
-     true,
      "5e030d9b020b01780a020b7f220a010b7f628b4002010f7b78c5c6040a028f8080010403"
      "bbb97b1f017a78",
      {
@@ -214,7 +209,6 @@ static const CrelCase crelCases[] = {
          {0x101030, 14, 274, -8},
      }},
     {"a64 .crel.data",
-     true,
      "2c070d8102b424470104cc5b2f7e7c80808080706d75b4a0c080104508ccdfbf7f",
      {
          {0x0, 13, 257, 4660},
@@ -224,14 +218,12 @@ static const CrelCase crelCases[] = {
          {0x22, 9, 257, 0},
      }},
     {"a64 .crel.debug_info",
-     true,
      "16030d82020f7f7f04",
      {
          {0x0, 13, 258, 0},
          {0x4, 12, 257, 4},
      }},
     {"x86 .crel.text without addends",
-     false,
      "780708041f01261f7958170502c509021b7f7def8b117d01170502141f7e121f017d1702"
      "7195b6dc057d15011501",
      {
@@ -252,7 +244,6 @@ static const CrelCase crelCases[] = {
          {0x2ed9b2, 10, 4, 0},
      }},
     {"a64 .crel.text without addends",
-     false,
      "5a030d9b020701780602077f220601077f6287200201077b78060287804004030f017a",
      {
          {0x0, 13, 283, 0},
@@ -274,10 +265,9 @@ static bool equal(const Elf_Crel &a, const Elf_Crel &b) {
          a.r_type == b.r_type && a.r_addend == b.r_addend;
 }
 
-// Decodes content with RelocsCrel and with decodeCrel and compares both with
-// expected.
+// Decodes content with RelocsCrel and compares the records with expected.
 static void checkCrel(const char *name, ArrayRef<uint8_t> content,
-                      ArrayRef<Elf_Crel> expected, bool hasAddend) {
+                      ArrayRef<Elf_Crel> expected) {
   size_t i = 0, bad = 0;
   RelocsCrel relocs(content.data());
   bad += relocs.size() != expected.size();
@@ -286,27 +276,6 @@ static void checkCrel(const char *name, ArrayRef<uint8_t> content,
     bad += i >= expected.size() || !equal(*it, expected[i]);
   // The iterator consumed the whole section and nothing more.
   bad += it.p != content.end();
-
-  i = 0;
-  size_t count = ~size_t(0);
-  bool addend = !hasAddend;
-  const char *err = decodeCrel(
-      content,
-      [&](uint64_t n, bool a) {
-        count = n;
-        addend = a;
-      },
-      [&](Elf_Crel r) {
-        bad += i >= expected.size() || !equal(r, expected[i]);
-        ++i;
-      });
-  bad += err || count != expected.size() || i != count || addend != hasAddend;
-
-  // Without its last byte: an error, and the last record is not delivered.
-  i = 0;
-  err = decodeCrel(
-      content.drop_back(), [](uint64_t, bool) {}, [&](Elf_Crel r) { ++i; });
-  bad += !err || (i && i >= expected.size());
   if (bad) {
     fprintf(stderr, "%s: %zu mismatches in %zu relocations\n", name, bad,
             expected.size());
@@ -317,15 +286,14 @@ static void checkCrel(const char *name, ArrayRef<uint8_t> content,
 static void testCrel() {
   size_t n = 0;
   for (const CrelCase &c : crelCases) {
-    checkCrel(c.name, fromHex(c.hex), c.expected, c.hasAddend);
+    checkCrel(c.name, fromHex(c.hex), c.expected);
     n += c.expected.size();
   }
   CHECK(n > 50);
-  // An empty section header and an empty buffer.
+  // A section without records.
   const uint8_t empty[] = {0};
   CHECK(RelocsCrel(empty).size() == 0);
   CHECK(RelocsCrel(empty).begin() == RelocsCrel(empty).end());
-  CHECK(decodeCrel({}, [](uint64_t, bool) {}, [](Elf_Crel) {}) != nullptr);
 }
 
 static const Elf_Shdr *findSection(ArrayRef<uint8_t> file, StringRef name) {
@@ -367,7 +335,7 @@ static void testFiles(const char *crelPath, const char *relaPath) {
       expected.push_back({r.r_offset, r.getSymbol(), r.getType(), r.r_addend});
     }
     total += expected.size();
-    checkCrel(relaName.c_str(), content, expected, true);
+    checkCrel(relaName.c_str(), content, expected);
   }
   if (relaPath)
     printf("%s: %zu CREL sections, %zu relocations compared\n", crelPath,
