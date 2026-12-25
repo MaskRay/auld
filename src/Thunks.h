@@ -96,6 +96,19 @@ private:
   uint64_t thunksSize = 0;
 };
 
+// Calls fn(OutputSection *, LayoutCommand *) for every input command of an
+// executable output section.
+template <class F> void forEachInputSectionDescription(Ctx &ctx, F fn) {
+  for (OutputSection *os : ctx.outputSections) {
+    if (!(os->flags & llvm::ELF::SHF_ALLOC) ||
+        !(os->flags & llvm::ELF::SHF_EXECINSTR))
+      continue;
+    for (LayoutCommand &cmd : os->commands)
+      if (cmd.isInput())
+        fn(os, &cmd);
+  }
+}
+
 // lld's ThunkCreator: redirects the branches that cannot reach their
 // destinations through thunks, and places the thunks.
 class ThunkCreator {

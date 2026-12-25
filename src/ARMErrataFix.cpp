@@ -407,30 +407,18 @@ ARMErr657417Patcher::patchInputSectionDescription(LayoutCommand &isd) {
     if (isec->kind != InputSection::Regular)
       continue;
     // Use sectionMap to make sure we only scan Thumb code and not Arm or inline
-    // data. We have already sorted mapSyms in ascending order and removed
-    // consecutive mapping symbols of the same type. Our range of executable
-    // instructions to scan is therefore [thumbSym->value, nonThumbSym->value)
-    // or [thumbSym->value, section size).
+    // data.
     auto it = sectionMap.find(isec);
     if (it == sectionMap.end())
       continue;
-    ArrayRef<MapSym> mapSyms = it->second;
-    ArrayRef<uint8_t> content = isec->content();
-    if (!content.data())
-      continue;
-    for (size_t thumbSym = 0; thumbSym < mapSyms.size(); thumbSym += 2) {
-      size_t nonThumbSym = thumbSym + 1;
-      uint64_t off = mapSyms[thumbSym].value;
-      uint64_t limit = content.size();
-      if (nonThumbSym != mapSyms.size())
-        limit = std::min(limit, mapSyms[nonThumbSym].value);
-
-      while (off < limit) {
-        ScanResult sr = scanCortexA8Errata657417(ctx, isec, content, off, limit);
-        if (sr.off)
-          implementPatch(ctx, sr, isec, patches);
-      }
-    }
+    forEachCodeRange(
+        *isec, it->second,
+        [&](ArrayRef<uint8_t> content, uint64_t &off, uint64_t limit) {
+          ScanResult sr =
+              scanCortexA8Errata657417(ctx, isec, content, off, limit);
+          if (sr.off)
+            implementPatch(ctx, sr, isec, patches);
+        });
   }
   return patches;
 }
@@ -440,18 +428,12 @@ bool ARMErr657417Patcher::createFixes() {
     init();
 
   bool addressesChanged = false;
-  for (OutputSection *os : ctx.outputSections) {
-    if (!(os->flags & SHF_ALLOC) || !(os->flags & SHF_EXECINSTR))
-      continue;
-    for (LayoutCommand &isd : os->commands)
-      if (isd.isInput()) {
-        std::vector<ErratumPatch *> patches =
-            patchInputSectionDescription(isd);
-        if (!patches.empty()) {
-          insertPatches(isd, patches, 0x100000 - 0x7500);
-          addressesChanged = true;
-        }
-      }
-  }
+  forEachInputSectionDescription(ctx, [&](OutputSection *, LayoutCommand *isd) {
+    std::vector<ErratumPatch *> patches = patchInputSectionDescription(*isd);
+    if (patches.empty())
+      return;
+    insertPatches(*isd, patches, 0x100000 - 0x7500);
+    addressesChanged = true;
+  });
   return addressesChanged;
 }

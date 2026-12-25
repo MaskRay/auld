@@ -14,6 +14,24 @@ struct MapSym {
 // non-code: what remains alternates code, non-code, starting with code.
 void normalizeMapSyms(SmallVector<MapSym, 0> &mapSyms);
 
+// Calls fn(content, off, limit) for every code range [off, limit) of `isec`,
+// whose normalized mapping symbols are `mapSyms`; fn advances off.
+template <class F>
+void forEachCodeRange(const InputSection &isec, ArrayRef<MapSym> mapSyms,
+                      F fn) {
+  ArrayRef<uint8_t> content = isec.content();
+  if (!content.data())
+    return;
+  for (size_t i = 0; i < mapSyms.size(); i += 2) {
+    uint64_t off = mapSyms[i].value;
+    uint64_t limit = content.size();
+    if (i + 1 != mapSyms.size())
+      limit = std::min(limit, mapSyms[i + 1].value);
+    while (off < limit)
+      fn(content, off, limit);
+  }
+}
+
 // The replacement of one instruction that triggers an erratum: a branch in the
 // patched section leads to it.
 class ErratumPatch : public SyntheticSection {

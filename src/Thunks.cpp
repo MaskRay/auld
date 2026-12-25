@@ -923,18 +923,6 @@ static bool mergeCmp(const InputSection *a, const InputSection *b) {
   return false;
 }
 
-// Call Fn on every executable InputSection accessed via the linker script
-// InputSectionDescription::Sections.
-template <class F> static void forEachInputSectionDescription(Ctx &ctx, F fn) {
-  for (OutputSection *os : ctx.outputSections) {
-    if (!(os->flags & SHF_ALLOC) || !(os->flags & SHF_EXECINSTR))
-      continue;
-    for (LayoutCommand &cmd : os->commands)
-      if (cmd.isInput())
-        fn(os, &cmd);
-  }
-}
-
 // Insert the Thunks for OutputSection OS into their designated place
 // in the Sections vector, and recalculate the InputSection output section
 // offsets.

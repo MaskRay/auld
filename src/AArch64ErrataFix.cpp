@@ -588,31 +588,17 @@ void AArch64Err843419Patcher::scan(const LayoutCommand &isd, size_t begin,
     if (isec->kind != InputSection::Regular)
       continue;
     // Use sectionMap to make sure we only scan code and not inline data.
-    // We have already sorted MapSyms in ascending order and removed consecutive
-    // mapping symbols of the same type. Our range of executable instructions to
-    // scan is therefore [codeSym->value, dataSym->value) or [codeSym->value,
-    // section size).
     auto it = sectionMap.find(isec);
-    if (it == sectionMap.end() || it->second.mapSyms.empty())
+    if (it == sectionMap.end())
       continue;
-    ArrayRef<MapSym> mapSyms = it->second.mapSyms;
-    ArrayRef<uint8_t> content = isec->content();
-    if (!content.data())
-      continue;
-    for (size_t codeSym = 0; codeSym < mapSyms.size(); codeSym += 2) {
-      size_t dataSym = codeSym + 1;
-      uint64_t off = mapSyms[codeSym].value;
-      uint64_t limit = content.size();
-      if (dataSym != mapSyms.size())
-        limit = std::min(limit, mapSyms[dataSym].value);
-
-      while (off < limit) {
-        uint64_t startAddr = isec->getVA(off);
-        if (uint64_t patcheeOffset =
-                scanCortexA53Errata843419(isec, content.data(), off, limit))
-          out.push_back({uint32_t(i), startAddr, patcheeOffset});
-      }
-    }
+    forEachCodeRange(
+        *isec, it->second.mapSyms,
+        [&](ArrayRef<uint8_t> content, uint64_t &off, uint64_t limit) {
+          uint64_t startAddr = isec->getVA(off);
+          if (uint64_t patcheeOffset =
+                  scanCortexA53Errata843419(isec, content.data(), off, limit))
+            out.push_back({uint32_t(i), startAddr, patcheeOffset});
+        });
   }
 }
 
@@ -641,14 +627,10 @@ bool AArch64Err843419Patcher::createFixes() {
   };
   constexpr size_t chunkSize = 512;
   SmallVector<Chunk, 0> chunks;
-  for (OutputSection *os : ctx.outputSections) {
-    if (!(os->flags & SHF_ALLOC) || !(os->flags & SHF_EXECINSTR))
-      continue;
-    for (LayoutCommand &isd : os->commands)
-      if (isd.isInput())
-        for (size_t b = 0, n = isd.sections.size(); b < n; b += chunkSize)
-          chunks.push_back({&isd, b, std::min(b + chunkSize, n), {}});
-  }
+  forEachInputSectionDescription(ctx, [&](OutputSection *, LayoutCommand *isd) {
+    for (size_t b = 0, n = isd->sections.size(); b < n; b += chunkSize)
+      chunks.push_back({isd, b, std::min(b + chunkSize, n), {}});
+  });
   parallelFor(ctx, 0, chunks.size(), [&](size_t c) {
     scan(*chunks[c].isd, chunks[c].begin, chunks[c].end, chunks[c].matches);
   });
