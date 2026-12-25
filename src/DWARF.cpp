@@ -518,14 +518,13 @@ const DWARFAbbreviationDeclarationSet *DWARFUnit::getAbbreviations() const {
 static LLVM_ATTRIBUTE_ALWAYS_INLINE bool
 extractFast(const DWARFUnit &u, uint64_t *offsetPtr,
             const DWARFDataExtractor &debugInfoData, uint64_t uEndOffset,
-            bool warn, const DWARFAbbreviationDeclaration *&abbrevDecl) {
+            const DWARFAbbreviationDeclaration *&abbrevDecl) {
   uint64_t offset = *offsetPtr;
   if (LLVM_UNLIKELY(offset >= uEndOffset)) {
-    if (warn)
-      u.Context->warn(format("DWARF unit from offset 0x%8.8" PRIx64 " incl. "
-                             "to offset 0x%8.8" PRIx64 " excl. "
-                             "tries to read DIEs at offset 0x%8.8" PRIx64,
-                             u.Offset, uEndOffset, offset));
+    u.Context->warn(format("DWARF unit from offset 0x%8.8" PRIx64 " incl. "
+                           "to offset 0x%8.8" PRIx64 " excl. "
+                           "tries to read DIEs at offset 0x%8.8" PRIx64,
+                           u.Offset, uEndOffset, offset));
     return false;
   }
   const uint8_t *begin =
@@ -543,23 +542,20 @@ extractFast(const DWARFUnit &u, uint64_t *offsetPtr,
   }
   const DWARFAbbreviationDeclarationSet *abbrevSet = u.getAbbreviations();
   if (LLVM_UNLIKELY(!abbrevSet)) {
-    if (warn)
-      u.Context->warn(
-          format("DWARF unit at offset 0x%8.8" PRIx64 " "
-                 "contains invalid abbreviation set offset 0x%" PRIx64,
-                 u.Offset, u.AbbrOffset));
+    u.Context->warn(
+        format("DWARF unit at offset 0x%8.8" PRIx64 " "
+               "contains invalid abbreviation set offset 0x%" PRIx64,
+               u.Offset, u.AbbrOffset));
     *offsetPtr = offset;
     return false;
   }
   abbrevDecl = abbrevSet->getAbbreviationDeclaration(abbrCode);
   if (LLVM_UNLIKELY(!abbrevDecl)) {
-    if (warn)
-      u.Context->warn(format("DWARF unit at offset 0x%8.8" PRIx64 " "
-                             "contains invalid abbreviation %" PRIu64 " at "
-                             "offset 0x%8.8" PRIx64
-                             ", valid abbreviations are %s",
-                             u.Offset, abbrCode, *offsetPtr,
-                             abbrevSet->getCodeRange().c_str()));
+    u.Context->warn(format(
+        "DWARF unit at offset 0x%8.8" PRIx64 " "
+        "contains invalid abbreviation %" PRIu64 " at "
+        "offset 0x%8.8" PRIx64 ", valid abbreviations are %s",
+        u.Offset, abbrCode, *offsetPtr, abbrevSet->getCodeRange().c_str()));
     *offsetPtr = offset;
     return false;
   }
@@ -573,11 +569,10 @@ extractFast(const DWARFUnit &u, uint64_t *offsetPtr,
       *offsetPtr += spec.ByteSize;
     } else if (!DWARFFormValue::skipValue(spec.Form, debugInfoData, offsetPtr,
                                           u.FormParams)) {
-      if (warn)
-        u.Context->warn(format(
-            "DWARF unit at offset 0x%8.8" PRIx64 " "
-            "contains invalid FORM_* 0x%" PRIx16 " at offset 0x%8.8" PRIx64,
-            u.Offset, uint16_t(spec.Form), *offsetPtr));
+      u.Context->warn(format("DWARF unit at offset 0x%8.8" PRIx64 " "
+                             "contains invalid FORM_* 0x%" PRIx16
+                             " at offset 0x%8.8" PRIx64,
+                             u.Offset, uint16_t(spec.Form), *offsetPtr));
       *offsetPtr = offset;
       return false;
     }
@@ -585,55 +580,24 @@ extractFast(const DWARFUnit &u, uint64_t *offsetPtr,
   return true;
 }
 
-// Returns what Dies.size() would be; visit() runs at each Dies.push_back().
-template <class V>
-uint32_t DWARFUnit::extractDIEsToVector(bool appendCUDie, bool appendNonCUDies,
-                                        bool warn, V &&visit) {
-  uint32_t numDies = appendCUDie ? 0 : 1;
-  if (!appendCUDie && !appendNonCUDies)
-    return numDies;
-  uint64_t dieOffset = Offset + Size;
+template <class V> void DWARFUnit::forEachDie(V &&visit) {
+  if (!UnitDie)
+    return;
+  uint64_t dieOffset = UnitDie.Offset;
   uint64_t nextCUOffset = getNextUnitOffset();
   DWARFDataExtractor debugInfoData = getDebugInfoExtractor();
-  // Parents.size() of the LLVM loop.
-  int64_t parents = appendCUDie ? 1 : 2;
-  bool isCUDie = true;
+  int64_t depth = 0;
   do {
-    uint64_t offset = dieOffset;
-    const DWARFAbbreviationDeclaration *abbrDecl;
-    if (!extractFast(*this, &dieOffset, debugInfoData, nextCUOffset, warn,
-                     abbrDecl))
-      break;
-    if (isCUDie) {
-      if (appendCUDie) {
-        UnitDieAbbrev = abbrDecl;
-        visit(DWARFDie{this, offset, abbrDecl});
-        ++numDies;
-      }
-      if (!appendNonCUDies)
-        break;
-    } else {
-      visit(DWARFDie{this, offset, abbrDecl});
-      ++numDies;
-    }
-    if (abbrDecl) {
-      if (abbrDecl->HasChildren) {
-        if (appendCUDie || !isCUDie)
-          ++parents;
-      } else if (isCUDie) {
-        break;
-      }
-    } else {
-      --parents;
-    }
-    isCUDie = false;
-  } while (parents > 1);
-  return numDies;
-}
-
-void DWARFUnit::extractDIEsIfNeeded(bool cuDieOnly) {
-  if (Error e = tryExtractDIEsIfNeeded(cuDieOnly))
-    Context->recoverableError(std::move(e.msg));
+    DWARFDie die{this, dieOffset};
+    if (!extractFast(*this, &dieOffset, debugInfoData, nextCUOffset,
+                     die.AbbrevDecl))
+      return;
+    visit(die);
+    if (!die.AbbrevDecl)
+      --depth;
+    else if (die.AbbrevDecl->HasChildren)
+      ++depth;
+  } while (depth > 0);
 }
 
 // Checks the contribution whose entries start at `offset`:
@@ -666,20 +630,16 @@ static Error checkStringOffsetsTable(const DWARFDataExtractor &da,
   return Error::success();
 }
 
-Error DWARFUnit::tryExtractDIEsIfNeeded(bool cuDieOnly) {
-  if ((cuDieOnly && NumDies != 0) || NumDies > 1)
+Error DWARFUnit::tryExtractUnitDIE() {
+  if (UnitDie)
     return Error::success();
-  if (NumDies == 1 && !(UnitDieAbbrev && UnitDieAbbrev->HasChildren))
-    return Error::success();
-
-  bool hasCUDie = NumDies != 0;
-  NumDies =
-      extractDIEsToVector(!hasCUDie, !cuDieOnly, true, [](const DWARFDie &) {});
-
-  if (NumDies == 0 || hasCUDie)
+  DWARFDie unitDie{this, Offset + Size};
+  uint64_t offset = unitDie.Offset;
+  if (!extractFast(*this, &offset, getDebugInfoExtractor(), getNextUnitOffset(),
+                   unitDie.AbbrevDecl))
     return Error::success();
 
-  DWARFDie unitDie{this, Offset + Size, UnitDieAbbrev};
+  UnitDie = unitDie;
   AddrOffsetSectionBase = toSectionOffset(unitDie.find(DW_AT_addr_base));
   if (!AddrOffsetSectionBase)
     AddrOffsetSectionBase = toSectionOffset(unitDie.find(DW_AT_GNU_addr_base));
@@ -705,16 +665,9 @@ Error DWARFUnit::tryExtractDIEsIfNeeded(bool cuDieOnly) {
 }
 
 DWARFDie DWARFUnit::getUnitDIE() {
-  extractDIEsIfNeeded(true);
-  if (NumDies == 0)
-    return DWARFDie();
-  return DWARFDie{this, Offset + Size, UnitDieAbbrev};
-}
-
-template <class V> void DWARFUnit::forEachDie(V &&visit) {
-  extractDIEsIfNeeded(false);
-  if (NumDies != 0)
-    extractDIEsToVector(true, NumDies > 1, false, visit);
+  if (Error e = tryExtractUnitDIE())
+    Context->recoverableError(std::move(e.msg));
+  return UnitDie;
 }
 
 std::optional<SectionedAddress>
@@ -1577,7 +1530,9 @@ Error elf::readAddressAreas(DWARFContext &dwarf,
   uint32_t cuIdx = 0;
   DWARFAddressRangesVector ranges;
   for (DWARFUnit *cu : dwarf.compile_units()) {
-    Error e = cu->tryExtractDIEsIfNeeded(false);
+    Error e = cu->tryExtractUnitDIE();
+    // Only for the warnings about malformed DIEs.
+    cu->forEachDie([](const DWARFDie &) {});
     ranges.size = 0;
     if (!e)
       e = cu->collectAddressRanges(ranges);

@@ -231,38 +231,28 @@ void dumpCus(Object &o) {
   printDiags(diags);
 }
 
-// The loop of lld's readAddressAreas, before its InputSection filter.
+// readAddressAreas, and its loop before the filters.
 void dumpRanges(Object &o) {
   Diags diags;
   DWARFContext dwarf(o, diags);
-  uint32_t cuIdx = 0;
-  readCuList(dwarf);
-  ArrayRef<DWARFUnit *> units = dwarf.compile_units();
+  dwarf.compile_units();
+  ArenaVec<AddressEntry> areas;
+  Error areasErr = readAddressAreas(dwarf, areas);
   printDiags(diags);
-  diags.clear();
-  for (DWARFUnit *cu : units) {
+  for (DWARFUnit *cu : dwarf.compile_units()) {
     DWARFAddressRangesVector ranges;
-    Error e = cu->tryExtractDIEsIfNeeded(false);
-    if (!e)
-      e = cu->collectAddressRanges(ranges);
-    printDiags(diags);
-    diags.clear();
-    if (e) {
-      printf("RANGEERR %u %s\n", cuIdx, e.msg.c_str());
-      return;
-    }
+    if (cu->collectAddressRanges(ranges))
+      break;
     for (const DWARFAddressRange &r : ranges) {
       printf("RANGE 0x%08" PRIx64 " 0x%016" PRIx64 " 0x%016" PRIx64,
              cu->Offset, r.LowPC, r.HighPC);
       o.printSection(r.SectionIndex);
       putchar('\n');
     }
-    ++cuIdx;
   }
-  ArenaVec<AddressEntry> areas;
-  Diags diags2;
-  DWARFContext dwarf2(o, diags2);
-  if (!readAddressAreas(dwarf2, areas))
+  if (areasErr)
+    printf("RANGEERR %s\n", areasErr.msg.c_str());
+  else
     printf("AREAS %u\n", areas.size);
 }
 

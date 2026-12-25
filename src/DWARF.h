@@ -339,13 +339,9 @@ class DWARFUnit : public DWARFUnitHeader {
   std::optional<uint64_t> AddrOffsetSectionBase, StrOffsetsBase;
   // The base of DW_FORM_rnglistx, or of DW_AT_ranges before DWARF v5.
   uint64_t RangeSectionBase = 0;
-  // DieArray.size() and DieArray[0] of LLVM's unit; the DIEs are not kept.
-  uint32_t NumDies = 0;
-  const DWARFAbbreviationDeclaration *UnitDieAbbrev = nullptr;
+  // False until it is extracted; the other DIEs are not kept.
+  DWARFDie UnitDie;
 
-  template <class V>
-  uint32_t extractDIEsToVector(bool appendCUDie, bool appendNonCUDies,
-                               bool warn, V &&visit);
   Error extractRangeList(uint64_t offset,
                          std::optional<SectionedAddress> baseAddr,
                          DWARFAddressRangesVector &ranges) const;
@@ -359,12 +355,12 @@ public:
   DWARFDataExtractor getDebugInfoExtractor() const;
   const DWARFAbbreviationDeclarationSet *getAbbreviations() const;
 
-  // Walks the DIEs as DWARFUnit::extractDIEsToVector does, without keeping
-  // them; a malformed DIE ends the walk with a Diag::Warning.
-  Error tryExtractDIEsIfNeeded(bool cuDieOnly);
-  void extractDIEsIfNeeded(bool cuDieOnly);
+  // Extracts the unit DIE and the section bases it gives; a malformed one is a
+  // Diag::Warning at every call and leaves getUnitDIE() null.
+  Error tryExtractUnitDIE();
   DWARFDie getUnitDIE();
-  // Calls visit(DWARFDie) for each DIE of dies(), null entries included.
+  // Calls visit(DWARFDie) for each DIE, null entries included, if the unit DIE
+  // was extracted. A malformed DIE ends the walk with a Diag::Warning.
   template <class V> void forEachDie(V &&visit);
   std::optional<SectionedAddress>
   getAddrOffsetSectionItem(uint32_t index) const;

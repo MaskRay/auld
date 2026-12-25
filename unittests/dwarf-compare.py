@@ -411,7 +411,7 @@ def lld_diag(args):
             else:
                 mine += [('warning' if kind == 'warning' else 'error', (p,)) for p in msg.split('\n')]
         elif l.startswith('RANGEERR '):
-            msg = l.split(' ', 2)[2]
+            msg = l.split(' ', 1)[1]
             mine.append(('ld.lld: warning', (name + ':(.debug_info): ' + msg,)))
     res['gdbwarn'] = (gdb == mine, len(gdb))
     if gdb != mine:
