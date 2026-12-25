@@ -31,6 +31,8 @@
 # LINK: thunk3.o -o %o --section-start=.far=0x10000000 -Ttext=0x210000
 # LINK: thunk4.o -o %o --section-start=.far=0x90000000 -Ttext=0x210000 -Tdata=0x220000
 # LINK: thunk.o -o %o --fix-cortex-a53-843419
+# LINK: thunk.o -o %o -z ifunc-noplt
+# LINK: thunk.o -o %o -z retpolineplt -z force-ibt
 #--- range.s
 .globl _start
 _start:

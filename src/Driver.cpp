@@ -1557,10 +1557,6 @@ static void setConfigs(Ctx &ctx, opt::InputArgList &args) {
   ctx.arg.isPic = ctx.arg.pie || ctx.arg.shared;
   ctx.arg.picThunk = args.hasArg(OPT_pic_veneer) || ctx.arg.isPic;
   ctx.arg.wordsize = ctx.arg.is64 ? 8 : 4;
-  // x86 features, ignored elsewhere.
-  const bool x86 = m == EM_386 || m == EM_IAMCU || m == EM_X86_64;
-  ctx.arg.zIfuncNoplt &= x86;
-  ctx.arg.zRetpolineplt &= x86;
 
   // ELF defines two different ways to store relocation addends as shown below:
   // Rel: Addends are stored to the location where relocations are applied.
@@ -2824,6 +2820,12 @@ void LinkerDriver::link(opt::InputArgList &args) {
                                       : StringRef("the input files"));
     return;
   }
+
+  // x86 features, ignored elsewhere.
+  const bool x86 =
+      is_contained({EM_386, EM_IAMCU, EM_X86_64}, unsigned(ctx.arg.emachine));
+  ctx.arg.zIfuncNoplt &= x86;
+  ctx.arg.zRetpolineplt &= x86;
 
   // Create dynamic sections for dynamic linking and static PIE.
   ctx.hasDynsym = !ctx.sharedFiles.empty() || ctx.arg.isPic;
