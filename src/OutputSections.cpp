@@ -428,21 +428,6 @@ static void discardEhDependents(Ctx &ctx) {
           d->markDead();
 }
 
-// Where lld places the synthetic .eh_frame under --emit-relocs: at the first
-// relocation section of an input .eh_frame, even a dead one (--gc-sections).
-// {source, section index}; source SIZE_MAX if there is none.
-static std::pair<size_t, uint32_t> findFirstEhRelSection(Ctx &ctx) {
-  for (size_t i = 0, e = ctx.objectFiles.size(); i != e; ++i) {
-    uint32_t idx = 0;
-    for (EhInputSection *eh : ctx.objectFiles[i]->ehSections)
-      if (eh->relSecIdx && (!idx || eh->relSecIdx < idx))
-        idx = eh->relSecIdx;
-    if (idx)
-      return {i + 1, idx};
-  }
-  return {SIZE_MAX, 0};
-}
-
 // lld's serial loop, for -r, --emit-relocs and --unique: a relocation section
 // is placed by the output section of the section it applies to.
 static void addOrphanSectionsSerial(Ctx &ctx) {
@@ -534,18 +519,8 @@ static void addOrphanSectionsSerial(Ctx &ctx) {
     placed.push_back(s);
   };
 
-  size_t ehSource = SIZE_MAX;
-  uint32_t ehIdx = 0;
-  if (ctx.arg.copyRelocs)
-    std::tie(ehSource, ehIdx) = findFirstEhRelSection(ctx);
-
   for (size_t source = 0, e = sources.size(); source != e; ++source)
-    sources.forEach(source, [&](InputSection *isec, uint32_t idx) {
-      if (LLVM_UNLIKELY(source > ehSource ||
-                        (source == ehSource && idx >= ehIdx))) {
-        add(ctx.in.ehFrame);
-        ehSource = SIZE_MAX;
-      }
+    sources.forEach(source, [&](InputSection *isec, uint32_t) {
       if (isStripped(ctx, *isec))
         return;
       // In -r links, SHF_LINK_ORDER sections are added while adding their
@@ -553,10 +528,11 @@ static void addOrphanSectionsSerial(Ctx &ctx) {
       if (relocatable && (isec->flags & SHF_LINK_ORDER))
         return;
       // Ensure the output section for .text.foo is created before the
-      // output section for .rela.text.foo.
-      if (InputSection *relocated = isec->getRelocatedSection();
-          relocated && relocated->kind != InputSection::EHFrame)
-        add(relocated);
+      // output section for .rela.text.foo. The synthetic .eh_frame stands for
+      // the input ones, also if this relocation section is dead.
+      if (InputSection *relocated = isec->getRelocatedSection())
+        add(relocated->kind == InputSection::EHFrame ? ctx.in.ehFrame
+                                                     : relocated);
       add(isec);
       if (relocatable)
         for (InputSection *depSec : isec->dependentSections())

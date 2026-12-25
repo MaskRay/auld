@@ -783,6 +783,10 @@ void elf::dropDeadSections(Ctx &ctx) {
       InputSection *s = secs[i];
       if (!s || s == discarded || s->isLive())
         continue;
+      // Even a dead .rela.eh_frame tells addOrphanSections where .eh_frame is.
+      if (isStaticRelSecType(s->type) &&
+          s->getRelocatedSection()->kind == InputSection::EHFrame)
+        continue;
       // A live SHF_LINK_ORDER section may link to it: the error names it.
       bool named = false;
       for (InputSection *d : s->dependentSections())
