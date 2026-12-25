@@ -115,7 +115,7 @@ struct Thunk {
   bool isPPC32() const { return kind >= PPC32PltCallStub; }
   uint32_t size();
   void writeTo(uint8_t *buf);
-  void writeARMLong(uint8_t *buf);
+  void writeLong(uint8_t *buf, uint64_t s);
   void writePPC32(uint8_t *buf);
   void writePPC64(uint8_t *buf);
   void addSymbols();
@@ -174,35 +174,143 @@ struct KindInfo {
   uint8_t dataOff = 0;
   // Where the long form of a Thumb thunk switches to ARM; 0 if it does not.
   uint8_t armOff = 0;
+  // The long form of an AArch64 or ARM thunk, up to a 0: words, or halfwords
+  // in Thumb state. The literal words at dataOff are left out.
+  uint32_t insns[10] = {};
+  // The relocations of the long form, whose value is S, or S - P - pcBias if
+  // that is not 0.
+  struct {
+    uint8_t offset;
+    uint16_t type;
+  } relocs[4] = {};
+  uint8_t pcBias = 0;
 };
 } // namespace
 
 // Indexed by Thunk::Kind, without PPC32's.
+// clang-format off
 static constexpr KindInfo kinds[] = {
-    {"__AArch64AbsLongThunk_", 16, 8},
-    {"__AArch64AbsXOLongThunk_", 20},
-    {"__AArch64ADRPThunk_", 12},
+    {"__AArch64AbsLongThunk_", 16, 8, 0,
+     {0x58000050,  //     ldr x16, L0
+      0xd61f0200}, //     br  x16
+     {{8, R_AARCH64_ABS64}}}, // L0: .xword S
+    // Compatible with execute-only code.
+    {"__AArch64AbsXOLongThunk_", 20, 0, 0,
+     {0xd2800010,  // movz x16, :abs_g0_nc:S, lsl #0
+      0xf2a00010,  // movk x16, :abs_g1_nc:S, lsl #16
+      0xf2c00010,  // movk x16, :abs_g2_nc:S, lsl #32
+      0xf2e00010,  // movk x16, :abs_g3:S,    lsl #48
+      0xd61f0200}, // br   x16
+     {{0, R_AARCH64_MOVW_UABS_G0_NC},
+      {4, R_AARCH64_MOVW_UABS_G1_NC},
+      {8, R_AARCH64_MOVW_UABS_G2_NC},
+      {12, R_AARCH64_MOVW_UABS_G3}}},
+    // A range of 4 GiB: enough for the small code model, the only one clang
+    // and gcc support for position-independent code.
+    {"__AArch64ADRPThunk_", 12, 0, 0,
+     {0x90000010,  // adrp x16, Dest
+      0x91000210,  // add  x16, x16, :lo12:Dest
+      0xd61f0200}, // br   x16
+     {{0, R_AARCH64_ADR_PREL_PG_HI21}, {4, R_AARCH64_ADD_ABS_LO12_NC}}},
     {"__AArch64BTIThunk_", 8},
     {"__plt_", 20},
     {"__gep_setup_", 32},
     {"__toc_save_", 32},
     {"__long_branch_", 32},
-    {"__ARMv7ABSLongThunk_", 12},
-    {"__ARMV7PILongThunk_", 16},
-    {"__ARMv5LongLdrPcThunk_", 8, 4},
-    {"__ARMv4PILongBXThunk_", 16, 12},
-    {"__ARMv4PILongThunk_", 12, 8},
-    {"__ARMv4ABSLongBXThunk_", 12, 8},
-    {"__Thumbv7ABSLongThunk_", 10},
-    {"__ThumbV7PILongThunk_", 12},
-    {"__Thumbv6MABSLongThunk_", 12, 8},
-    {"__Thumbv6MABSXOLongThunk_", 20},
-    {"__Thumbv6MPILongThunk_", 16, 12},
-    {"__Thumbv4PILongBXThunk_", 16, 12, 4},
-    {"__Thumbv4PILongThunk_", 20, 16, 4},
-    {"__Thumbv4ABSLongBXThunk_", 12, 8, 4},
-    {"__Thumbv4ABSLongThunk_", 16, 12, 4},
+    {"__ARMv7ABSLongThunk_", 12, 0, 0,
+     {0xe300c000,  // movw ip,:lower16:S
+      0xe340c000,  // movt ip,:upper16:S
+      0xe12fff1c}, // bx   ip
+     {{0, R_ARM_MOVW_ABS_NC}, {4, R_ARM_MOVT_ABS}}},
+    {"__ARMV7PILongThunk_", 16, 0, 0,
+     {0xe30fcff0,  // P:  movw ip,:lower16:S - (P + (L1-P) + 8)
+      0xe340c000,  //     movt ip,:upper16:S - (P + (L1-P) + 8)
+      0xe08cc00f,  // L1: add  ip, ip, pc
+      0xe12fff1c}, //     bx   ip
+     {{0, R_ARM_MOVW_PREL_NC}, {4, R_ARM_MOVT_PREL}}, 16},
+    {"__ARMv5LongLdrPcThunk_", 8, 4, 0,
+     {0xe51ff004}, // ldr pc, [pc,#-4] ; L1
+     {{4, R_ARM_ABS32}}}, // L1: .word S
+    {"__ARMv4PILongBXThunk_", 16, 12, 0,
+     {0xe59fc004,  // P:  ldr ip, [pc,#4] ; L2
+      0xe08fc00c,  // L1: add ip, pc, ip
+      0xe12fff1c}, //     bx ip
+     {{12, R_ARM_REL32}}, 12}, // L2: .word S - (P + (L1 - P) + 8)
+    {"__ARMv4PILongThunk_", 12, 8, 0,
+     {0xe59fc000,  // P:  ldr ip, [pc] ; L2
+      0xe08ff00c}, // L1: add pc, pc, r12
+     {{8, R_ARM_REL32}}, 12}, // L2: .word S - (P + (L1 - P) + 8)
+    {"__ARMv4ABSLongBXThunk_", 12, 8, 0,
+     {0xe59fc000,  // ldr r12, [pc] ; L1
+      0xe12fff1c}, // bx r12
+     {{8, R_ARM_ABS32}}}, // L1: .word S
+    {"__Thumbv7ABSLongThunk_", 10, 0, 0,
+     {0xf240, 0x0c00, // movw ip, :lower16:S
+      0xf2c0, 0x0c00, // movt ip, :upper16:S
+      0x4760},        // bx   ip
+     {{0, R_ARM_THM_MOVW_ABS_NC}, {4, R_ARM_THM_MOVT_ABS}}},
+    {"__ThumbV7PILongThunk_", 12, 0, 0,
+     {0xf64f, 0x7cf4, // P:  movw ip,:lower16:S - (P + (L1-P) + 4)
+      0xf2c0, 0x0c00, //     movt ip,:upper16:S - (P + (L1-P) + 4)
+      0x44fc,         // L1: add  ip, pc
+      0x4760},        //     bx   ip
+     {{0, R_ARM_THM_MOVW_PREL_NC}, {4, R_ARM_THM_MOVT_PREL}}, 12},
+    // Most Thumb instructions cannot access the high registers r8 - r15. As
+    // the only register we can corrupt is r12 we must instead spill a low
+    // register to the stack to use as a scratch register. We push r1 even
+    // though we don't need to get some space to use for the return address.
+    {"__Thumbv6MABSLongThunk_", 12, 8, 0,
+     {0xb403,  // push {r0, r1} ; Obtain scratch registers
+      0x4801,  // ldr r0, [pc, #4] ; L1
+      0x9001,  // str r0, [sp, #4] ; SP + 4 = S
+      0xbd01}, // pop {r0, pc} ; restore r0 and branch
+     {{8, R_ARM_ABS32}}}, // L1: .word S
+    {"__Thumbv6MABSXOLongThunk_", 20, 0, 0,
+     {0xb403,  // push {r0, r1} ; Obtain scratch registers
+      0x2000,  // movs r0, :upper8_15:S
+      0x0200,  // lsls r0, r0, #8
+      0x3000,  // adds r0, :upper0_7:S
+      0x0200,  // lsls r0, r0, #8
+      0x3000,  // adds r0, :lower8_15:S
+      0x0200,  // lsls r0, r0, #8
+      0x3000,  // adds r0, :lower0_7:S
+      0x9001,  // str r0, [sp, #4] ; SP + 4 = S
+      0xbd01}, // pop {r0, pc} ; restore r0 and branch
+     {{2, R_ARM_THM_ALU_ABS_G3},
+      {6, R_ARM_THM_ALU_ABS_G2_NC},
+      {10, R_ARM_THM_ALU_ABS_G1_NC},
+      {14, R_ARM_THM_ALU_ABS_G0_NC}}},
+    {"__Thumbv6MPILongThunk_", 16, 12, 0,
+     {0xb401,  // P:  push {r0}        ; scratch register
+      0x4802,  //     ldr r0, [pc, #8] ; L2
+      0x4684,  //     mov ip, r0       ; high to low
+      0xbc01,  //     pop {r0}         ; restore scratch
+      0x44e7,  // L1: add pc, ip       ; transfer control
+      0x46c0}, //     nop              ; pad to 4 bytes
+     {{12, R_ARM_REL32}}, 12}, // L2: .word S - (P + (L1 - P) + 4)
+    // "bx pc; b #-6" is the sequence that Arm recommends.
+    {"__Thumbv4PILongBXThunk_", 16, 12, 4,
+     {0x4778, 0xe7fd, // P:  bx pc; b #-6
+      0xe59fc000,     //     ldr r12, [pc] ; L2
+      0xe08cf00f},    // L1: add pc, r12, pc
+     {{12, R_ARM_REL32}}, 16}, // L2: .word S - (P + (L1 - P) + 8)
+    {"__Thumbv4PILongThunk_", 20, 16, 4,
+     {0x4778, 0xe7fd, // P:  bx pc; b #-6
+      0xe59fc004,     //     ldr ip, [pc,#4] ; L2
+      0xe08fc00c,     // L1: add ip, pc, ip
+      0xe12fff1c},    //     bx ip
+     {{16, R_ARM_REL32}}, 16}, // L2: .word S - (P + (L1 - P) + 8)
+    {"__Thumbv4ABSLongBXThunk_", 12, 8, 4,
+     {0x4778, 0xe7fd, // bx pc; b #-6
+      0xe51ff004},    // ldr pc, [pc, #-4] ; L1
+     {{8, R_ARM_ABS32}}}, // L1: .word S
+    {"__Thumbv4ABSLongThunk_", 16, 12, 4,
+     {0x4778, 0xe7fd, // bx pc; b #-6
+      0xe59fc000,     // ldr r12, [pc] ; L1
+      0xe12fff1c},    // bx r12
+     {{12, R_ARM_ABS32}}}, // L1: .word S
 };
+// clang-format on
 
 uint32_t Thunk::size() {
   if (isPPC32())
@@ -341,147 +449,30 @@ bool Thunk::isCompatibleWith(const InputSection &isec, uint32_t type,
   return true;
 }
 
-void Thunk::writeARMLong(uint8_t *buf) {
-  const TargetInfo &target = *ctx.target;
-  auto reloc = [&](uint64_t off, uint32_t type, uint64_t val) {
-    target.relocateNoSym(*tsec, offset + off, buf + off, type, val);
-  };
-  uint64_t s = getARMThunkDestVA(ctx, destination);
-  uint64_t p = getThunkTargetSym()->getVA(ctx) & ~uint64_t(1);
-  switch (kind) {
-  case ARMV7ABSLong:
-    write32(ctx, buf + 0, 0xe300c000); // movw ip,:lower16:S
-    write32(ctx, buf + 4, 0xe340c000); // movt ip,:upper16:S
-    write32(ctx, buf + 8, 0xe12fff1c); // bx   ip
-    reloc(0, R_ARM_MOVW_ABS_NC, s);
-    reloc(4, R_ARM_MOVT_ABS, s);
-    break;
-  case ARMV7PILong:
-    write32(ctx, buf + 0,
-            0xe30fcff0); // P:  movw ip,:lower16:S - (P + (L1-P) + 8)
-    write32(ctx, buf + 4,
-            0xe340c000); //     movt ip,:upper16:S - (P + (L1-P) + 8)
-    write32(ctx, buf + 8, 0xe08cc00f);  // L1: add  ip, ip, pc
-    write32(ctx, buf + 12, 0xe12fff1c); //     bx   ip
-    reloc(0, R_ARM_MOVW_PREL_NC, s - p - 16);
-    reloc(4, R_ARM_MOVT_PREL, s - p - 16);
-    break;
-  case ThumbV7ABSLong:
-    write16(ctx, buf + 0, 0xf240); // movw ip, :lower16:S
-    write16(ctx, buf + 2, 0x0c00);
-    write16(ctx, buf + 4, 0xf2c0); // movt ip, :upper16:S
-    write16(ctx, buf + 6, 0x0c00);
-    write16(ctx, buf + 8, 0x4760); // bx   ip
-    reloc(0, R_ARM_THM_MOVW_ABS_NC, s);
-    reloc(4, R_ARM_THM_MOVT_ABS, s);
-    break;
-  case ThumbV7PILong:
-    write16(ctx, buf + 0, 0xf64f); // P:  movw ip,:lower16:S - (P + (L1-P) + 4)
-    write16(ctx, buf + 2, 0x7cf4);
-    write16(ctx, buf + 4, 0xf2c0); //     movt ip,:upper16:S - (P + (L1-P) + 4)
-    write16(ctx, buf + 6, 0x0c00);
-    write16(ctx, buf + 8, 0x44fc);  // L1: add  ip, pc
-    write16(ctx, buf + 10, 0x4760); //     bx   ip
-    reloc(0, R_ARM_THM_MOVW_PREL_NC, s - p - 12);
-    reloc(4, R_ARM_THM_MOVT_PREL, s - p - 12);
-    break;
-  case ThumbV6MABSLong:
-    // Most Thumb instructions cannot access the high registers r8 - r15. As
-    // the only register we can corrupt is r12 we must instead spill a low
-    // register to the stack to use as a scratch register. We push r1 even
-    // though we don't need to get some space to use for the return address.
-    write16(ctx, buf + 0, 0xb403); // push {r0, r1} ; Obtain scratch registers
-    write16(ctx, buf + 2, 0x4801); // ldr r0, [pc, #4] ; L1
-    write16(ctx, buf + 4, 0x9001); // str r0, [sp, #4] ; SP + 4 = S
-    write16(ctx, buf + 6, 0xbd01); // pop {r0, pc} ; restore r0 and branch
-    write32(ctx, buf + 8, 0x00000000); // L1: .word S
-    reloc(8, R_ARM_ABS32, s);
-    break;
-  case ThumbV6MABSXOLong:
-    write16(ctx, buf + 0, 0xb403);  // push {r0, r1} ; Obtain scratch registers
-    write16(ctx, buf + 2, 0x2000);  // movs r0, :upper8_15:S
-    write16(ctx, buf + 4, 0x0200);  // lsls r0, r0, #8
-    write16(ctx, buf + 6, 0x3000);  // adds r0, :upper0_7:S
-    write16(ctx, buf + 8, 0x0200);  // lsls r0, r0, #8
-    write16(ctx, buf + 10, 0x3000); // adds r0, :lower8_15:S
-    write16(ctx, buf + 12, 0x0200); // lsls r0, r0, #8
-    write16(ctx, buf + 14, 0x3000); // adds r0, :lower0_7:S
-    write16(ctx, buf + 16, 0x9001); // str r0, [sp, #4] ; SP + 4 = S
-    write16(ctx, buf + 18, 0xbd01); // pop {r0, pc} ; restore r0 and branch
-    reloc(2, R_ARM_THM_ALU_ABS_G3, s);
-    reloc(6, R_ARM_THM_ALU_ABS_G2_NC, s);
-    reloc(10, R_ARM_THM_ALU_ABS_G1_NC, s);
-    reloc(14, R_ARM_THM_ALU_ABS_G0_NC, s);
-    break;
-  case ThumbV6MPILong:
-    write16(ctx, buf + 0, 0xb401);  // P:  push {r0}        ; scratch register
-    write16(ctx, buf + 2, 0x4802);  //     ldr r0, [pc, #8] ; L2
-    write16(ctx, buf + 4, 0x4684);  //     mov ip, r0       ; high to low
-    write16(ctx, buf + 6, 0xbc01);  //     pop {r0}         ; restore scratch
-    write16(ctx, buf + 8, 0x44e7);  // L1: add pc, ip       ; transfer control
-    write16(ctx, buf + 10, 0x46c0); //     nop              ; pad to 4 bytes
-    write32(ctx, buf + 12, 0x00000000); // L2: .word S - (P + (L1 - P) + 4)
-    reloc(12, R_ARM_REL32, s - p - 12);
-    break;
-  case ARMV5LongLdrPc:
-    write32(ctx, buf + 0, 0xe51ff004); // ldr pc, [pc,#-4] ; L1
-    write32(ctx, buf + 4, 0x00000000); // L1: .word S
-    reloc(4, R_ARM_ABS32, s);
-    break;
-  case ARMV4ABSLongBX:
-    write32(ctx, buf + 0, 0xe59fc000); // ldr r12, [pc] ; L1
-    write32(ctx, buf + 4, 0xe12fff1c); // bx r12
-    write32(ctx, buf + 8, 0x00000000); // L1: .word S
-    reloc(8, R_ARM_ABS32, s);
-    break;
-  case ThumbV4ABSLongBX:
-    write16(ctx, buf + 0, 0x4778);     // bx pc
-    write16(ctx, buf + 2, 0xe7fd);     // b #-6 ; Arm recommended sequence
-    write32(ctx, buf + 4, 0xe51ff004); // ldr pc, [pc, #-4] ; L1
-    write32(ctx, buf + 8, 0x00000000); // L1: .word S
-    reloc(8, R_ARM_ABS32, s);
-    break;
-  case ThumbV4ABSLong:
-    write16(ctx, buf + 0, 0x4778);      // bx pc
-    write16(ctx, buf + 2, 0xe7fd);      // b #-6 ; Arm recommended sequence
-    write32(ctx, buf + 4, 0xe59fc000);  // ldr r12, [pc] ; L1
-    write32(ctx, buf + 8, 0xe12fff1c);  // bx r12
-    write32(ctx, buf + 12, 0x00000000); // L1: .word S
-    reloc(12, R_ARM_ABS32, s);
-    break;
-  case ARMV4PILongBX:
-    write32(ctx, buf + 0, 0xe59fc004);  // P:  ldr ip, [pc,#4] ; L2
-    write32(ctx, buf + 4, 0xe08fc00c);  // L1: add ip, pc, ip
-    write32(ctx, buf + 8, 0xe12fff1c);  //     bx ip
-    write32(ctx, buf + 12, 0x00000000); // L2: .word S - (P + (L1 - P) + 8)
-    reloc(12, R_ARM_REL32, s - p - 12);
-    break;
-  case ARMV4PILong:
-    write32(ctx, buf + 0, 0xe59fc000); // P:  ldr ip, [pc] ; L2
-    write32(ctx, buf + 4, 0xe08ff00c); // L1: add pc, pc, r12
-    write32(ctx, buf + 8, 0x00000000); // L2: .word S - (P + (L1 - P) + 8)
-    reloc(8, R_ARM_REL32, s - p - 12);
-    break;
-  case ThumbV4PILongBX:
-    write16(ctx, buf + 0, 0x4778);      // P:  bx pc
-    write16(ctx, buf + 2, 0xe7fd);      //     b #-6 ; Arm recommended sequence
-    write32(ctx, buf + 4, 0xe59fc000);  //     ldr r12, [pc] ; L2
-    write32(ctx, buf + 8, 0xe08cf00f);  // L1: add pc, r12, pc
-    write32(ctx, buf + 12, 0x00000000); // L2: .word S - (P + (L1 - P) + 8)
-    reloc(12, R_ARM_REL32, s - p - 16);
-    break;
-  case ThumbV4PILong:
-    write16(ctx, buf + 0, 0x4778);      // P:  bx pc
-    write16(ctx, buf + 2, 0xe7fd);      //     b #-6 ; Arm recommended sequence
-    write32(ctx, buf + 4, 0xe59fc004);  //     ldr ip, [pc,#4] ; L2
-    write32(ctx, buf + 8, 0xe08fc00c);  // L1: add ip, pc, ip
-    write32(ctx, buf + 12, 0xe12fff1c); //     bx ip
-    write32(ctx, buf + 16, 0x00000000); // L2: .word S - (P + (L1 - P) + 8)
-    reloc(16, R_ARM_REL32, s - p - 16);
-    break;
-  default:
-    llvm_unreachable("not an ARM thunk");
+// Writes the long form of an AArch64 or ARM thunk to `s`.
+void Thunk::writeLong(uint8_t *buf, uint64_t s) {
+  const KindInfo &k = kinds[kind];
+  const uint64_t p = getThunkTargetSym()->getVA(ctx) & ~uint64_t(1);
+  const uint32_t thumbEnd = !isThumb() ? 0 : k.armOff ? k.armOff : k.longSize;
+  uint32_t off = 0;
+  for (uint32_t insn : k.insns) {
+    if (!insn)
+      break;
+    if (off < thumbEnd)
+      write16(ctx, buf + off, insn);
+    else if (isARM() || isThumb())
+      write32(ctx, buf + off, insn);
+    else
+      write32le(buf + off, insn);
+    off += off < thumbEnd ? 2 : 4;
   }
+  const uint64_t val = k.pcBias ? s - p - k.pcBias : s;
+  for (auto [off, type] : k.relocs)
+    if (type)
+      ctx.target->relocateNoSym(*tsec, offset + off, buf + off, type,
+                                type == R_AARCH64_ADR_PREL_PG_HI21
+                                    ? getAArch64Page(s) - getAArch64Page(p)
+                                    : val);
 }
 
 // The .got.plt (.plt) slot of a PLT entry, or the .igot.plt slot of an
@@ -529,9 +520,9 @@ void Thunk::writeTo(uint8_t *buf) {
   if (isPPC64())
     return writePPC64(buf);
   if (isARM() || isThumb()) {
-    if (!getMayUseShortThunk())
-      return writeARMLong(buf);
     uint64_t s = getARMThunkDestVA(ctx, destination);
+    if (!getMayUseShortThunk())
+      return writeLong(buf, s);
     uint64_t p = getThunkTargetSym()->getVA(ctx);
     if (isARM()) {
       write32(ctx, buf, 0xea000000); // b S
@@ -563,54 +554,7 @@ void Thunk::writeTo(uint8_t *buf) {
   // If mayNeedLandingPad is true then destination is an
   // AArch64BTILandingPadThunk that defines landingPad.
   assert(!mayNeedLandingPad || landingPad != nullptr);
-  uint64_t s = mayNeedLandingPad ? landingPad->getVA(ctx, 0) : getDestVA();
-  switch (kind) {
-  case ABSLong: {
-    const uint8_t data[] = {
-        0x50, 0x00, 0x00, 0x58, //     ldr x16, L0
-        0x00, 0x02, 0x1f, 0xd6, //     br  x16
-        0x00, 0x00, 0x00, 0x00, // L0: .xword S
-        0x00, 0x00, 0x00, 0x00,
-    };
-    memcpy(buf, data, sizeof(data));
-    target.relocateNoSym(*tsec, offset + 8, buf + 8, R_AARCH64_ABS64, s);
-    break;
-  }
-  case ABSXOLong: {
-    // Compatible with execute-only code.
-    const uint8_t data[] = {
-        0x10, 0x00, 0x80, 0xd2, // movz x16, :abs_g0_nc:S, lsl #0
-        0x10, 0x00, 0xa0, 0xf2, // movk x16, :abs_g1_nc:S, lsl #16
-        0x10, 0x00, 0xc0, 0xf2, // movk x16, :abs_g2_nc:S, lsl #32
-        0x10, 0x00, 0xe0, 0xf2, // movk x16, :abs_g3:S,    lsl #48
-        0x00, 0x02, 0x1f, 0xd6, // br   x16
-    };
-    memcpy(buf, data, sizeof(data));
-    const uint32_t types[] = {
-        R_AARCH64_MOVW_UABS_G0_NC, R_AARCH64_MOVW_UABS_G1_NC,
-        R_AARCH64_MOVW_UABS_G2_NC, R_AARCH64_MOVW_UABS_G3};
-    for (unsigned i = 0; i != 4; ++i)
-      target.relocateNoSym(*tsec, offset + 4 * i, buf + 4 * i, types[i], s);
-    break;
-  }
-  case ADRP: {
-    // A range of 4 GiB: enough for the small code model, the only one clang
-    // and gcc support for position-independent code.
-    const uint8_t data[] = {
-        0x10, 0x00, 0x00, 0x90, // adrp x16, Dest
-        0x10, 0x02, 0x00, 0x91, // add  x16, x16, :lo12:Dest
-        0x00, 0x02, 0x1f, 0xd6, // br   x16
-    };
-    memcpy(buf, data, sizeof(data));
-    target.relocateNoSym(*tsec, offset, buf, R_AARCH64_ADR_PREL_PG_HI21,
-                         getAArch64Page(s) - getAArch64Page(p));
-    target.relocateNoSym(*tsec, offset + 4, buf + 4, R_AARCH64_ADD_ABS_LO12_NC,
-                         s);
-    break;
-  }
-  default:
-    break;
-  }
+  writeLong(buf, mayNeedLandingPad ? landingPad->getVA(ctx, 0) : getDestVA());
 }
 
 void elf::writePPC64LoadAndBranch(Ctx &ctx, uint8_t *buf, uint64_t p,
