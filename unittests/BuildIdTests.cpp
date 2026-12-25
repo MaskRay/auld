@@ -63,10 +63,9 @@ static const struct {
      "5a3d88c07626c63bf6e7add9662fe03065e82bdd"},
 };
 
-static std::string tree(Ctx &ctx, ArrayRef<uint8_t> data, size_t hashSize,
-                        HashFn fn) {
+static std::string tree(Ctx &ctx, ArrayRef<uint8_t> data, size_t hashSize) {
   uint8_t out[20];
-  computeHash(ctx, {out, hashSize}, data, fn);
+  computeHash(ctx, {out, hashSize}, data);
   return toHex({out, hashSize});
 }
 
@@ -84,9 +83,9 @@ static void testVectors(Ctx &ctx) {
     uint8_t out[32];
     blake3(out, 32, data);
     CHECK(toHex(out) == c.blake3);
-    CHECK(tree(ctx, data, 8, hashFast) == c.fast);
-    CHECK(tree(ctx, data, 16, hashMd5) == c.md5);
-    CHECK(tree(ctx, data, 20, hashSha1) == c.sha1);
+    CHECK(tree(ctx, data, 8) == c.fast);
+    CHECK(tree(ctx, data, 16) == c.md5);
+    CHECK(tree(ctx, data, 20) == c.sha1);
   }
   uint8_t u[2][16] = {};
   CHECK(!getRandomBytes(u[0], 16) && !getRandomBytes(u[1], 16));
@@ -116,11 +115,7 @@ static MutableArrayRef<uint8_t> findBuildId(MutableArrayRef<uint8_t> file) {
 static void testFile(Ctx &ctx, const char *path,
                      MutableArrayRef<uint8_t> file) {
   MutableArrayRef<uint8_t> id = findBuildId(file);
-  HashFn fn = id.size() == 8    ? hashFast
-              : id.size() == 16 ? hashMd5
-              : id.size() == 20 ? hashSha1
-                                : nullptr;
-  if (!fn) {
+  if (id.size() != 8 && id.size() != 16 && id.size() != 20) {
     fprintf(stderr, "%s: no fast, md5 or sha1 build ID\n", path);
     ++failures;
     return;
@@ -133,7 +128,7 @@ static void testFile(Ctx &ctx, const char *path,
   double best = 1e9;
   for (int i = 0; i != 6; ++i) {
     auto t0 = std::chrono::steady_clock::now();
-    computeHash(ctx, {out, id.size()}, file, fn);
+    computeHash(ctx, {out, id.size()}, file);
     std::chrono::duration<double> d = std::chrono::steady_clock::now() - t0;
     if (i)
       best = std::min(best, d.count());

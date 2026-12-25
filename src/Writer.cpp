@@ -3106,23 +3106,10 @@ void Writer::writeBuildId() {
   uint8_t buildId[20];
   MutableArrayRef<uint8_t> output(buildId, hashSize);
   ArrayRef<uint8_t> input{ctx.bufferStart, size_t(fileSize)};
-  switch (ctx.arg.buildId) {
-  case BuildIdKind::Fast:
-    computeHash(ctx, output, input, hashFast);
-    break;
-  case BuildIdKind::Md5:
-    computeHash(ctx, output, input, hashMd5);
-    break;
-  case BuildIdKind::Sha1:
-    computeHash(ctx, output, input, hashSha1);
-    break;
-  case BuildIdKind::Uuid:
-    if (auto ec = getRandomBytes(buildId, output.size()))
-      ErrAlways(ctx) << "entropy source failure: " << ec.message();
-    break;
-  default:
-    llvm_unreachable("unknown BuildIdKind");
-  }
+  if (ctx.arg.buildId != BuildIdKind::Uuid)
+    computeHash(ctx, output, input);
+  else if (auto ec = getRandomBytes(buildId, output.size()))
+    ErrAlways(ctx) << "entropy source failure: " << ec.message();
   memcpy(hashBuf, buildId, output.size());
 }
 
