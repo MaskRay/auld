@@ -428,8 +428,9 @@ static void discardEhDependents(Ctx &ctx) {
           d->markDead();
 }
 
-// lld's serial loop, for -r, --emit-relocs and --unique: a relocation section
-// is placed by the output section of the section it applies to.
+// lld's serial loop, for -r, --emit-relocs, --unique and --orphan-handling: a
+// relocation section is placed by the output section of the section it applies
+// to, and orphans are recorded in order.
 static void addOrphanSectionsSerial(Ctx &ctx) {
   InputSources sources(ctx);
   LinkerScript &script = *ctx.script;
@@ -627,14 +628,6 @@ static void addOrphanSectionsParallel(Ctx &ctx) {
     }
   addOrphanCommands(ctx, v);
 
-  if (script.hasSectionsCommand &&
-      ctx.arg.orphanHandling != OrphanHandlingPolicy::Place)
-    for (size_t source = 0, e = sources.size(); source != e; ++source)
-      sources.forEach(source, [&](InputSection *sec, uint32_t) {
-        if (isOrphan(sec))
-          script.orphanSections.push_back(sec);
-      });
-
   parallelFor(ctx, 0, sources.size(), [&](size_t source) {
     sources.forEach(source, [&](InputSection *sec, uint32_t) {
       if (!isOrphan(sec))
@@ -648,7 +641,9 @@ static void addOrphanSectionsParallel(Ctx &ctx) {
 }
 
 void elf::addOrphanSections(Ctx &ctx) {
-  if (LLVM_UNLIKELY(ctx.arg.copyRelocs || ctx.arg.unique)) {
+  if (LLVM_UNLIKELY(ctx.arg.copyRelocs || ctx.arg.unique ||
+                    (ctx.script->hasSectionsCommand &&
+                     ctx.arg.orphanHandling != OrphanHandlingPolicy::Place))) {
     if (ctx.arg.copyRelocs)
       discardEhDependents(ctx);
     addOrphanSectionsSerial(ctx);
