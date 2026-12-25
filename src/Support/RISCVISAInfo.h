@@ -1,73 +1,44 @@
 //===- RISCVISAInfo.h - port of llvm::RISCVISAInfo --------------*- C++ -*-===//
 
-// The part of llvm/TargetParser/RISCVISAInfo.h and llvm/Support/RISCVISAUtils.h
-// that merging Tag_RISCV_arch needs: results and error texts equal LLVM's.
+// The part of llvm/TargetParser/RISCVISAInfo.h that merging Tag_RISCV_arch
+// needs: results and error texts equal LLVM's. The functions that LLVM has
+// return an Expected or Error return the message, empty on success.
 #ifndef LLD_ELF_RISCVISAINFO_H
 #define LLD_ELF_RISCVISAINFO_H
 
-#include "Support/Glob.h"
+#include "Support/ADT.h"
+#include <compare>
 #include <map>
-#include <string>
 
 namespace lld::elf {
-namespace RISCVISAUtils {
-constexpr StringRef AllStdExts = "mafdqlcbkjtvph";
+struct RISCVISAInfo {
+  struct Version {
+    unsigned Major = 0, Minor = 0;
+    auto operator<=>(const Version &) const = default;
+  };
+  // The canonical order of extension names.
+  struct CompareExtension {
+    using is_transparent = void;
+    bool operator()(StringRef LHS, StringRef RHS) const;
+  };
 
-/// Represents the major and version number components of a RISC-V extension.
-struct ExtensionVersion {
-  unsigned Major;
-  unsigned Minor;
-};
+  unsigned XLen = 0;
+  std::map<std::string, Version, CompareExtension> Exts;
 
-bool compareExtension(StringRef LHS, StringRef RHS);
-
-/// Helper class for OrderedExtensionMap.
-struct ExtensionComparator {
-  using is_transparent = void;
-
-  bool operator()(StringRef LHS, StringRef RHS) const {
-    return compareExtension(LHS, RHS);
-  }
-};
-
-/// OrderedExtensionMap is std::map, it's specialized to keep entries
-/// in canonical order of extension.
-using OrderedExtensionMap =
-    std::map<std::string, ExtensionVersion, ExtensionComparator>;
-} // namespace RISCVISAUtils
-
-// llvm::Expected<std::unique_ptr<RISCVISAInfo>> becomes Expected<RISCVISAInfo>.
-class RISCVISAInfo {
-public:
-  /// Parse RISC-V ISA info from an arch string that is already in normalized
-  /// form (as defined in the psABI). Unlike parseArchString, this function
-  /// will not error for unrecognized extension names or extension versions.
-  static Expected<RISCVISAInfo> parseNormalizedArchString(StringRef Arch);
-
-  static Expected<RISCVISAInfo>
-  createFromExtMap(unsigned XLen,
-                   const RISCVISAUtils::OrderedExtensionMap &Exts);
-
-  const RISCVISAUtils::OrderedExtensionMap &getExtensions() const {
-    return Exts;
-  }
-
-  unsigned getXLen() const { return XLen; }
-
+  // Parses an arch string in the normalized form that the psABI defines.
+  // Unknown extensions and versions are not an error.
+  std::string parseNormalizedArchString(StringRef Arch);
+  // createFromExtMap: adds what Exts implies, then checks the whole.
+  std::string complete();
   // Like LLVM, ends the process with "LLVM ERROR: Y+E is not supported yet".
   std::string toString() const;
 
 private:
-  RISCVISAInfo(unsigned XLen) : XLen(XLen) {}
-
-  unsigned XLen;
-  RISCVISAUtils::OrderedExtensionMap Exts;
-
-  std::string checkDependency();
-
+  bool has(StringRef Ext) const { return Exts.count(Ext); }
   bool addDefault(StringRef ExtName);
   void updateImplication();
   void updateCombination();
+  std::string checkDependency() const;
 };
 } // namespace lld::elf
 

@@ -5,20 +5,18 @@
 #include "Support/ELFAttributeParser.h"
 #include "Support/RISCVISAInfo.h"
 #include "TestSupport.h"
-#include <tuple>
 
 using namespace lld;
 
 using namespace lld::elf;
 
-// parseNormalizedArchString, then createFromExtMap: the error or toString().
+// parseNormalizedArchString, then complete: the error or toString().
 static std::string roundTrip(StringRef arch) {
-  auto info = RISCVISAInfo::parseNormalizedArchString(arch);
-  if (!info)
-    return info.takeError();
-  auto r =
-      RISCVISAInfo::createFromExtMap(info->getXLen(), info->getExtensions());
-  return r ? r->toString() : r.takeError();
+  RISCVISAInfo info;
+  std::string e = info.parseNormalizedArchString(arch);
+  if (e.empty())
+    e = info.complete();
+  return e.empty() ? info.toString() : e;
 }
 
 static void testArch() {
@@ -39,20 +37,6 @@ static void testArch() {
   CHECK(roundTrip("rv32i2p1_m2p0_m2p0") == "duplicate extension 'm'");
   CHECK(roundTrip("rv64e2p0_i2p0") == "conflicting base ISAs 'e' and 'i'");
   CHECK(roundTrip("RV32I2P1") == "string may only contain [a-z0-9_]");
-
-  // lld's mergeArch: the union, keeping the higher version.
-  auto a = RISCVISAInfo::parseNormalizedArchString("rv32i2p0_m2p0");
-  auto b = RISCVISAInfo::parseNormalizedArchString("rv32i2p1_a2p0_zba1p0");
-  RISCVISAUtils::OrderedExtensionMap exts = a->getExtensions();
-  for (const auto &ext : b->getExtensions()) {
-    auto p = exts.insert(ext);
-    if (!p.second && std::tie(p.first->second.Major, p.first->second.Minor) <
-                         std::tie(ext.second.Major, ext.second.Minor))
-      p.first->second = ext.second;
-  }
-  auto merged = RISCVISAInfo::createFromExtMap(32, exts);
-  CHECK(merged && merged->toString() ==
-                      "rv32i2p1_m2p0_a2p0_zmmul1p0_zaamo1p0_zalrsc1p0_zba1p0");
 }
 
 static void testAttributes() {

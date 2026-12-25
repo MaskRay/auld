@@ -1661,29 +1661,21 @@ public:
 };
 } // namespace
 
-static void mergeArch(Ctx &ctx, RISCVISAUtils::OrderedExtensionMap &mergedExts,
-                      unsigned &mergedXlen, const InputSection *sec,
+static void mergeArch(Ctx &ctx, RISCVISAInfo &merged, const InputSection *sec,
                       StringRef s) {
-  auto maybeInfo = RISCVISAInfo::parseNormalizedArchString(s);
-  if (!maybeInfo) {
-    Err(ctx) << sec << ": " << s << ": " << maybeInfo.takeError();
+  RISCVISAInfo info;
+  if (std::string e = info.parseNormalizedArchString(s); !e.empty()) {
+    Err(ctx) << sec << ": " << s << ": " << e;
     return;
   }
 
-  // Merge extensions.
-  RISCVISAInfo &info = *maybeInfo;
-  if (mergedExts.empty()) {
-    mergedExts = info.getExtensions();
-    mergedXlen = info.getXLen();
-  } else {
-    for (const auto &ext : info.getExtensions()) {
-      auto p = mergedExts.insert(ext);
-      if (!p.second) {
-        if (std::tie(p.first->second.Major, p.first->second.Minor) <
-            std::tie(ext.second.Major, ext.second.Minor))
-          p.first->second = ext.second;
-      }
-    }
+  // Merge extensions, with the later version of each.
+  if (merged.Exts.empty())
+    merged.XLen = info.XLen;
+  for (const auto &[name, version] : info.Exts) {
+    RISCVISAInfo::Version &v =
+        merged.Exts.try_emplace(name, version).first->second;
+    v = std::max(v, version);
   }
 }
 
@@ -1730,11 +1722,10 @@ static void mergeAtomic(Ctx &ctx, unsigned &merged,
 static RISCVAttributesSection *
 mergeAttributesSection(Ctx &ctx, const SmallVector<InputSection *, 0> &sections) {
   using RISCVAttrs::RISCVAtomicAbiTag;
-  RISCVISAUtils::OrderedExtensionMap exts;
+  RISCVISAInfo isa;
   const InputSection *firstStackAlign = nullptr;
   const InputSection *firstAtomicAbi = nullptr;
-  unsigned firstStackAlignValue = 0, xlen = 0;
-  bool hasArch = false;
+  unsigned firstStackAlignValue = 0;
 
   auto &merged = *make<RISCVAttributesSection>(ctx);
   merged.inputs = sections;
@@ -1775,10 +1766,8 @@ mergeAttributesSection(Ctx &ctx, const SmallVector<InputSection *, 0> &sections)
 
         // String attributes.
       case RISCVAttrs::ARCH:
-        if (auto s = parser.getAttributeString(tag)) {
-          hasArch = true;
-          mergeArch(ctx, exts, xlen, sec, *s);
-        }
+        if (auto s = parser.getAttributeString(tag))
+          mergeArch(ctx, isa, sec, *s);
         continue;
 
         // Attributes which use the default handling.
@@ -1814,12 +1803,11 @@ mergeAttributesSection(Ctx &ctx, const SmallVector<InputSection *, 0> &sections)
   }
 
   std::string arch;
-  if (hasArch && xlen != 0) {
-    if (auto result = RISCVISAInfo::createFromExtMap(xlen, exts)) {
-      arch = result->toString();
-    } else {
-      Err(ctx) << result.takeError();
-    }
+  if (isa.XLen != 0) {
+    if (std::string e = isa.complete(); !e.empty())
+      Err(ctx) << e;
+    else
+      arch = isa.toString();
   }
 
   // Format-version 'A' [ <section-length> "vendor-name" [ <file-tag> <size>

@@ -243,8 +243,6 @@ static constexpr RISCVSupportedExtension SupportedExtensions[] = {
     {"zvl64b", {1, 0}},
     {"zvl65536b", {1, 0}},
     {"zvl8192b", {1, 0}},
-};
-static constexpr RISCVSupportedExtension SupportedExperimentalExtensions[] = {
     {"p", {0, 21}},
     {"smcsps", {0, 21}},
     {"smehv", {0, 21}},
