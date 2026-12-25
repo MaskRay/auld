@@ -110,9 +110,9 @@ enum class OrphanHandlingPolicy { Place, Warn, Error };
 // For --sort-section and linkerscript sorting rules.
 enum class SortSectionPolicy {
   Default,
-  None,
   Alignment,
   Name,
+  None,
   Priority,
   Reverse,
 };
@@ -324,7 +324,7 @@ struct Config {
   bool formatBinary = false;
   bool gcSections;
   bool gdbIndex;
-  bool gnuHash = false;
+  bool gnuHash;
   bool gnuUnique;
   bool ignoreDataAddressEquality;
   bool ignoreFunctionAddressEquality;
@@ -358,7 +358,7 @@ struct Config {
   bool shared;
   bool symbolic;
   bool isStatic = false;
-  bool sysvHash = false;
+  bool sysvHash;
   bool trace;
   bool timeTraceEnabled;
   bool tocOptimize;

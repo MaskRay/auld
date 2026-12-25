@@ -545,16 +545,10 @@ static T getZEnum(Ctx &ctx, opt::InputArgList &args, StringRef key, T ret,
   return ret;
 }
 
-// The index in `values` of the last value of option `id`, `def` if there is
-// none; an unknown value is the error "unknown <what>: <value>" and gives 0.
-static unsigned checkValue(Ctx &ctx, opt::InputArgList &args, unsigned id,
-                           const char *what,
-                           std::initializer_list<StringRef> values,
-                           unsigned def = 0) {
-  opt::Arg *arg = args.getLastArg(id);
-  if (!arg)
-    return def;
-  StringRef s = arg->getValue();
+// The index of `s` in `values`; an unknown value is the error
+// "unknown <what>: <s>" and gives 0.
+static unsigned checkValue(Ctx &ctx, StringRef s, StringRef what,
+                           std::initializer_list<StringRef> values) {
   if (auto it = std::find(values.begin(), values.end(), s); it != values.end())
     return it - values.begin();
   ErrAlways(ctx) << "unknown " << what << ": " << s;
@@ -685,22 +679,12 @@ static void setUnresolvedSymbolPolicy(Ctx &ctx, opt::InputArgList &args) {
   for (const opt::Arg *arg : args) {
     switch (arg->id) {
     case OPT_unresolved_symbols: {
-      StringRef s = arg->getValue();
-      if (s == "ignore-all") {
-        diagRegular = false;
-        diagShlib = false;
-      } else if (s == "ignore-in-object-files") {
-        diagRegular = false;
-        diagShlib = true;
-      } else if (s == "ignore-in-shared-libs") {
-        diagRegular = true;
-        diagShlib = false;
-      } else if (s == "report-all") {
-        diagRegular = true;
-        diagShlib = true;
-      } else {
-        ErrAlways(ctx) << "unknown --unresolved-symbols value: " << s;
-      }
+      unsigned i =
+          checkValue(ctx, arg->getValue(), "--unresolved-symbols value",
+                     {"ignore-all", "ignore-in-object-files",
+                      "ignore-in-shared-libs", "report-all"});
+      diagShlib = i & 1;
+      diagRegular = i & 2;
       break;
     }
     case OPT_no_undefined:
@@ -831,14 +815,8 @@ static void parseBPOrdererOptions(Ctx &ctx, opt::InputArgList &args) {
 
 static DebugCompressionType getCompressionType(Ctx &ctx, StringRef s,
                                                StringRef option) {
-  DebugCompressionType type = s == "zlib"   ? DebugCompressionType::Zlib
-                              : s == "zstd" ? DebugCompressionType::Zstd
-                                            : DebugCompressionType::None;
-  if (type == DebugCompressionType::None) {
-    if (s != "none")
-      ErrAlways(ctx) << "unknown " << option << " value: " << s;
-  }
-  return type;
+  return DebugCompressionType(
+      checkValue(ctx, s, option + " value", {"none", "zlib", "zstd"}));
 }
 
 static std::pair<StringRef, StringRef>
@@ -917,8 +895,8 @@ static void readConfigs(Ctx &ctx, opt::InputArgList &args) {
       ctx.arg.bsymbolic = BsymbolicKind::All;
   }
   ctx.arg.callGraphProfileSort = CGProfileSortKind(checkValue(
-      ctx, args, OPT_call_graph_profile_sort,
-      "--call-graph-profile-sort= value", {"none", "hfsort", "cdsort"}, 2));
+      ctx, args.getLastArgValue(OPT_call_graph_profile_sort, "cdsort"),
+      "--call-graph-profile-sort= value", {"none", "hfsort", "cdsort"}));
   parseBPOrdererOptions(ctx, args);
   ctx.arg.checkSections =
       args.hasFlag(OPT_check_sections, OPT_no_check_sections, true);
@@ -1062,8 +1040,8 @@ static void readConfigs(Ctx &ctx, opt::InputArgList &args) {
 
   ctx.arg.optimize = args::getInteger(args, OPT_O, 1);
   ctx.arg.orphanHandling = OrphanHandlingPolicy(
-      checkValue(ctx, args, OPT_orphan_handling, "--orphan-handling mode",
-                 {"place", "warn", "error"}));
+      checkValue(ctx, args.getLastArgValue(OPT_orphan_handling, "place"),
+                 "--orphan-handling mode", {"place", "warn", "error"}));
   ctx.arg.outputFile = args.getLastArgValue(OPT_o);
   if (auto *arg = args.getLastArg(OPT_package_metadata))
     parsePackageMetadata(ctx, *arg);
@@ -1114,13 +1092,9 @@ static void readConfigs(Ctx &ctx, opt::InputArgList &args) {
   ctx.arg.singleRoRx = !args.hasFlag(OPT_rosegment, OPT_no_rosegment, true);
   ctx.arg.singleXoRx = !args.hasFlag(OPT_xosegment, OPT_no_xosegment, false);
   ctx.arg.soName = args.getLastArgValue(OPT_soname);
-  StringRef sortSection = args.getLastArgValue(OPT_sort_section);
-  ctx.arg.sortSection = sortSection == "alignment"
-                            ? SortSectionPolicy::Alignment
-                        : sortSection == "name" ? SortSectionPolicy::Name
-                                                : SortSectionPolicy::Default;
-  if (!sortSection.empty() && ctx.arg.sortSection == SortSectionPolicy::Default)
-    ErrAlways(ctx) << "unknown --sort-section rule: " << sortSection;
+  ctx.arg.sortSection = SortSectionPolicy(
+      checkValue(ctx, args.getLastArgValue(OPT_sort_section),
+                 "--sort-section rule", {"", "alignment", "name"}));
   ctx.arg.splitStackAdjustSize =
       args::getInteger(args, OPT_split_stack_adjust_size, 16384);
   ctx.arg.zSectionHeader =
@@ -1133,8 +1107,9 @@ static void readConfigs(Ctx &ctx, opt::InputArgList &args) {
                                                : StripPolicy::Debug;
   ctx.arg.sysroot = args.getLastArgValue(OPT_sysroot);
   ctx.arg.target1Rel = args.hasFlag(OPT_target1_rel, OPT_target1_abs, false);
-  ctx.arg.target2 = Target2Policy(checkValue(
-      ctx, args, OPT_target2, "--target2 option", {"got-rel", "abs", "rel"}));
+  ctx.arg.target2 = Target2Policy(
+      checkValue(ctx, args.getLastArgValue(OPT_target2, "got-rel"),
+                 "--target2 option", {"got-rel", "abs", "rel"}));
   lto.thinLTOCacheDir = str(OPT_thinlto_cache_dir);
   lto.thinLTOCachePolicy = str(OPT_thinlto_cache_policy);
   // LLVM parses the policy: an option that loads auld-lto.so.
@@ -1432,18 +1407,9 @@ static void readConfigs(Ctx &ctx, opt::InputArgList &args) {
   if (needsLLVM)
     parseClangOptions(ctx);
 
-  lto.ltoKind = LtoKindDefault;
-  if (auto *arg = args.getLastArg(OPT_lto)) {
-    StringRef s = arg->getValue();
-    if (s == "thin")
-      lto.ltoKind = LtoKindUnifiedThin;
-    else if (s == "full")
-      lto.ltoKind = LtoKindUnifiedRegular;
-    else if (s == "default")
-      lto.ltoKind = LtoKindDefault;
-    else
-      ErrAlways(ctx) << "unknown LTO mode: " << s;
-  }
+  // By LtoKind.
+  lto.ltoKind = checkValue(ctx, args.getLastArgValue(OPT_lto, "default"),
+                           "LTO mode", {"thin", "full", "default"});
 
   unsigned threads = 0;
   StringRef jobs;
@@ -1493,18 +1459,11 @@ static void readConfigs(Ctx &ctx, opt::InputArgList &args) {
     ctx.arg.emulation = s;
   }
 
-  // Parse --hash-style={sysv,gnu,both}.
-  if (auto *arg = args.getLastArg(OPT_hash_style)) {
-    StringRef s = arg->getValue();
-    if (s == "sysv")
-      ctx.arg.sysvHash = true;
-    else if (s == "gnu")
-      ctx.arg.gnuHash = true;
-    else if (s == "both")
-      ctx.arg.sysvHash = ctx.arg.gnuHash = true;
-    else
-      ErrAlways(ctx) << "unknown --hash-style: " << s;
-  }
+  unsigned hashStyle =
+      1 + checkValue(ctx, args.getLastArgValue(OPT_hash_style, "both"),
+                     "--hash-style", {"sysv", "gnu", "both"});
+  ctx.arg.sysvHash = hashStyle & 1;
+  ctx.arg.gnuHash = hashStyle & 2;
 
   if (args.hasArg(OPT_print_map))
     ctx.arg.mapFile = "-";
@@ -1520,7 +1479,8 @@ static void readConfigs(Ctx &ctx, opt::InputArgList &args) {
     ctx.arg.relrPackDynRelocs = true;
   } else {
     unsigned i =
-        checkValue(ctx, args, OPT_pack_dyn_relocs, "--pack-dyn-relocs format",
+        checkValue(ctx, args.getLastArgValue(OPT_pack_dyn_relocs, "none"),
+                   "--pack-dyn-relocs format",
                    {"none", "android", "relr", "android+relr"});
     ctx.arg.androidPackDynRelocs = i & 1;
     ctx.arg.relrPackDynRelocs = i & 2;
@@ -1605,11 +1565,10 @@ static void setConfigs(Ctx &ctx, opt::InputArgList &args) {
   // ELF defines two different ways to store relocation addends as shown below:
   // Rel: Addends are stored to the location where relocations are applied.
   // The psABI specifies the default relocation entry format.
-  ctx.arg.isRela = getZFlag(
-      args, "rela", "rel",
-      is_contained({EM_AARCH64, EM_AMDGPU, EM_HEXAGON, EM_LOONGARCH, EM_PPC,
-                    EM_PPC64, EM_RISCV, EM_S390, EM_SPARCV9, EM_X86_64},
-                   unsigned(ctx.arg.emachine)));
+  ctx.arg.isRela =
+      getZFlag(args, "rela", "rel",
+               is_contained({EM_AARCH64, EM_PPC, EM_PPC64, EM_RISCV, EM_X86_64},
+                            unsigned(m)));
 
   // If the output uses REL relocations we must store the dynamic relocation
   // addends to the output sections.
@@ -1621,19 +1580,12 @@ static void setConfigs(Ctx &ctx, opt::InputArgList &args) {
   ctx.arg.pcRelOptimize =
       args.hasFlag(OPT_pcrel_optimize, OPT_no_pcrel_optimize, m == EM_PPC64);
 
-  if (!args.hasArg(OPT_hash_style)) {
-    if (ctx.arg.emachine == EM_MIPS)
-      ctx.arg.sysvHash = true;
-    else
-      ctx.arg.sysvHash = ctx.arg.gnuHash = true;
-  }
-
   // Set default entry point and output file if not specified by command line or
   // linker scripts.
   ctx.arg.warnMissingEntry =
       (!ctx.arg.entry.empty() || (!ctx.arg.shared && !ctx.arg.relocatable));
   if (ctx.arg.entry.empty() && !ctx.arg.relocatable)
-    ctx.arg.entry = ctx.arg.emachine == EM_MIPS ? "__start" : "_start";
+    ctx.arg.entry = "_start";
   if (ctx.arg.outputFile.empty())
     ctx.arg.outputFile = "a.out";
 }
