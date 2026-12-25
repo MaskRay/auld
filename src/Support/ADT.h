@@ -73,7 +73,6 @@ public:
   constexpr ArrayRef slice(size_t start) const {
     return {d + start, n - start};
   }
-  constexpr ArrayRef drop_back(size_t k = 1) const { return {d, n - k}; }
   constexpr ArrayRef take_front(size_t k = 1) const {
     return {d, std::min(k, n)};
   }
@@ -128,7 +127,6 @@ public:
     this->pop_back();
     return v;
   }
-  void truncate(size_t n) { this->resize(n); }
 };
 template <class T> using SmallVectorImpl = std::vector<T>;
 

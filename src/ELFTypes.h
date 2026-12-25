@@ -66,7 +66,6 @@ struct LLD_ELF_PACKED Elf_Sym {
 
   uint8_t getBinding() const { return st_info >> 4; }
   uint8_t getType() const { return st_info & 0xf; }
-  uint8_t getVisibility() const { return st_other & 3; }
   bool isUndefined() const { return st_shndx == llvm::ELF::SHN_UNDEF; }
   bool isCommon() const { return st_shndx == llvm::ELF::SHN_COMMON; }
 };
