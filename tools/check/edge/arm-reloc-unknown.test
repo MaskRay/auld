@@ -1,0 +1,15 @@
+# R_ARM_MOVW_BREL and R_ARM_THM_MOVW_BREL are scanned as SB-relative, but no
+# value is defined for them. lld crashes when it applies them.
+# TRIPLE: armv7a-linux-gnueabi
+# PRE: for i in 86 89; do $TOOLS/yaml2obj -DTYPE=$i a.yaml -o $i.o; done
+# SELF-LINK: -e 0 86.o -o %o => 86.o:(.text+0x0): unknown relocation (86) against symbol foo
+# SELF-LINK: -e 0 89.o -o %o => 89.o:(.text+0x0): unknown relocation (89) against symbol foo
+# LINK: -e 0 -shared 86.o -o %o
+#--- a.yaml
+--- !ELF
+FileHeader: { Class: ELFCLASS32, Data: ELFDATA2LSB, Type: ET_REL, Machine: EM_ARM }
+Sections:
+  - { Name: .text, Type: SHT_PROGBITS, Flags: [ SHF_ALLOC, SHF_EXECINSTR ], Size: 4 }
+  - { Name: .rela.text, Type: SHT_RELA, Info: .text, Link: .symtab, Relocations: [ { Offset: 0, Symbol: foo, Type: [[TYPE]] } ] }
+Symbols:
+  - { Name: foo, Section: .text, Binding: STB_GLOBAL }

@@ -1560,8 +1560,9 @@ static void relocateImpl(Ctx &ctx, InputSection &sec, uint8_t *buf,
     if (dyn.resolve(mayBeDyn, g, getDynRel(ctx, type), type, symIdx, offset, p,
                     a, val, [&] {
                       return getRelocTargetVA(ctx, f, expr, type, symIdx, a, p);
-                    }))
-      relocate(ctx, l, loc, val);
+                    }) &&
+        !relocate(ctx, l, loc, val))
+      reportUnknownRelocation(l);
   }
   // The branches the linker added.
   for (const BranchFixup &fx : fixups)
