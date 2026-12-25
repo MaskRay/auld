@@ -401,21 +401,21 @@ static void reserveOrphans(OutputSection *os) {
   lc.sections = {secs, n};
 }
 
-// Inserts the orphan output sections `v` into ctx.sectionCommands.
+// Inserts the orphan output sections `v` into ctx.sectionCommands, and makes
+// room for the orphans of every output section.
 static void addOrphanCommands(Ctx &ctx, ArrayRef<OutputSection *> v) {
   // Without a SECTIONS command the orphans precede the other commands, so
   // that a script can refer to them.
   SmallVector<Command, 0> cmds;
-  cmds.reserve(v.size() + ctx.sectionCommands.size());
   for (OutputSection *os : v)
     cmds.push_back({os, nullptr});
-  if (ctx.script->hasSectionsCommand)
-    cmds.insert(cmds.begin(), ctx.sectionCommands.begin(),
-                ctx.sectionCommands.end());
-  else
-    cmds.insert(cmds.end(), ctx.sectionCommands.begin(),
-                ctx.sectionCommands.end());
-  ctx.sectionCommands = std::move(cmds);
+  ctx.sectionCommands.insert(ctx.script->hasSectionsCommand
+                                 ? ctx.sectionCommands.end()
+                                 : ctx.sectionCommands.begin(),
+                             cmds.begin(), cmds.end());
+  for (Command &cmd : ctx.sectionCommands)
+    if (cmd.osec)
+      reserveOrphans(cmd.osec);
 }
 
 // lld's combineEhSections gives the synthetic .eh_frame the dependent
@@ -564,16 +564,12 @@ static void addOrphanSectionsSerial(Ctx &ctx) {
             add(depSec);
     });
 
-  for (auto &p : scriptSecs)
-    reserveOrphans(p.second);
-  for (OutputSection *os : v)
-    reserveOrphans(os);
+  addOrphanCommands(ctx, v);
   for (InputSection *s : placed)
     s->parent->orphans[s->parent->runs->pos++] = s;
   if (script.hasSectionsCommand &&
       ctx.arg.orphanHandling != OrphanHandlingPolicy::Place)
     script.orphanSections.append(placed.begin(), placed.end());
-  addOrphanCommands(ctx, v);
 }
 
 // The order of lld's serial loop, in two parallel passes over the sources:
@@ -653,11 +649,7 @@ static void addOrphanSectionsParallel(Ctx &ctx) {
       }
       os->addRun(&run);
     }
-  for (Command &cmd : ctx.sectionCommands)
-    if (cmd.osec)
-      reserveOrphans(cmd.osec);
-  for (OutputSection *os : v)
-    reserveOrphans(os);
+  addOrphanCommands(ctx, v);
 
   if (script.hasSectionsCommand &&
       ctx.arg.orphanHandling != OrphanHandlingPolicy::Place)
@@ -677,7 +669,6 @@ static void addOrphanSectionsParallel(Ctx &ctx) {
       sec->outSecOff = 0;
     });
   });
-  addOrphanCommands(ctx, v);
 }
 
 void elf::addOrphanSections(Ctx &ctx) {
