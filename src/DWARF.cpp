@@ -62,13 +62,9 @@ std::optional<uint8_t> dwarf::getFixedFormByteSize(Form form,
                                                    FormParams params) {
   switch (form) {
   case DW_FORM_addr:
-    if (params)
-      return params.AddrSize;
-    return std::nullopt;
+    return params.AddrSize;
   case DW_FORM_ref_addr:
-    if (params)
-      return params.getRefAddrByteSize();
-    return std::nullopt;
+    return params.getRefAddrByteSize();
   case DW_FORM_flag:
   case DW_FORM_data1:
   case DW_FORM_ref1:
@@ -95,9 +91,7 @@ std::optional<uint8_t> dwarf::getFixedFormByteSize(Form form,
   case DW_FORM_line_strp:
   case DW_FORM_sec_offset:
   case DW_FORM_strp_sup:
-    if (params)
-      return params.getDwarfOffsetByteSize();
-    return std::nullopt;
+    return params.getDwarfOffsetByteSize();
   case DW_FORM_data8:
   case DW_FORM_ref8:
   case DW_FORM_ref_sig8:
@@ -115,142 +109,131 @@ std::optional<uint8_t> dwarf::getFixedFormByteSize(Form form,
 
 bool DWARFFormValue::skipValue(dwarf::Form form, const DWARFDataExtractor &data,
                                uint64_t *offsetPtr, FormParams params) {
-  for (;;) {
-    switch (form) {
-    case DW_FORM_exprloc:
-    case DW_FORM_block:
-      *offsetPtr += data.getULEB128(offsetPtr);
-      return true;
-    case DW_FORM_block1:
-      *offsetPtr += data.getU8(offsetPtr);
-      return true;
-    case DW_FORM_block2:
-      *offsetPtr += data.getU16(offsetPtr);
-      return true;
-    case DW_FORM_block4:
-      *offsetPtr += data.getU32(offsetPtr);
-      return true;
-    case DW_FORM_string:
-      data.getCStr(offsetPtr);
-      return true;
-    case DW_FORM_sdata:
-      data.getSLEB128(offsetPtr);
-      return true;
-    case DW_FORM_udata:
-    case DW_FORM_ref_udata:
-    case DW_FORM_strx:
-    case DW_FORM_addrx:
-    case DW_FORM_loclistx:
-    case DW_FORM_rnglistx:
-    case DW_FORM_GNU_addr_index:
-    case DW_FORM_GNU_str_index:
-      data.getULEB128(offsetPtr);
-      return true;
-    case DW_FORM_LLVM_addrx_offset:
-      data.getULEB128(offsetPtr);
-      *offsetPtr += 4;
-      return true;
-    case DW_FORM_indirect:
-      form = dwarf::Form(data.getULEB128(offsetPtr));
-      break;
-    default: // the forms of a fixed size, and unknown forms
-      std::optional<uint8_t> fixedSize = getFixedFormByteSize(form, params);
-      if (fixedSize)
-        *offsetPtr += *fixedSize;
-      return fixedSize.has_value();
-    }
+  while (form == DW_FORM_indirect)
+    form = dwarf::Form(data.getULEB128(offsetPtr));
+  switch (form) {
+  case DW_FORM_exprloc:
+  case DW_FORM_block:
+    *offsetPtr += data.getULEB128(offsetPtr);
+    return true;
+  case DW_FORM_block1:
+    *offsetPtr += data.getU8(offsetPtr);
+    return true;
+  case DW_FORM_block2:
+    *offsetPtr += data.getU16(offsetPtr);
+    return true;
+  case DW_FORM_block4:
+    *offsetPtr += data.getU32(offsetPtr);
+    return true;
+  case DW_FORM_string:
+    data.getCStr(offsetPtr);
+    return true;
+  case DW_FORM_sdata:
+    data.getSLEB128(offsetPtr);
+    return true;
+  case DW_FORM_udata:
+  case DW_FORM_ref_udata:
+  case DW_FORM_strx:
+  case DW_FORM_addrx:
+  case DW_FORM_loclistx:
+  case DW_FORM_rnglistx:
+  case DW_FORM_GNU_addr_index:
+  case DW_FORM_GNU_str_index:
+    data.getULEB128(offsetPtr);
+    return true;
+  case DW_FORM_LLVM_addrx_offset:
+    data.getULEB128(offsetPtr);
+    *offsetPtr += 4;
+    return true;
+  default: // the forms of a fixed size, and unknown forms
+    std::optional<uint8_t> fixedSize = getFixedFormByteSize(form, params);
+    if (fixedSize)
+      *offsetPtr += *fixedSize;
+    return fixedSize.has_value();
   }
 }
 
 bool DWARFFormValue::extractValue(const DWARFDataExtractor &d,
                                   uint64_t *offsetPtr, FormParams fp,
-                                  const DWARFContext *ctx,
                                   const DWARFUnit *cu) {
-  C = ctx;
   U = cu;
-  bool indirect = false;
   bool isBlock = false;
   data = nullptr;
   DataError err;
-  do {
-    indirect = false;
-    switch (Form) {
-    case DW_FORM_addr:
-    case DW_FORM_ref_addr: {
-      uint16_t size =
-          Form == DW_FORM_addr ? fp.AddrSize : fp.getRefAddrByteSize();
-      uval = d.getRelocatedValue(size, offsetPtr, &SectionIndex, &err);
-      break;
-    }
-    case DW_FORM_exprloc:
-    case DW_FORM_block:
-      uval = d.getULEB128(offsetPtr, &err);
-      isBlock = true;
-      break;
-    case DW_FORM_block1:
-    case DW_FORM_block2:
-    case DW_FORM_block4:
-      uval = d.getUnsigned(offsetPtr,
-                           Form == DW_FORM_block1   ? 1
-                           : Form == DW_FORM_block2 ? 2
-                                                    : 4,
-                           &err);
-      isBlock = true;
-      break;
-    case DW_FORM_data16:
-      uval = 16;
-      isBlock = true;
-      break;
-    case DW_FORM_sdata:
-      sval = d.getSLEB128(offsetPtr, &err);
-      break;
-    case DW_FORM_udata:
-    case DW_FORM_ref_udata:
-    case DW_FORM_rnglistx:
-    case DW_FORM_loclistx:
-    case DW_FORM_GNU_addr_index:
-    case DW_FORM_GNU_str_index:
-    case DW_FORM_addrx:
-    case DW_FORM_strx:
-      uval = d.getULEB128(offsetPtr, &err);
-      break;
-    case DW_FORM_LLVM_addrx_offset:
-      uval = d.getULEB128(offsetPtr, &err) << 32;
-      uval |= d.getU32(offsetPtr, &err);
-      break;
-    case DW_FORM_string:
-      cstr = d.getCStr(offsetPtr, &err);
-      break;
-    case DW_FORM_indirect:
-      Form = dwarf::Form(d.getULEB128(offsetPtr, &err));
-      indirect = true;
-      break;
-    case DW_FORM_strp:
-    case DW_FORM_sec_offset:
-    case DW_FORM_GNU_ref_alt:
-    case DW_FORM_GNU_strp_alt:
-    case DW_FORM_line_strp:
-    case DW_FORM_strp_sup:
-      uval = d.getRelocatedValue(fp.getDwarfOffsetByteSize(), offsetPtr,
-                                 nullptr, &err);
-      break;
-    case DW_FORM_flag_present:
-      uval = 1;
-      break;
-    case DW_FORM_implicit_const:
-      break;
-    default: {
-      // The other forms of a fixed size, which does not depend on fp.
-      std::optional<uint8_t> size = getFixedFormByteSize(Form, fp);
-      if (!size)
-        return false; // llvm_unreachable in LLVM
-      // Values of 4 and 8 bytes may be relocated; DW_FORM_ref_sig8 is a hash.
-      uval = *size >= 4 && Form != DW_FORM_ref_sig8
-                 ? d.getRelocatedValue(*size, offsetPtr, nullptr, &err)
-                 : d.getUnsigned(offsetPtr, *size, &err);
-    }
-    }
-  } while (indirect && !err);
+  while (Form == DW_FORM_indirect)
+    Form = dwarf::Form(d.getULEB128(offsetPtr, &err));
+  switch (Form) {
+  case DW_FORM_addr:
+  case DW_FORM_ref_addr: {
+    uint16_t size =
+        Form == DW_FORM_addr ? fp.AddrSize : fp.getRefAddrByteSize();
+    uval = d.getRelocatedValue(size, offsetPtr, &SectionIndex, &err);
+    break;
+  }
+  case DW_FORM_exprloc:
+  case DW_FORM_block:
+    uval = d.getULEB128(offsetPtr, &err);
+    isBlock = true;
+    break;
+  case DW_FORM_block1:
+  case DW_FORM_block2:
+  case DW_FORM_block4:
+    uval = d.getUnsigned(offsetPtr,
+                         Form == DW_FORM_block1   ? 1
+                         : Form == DW_FORM_block2 ? 2
+                                                  : 4,
+                         &err);
+    isBlock = true;
+    break;
+  case DW_FORM_data16:
+    uval = 16;
+    isBlock = true;
+    break;
+  case DW_FORM_sdata:
+    sval = d.getSLEB128(offsetPtr, &err);
+    break;
+  case DW_FORM_udata:
+  case DW_FORM_ref_udata:
+  case DW_FORM_rnglistx:
+  case DW_FORM_loclistx:
+  case DW_FORM_GNU_addr_index:
+  case DW_FORM_GNU_str_index:
+  case DW_FORM_addrx:
+  case DW_FORM_strx:
+    uval = d.getULEB128(offsetPtr, &err);
+    break;
+  case DW_FORM_LLVM_addrx_offset:
+    uval = d.getULEB128(offsetPtr, &err) << 32;
+    uval |= d.getU32(offsetPtr, &err);
+    break;
+  case DW_FORM_string:
+    cstr = d.getCStr(offsetPtr, &err);
+    break;
+  case DW_FORM_strp:
+  case DW_FORM_sec_offset:
+  case DW_FORM_GNU_ref_alt:
+  case DW_FORM_GNU_strp_alt:
+  case DW_FORM_line_strp:
+  case DW_FORM_strp_sup:
+    uval = d.getRelocatedValue(fp.getDwarfOffsetByteSize(), offsetPtr, nullptr,
+                               &err);
+    break;
+  case DW_FORM_flag_present:
+    uval = 1;
+    break;
+  case DW_FORM_implicit_const:
+    break;
+  default: {
+    // The other forms of a fixed size, which does not depend on fp.
+    std::optional<uint8_t> size = getFixedFormByteSize(Form, fp);
+    if (!size)
+      return false; // llvm_unreachable in LLVM
+    // Values of 4 and 8 bytes may be relocated; DW_FORM_ref_sig8 is a hash.
+    uval = *size >= 4 && Form != DW_FORM_ref_sig8
+               ? d.getRelocatedValue(*size, offsetPtr, nullptr, &err)
+               : d.getUnsigned(offsetPtr, *size, &err);
+  }
+  }
 
   if (isBlock)
     data = reinterpret_cast<const uint8_t *>(
@@ -271,8 +254,6 @@ std::optional<SectionedAddress> DWARFFormValue::getAsSectionedAddress() const {
   case DW_FORM_GNU_addr_index:
   case DW_FORM_LLVM_addrx_offset: {
     bool addrOffset = Form == DW_FORM_LLVM_addrx_offset;
-    if (!U)
-      return std::nullopt;
     std::optional<SectionedAddress> sa =
         U->getAddrOffsetSectionItem(addrOffset ? uval >> 32 : uval);
     if (sa && addrOffset)
@@ -289,7 +270,7 @@ std::optional<uint64_t> DWARFFormValue::getAsSectionOffset() const {
   case DW_FORM_data4:
   case DW_FORM_data8:
     // Section offsets before DWARF 4.
-    if (U && U->FormParams.Version > 3)
+    if (U->FormParams.Version > 3)
       return std::nullopt;
     [[fallthrough]];
   case DW_FORM_sec_offset:
@@ -331,19 +312,17 @@ const char *DWARFFormValue::getAsCString() const {
   case DW_FORM_strx3:
   case DW_FORM_strx4:
   case DW_FORM_GNU_str_index:
-    if (!C || !U || !U->getStringOffsetSectionItem(uval, offset))
+    if (!U->getStringOffsetSectionItem(uval, offset))
       return nullptr;
     break;
   case DW_FORM_strp:
   case DW_FORM_strp_sup:
   case DW_FORM_line_strp:
-    if (!C)
-      return nullptr;
     break;
   default:
     return nullptr;
   }
-  const DWARFObject &obj = C->getDWARFObj();
+  const DWARFObject &obj = U->Context->getDWARFObj();
   DWARFDataExtractor strData(Form == DW_FORM_line_strp ? obj.lineStrSection
                                                        : obj.strSection);
   return strData.getCStr(&offset);
@@ -903,8 +882,7 @@ std::optional<DWARFFormValue> DWARFDie::find(Attribute attr) const {
     }
     DWARFFormValue value(spec.Form);
     value.sval = spec.ImplicitConst;
-    if (value.extractValue(debugInfoData, &offset, U->FormParams, U->Context,
-                           U))
+    if (value.extractValue(debugInfoData, &offset, U->FormParams, U))
       return value;
     break;
   }
@@ -987,7 +965,7 @@ static Error parseV5EntryFormat(const DWARFDataExtractor &debugLineData,
 static Error
 parseV5DirFileTables(const DWARFDataExtractor &debugLineData,
                      uint64_t *offsetPtr, const FormParams &formParams,
-                     const DWARFContext &ctx, const DWARFUnit *u,
+                     const DWARFUnit *u,
                      std::vector<DWARFFormValue> &includeDirectories,
                      std::vector<DWARFDebugLine::FileNameEntry> &fileNames) {
   std::vector<ContentDescriptor> dirDescriptors;
@@ -998,7 +976,7 @@ parseV5DirFileTables(const DWARFDataExtractor &debugLineData,
     for (ContentDescriptor descriptor : dirDescriptors) {
       DWARFFormValue value(descriptor.Form);
       if (descriptor.Type == DW_LNCT_path) {
-        if (!value.extractValue(debugLineData, offsetPtr, formParams, &ctx, u))
+        if (!value.extractValue(debugLineData, offsetPtr, formParams, u))
           return Error("failed to parse directory entry because "
                        "extracting the form value failed");
         includeDirectories.push_back(value);
@@ -1018,7 +996,7 @@ parseV5DirFileTables(const DWARFDataExtractor &debugLineData,
     DWARFDebugLine::FileNameEntry fileEntry;
     for (ContentDescriptor descriptor : fileDescriptors) {
       DWARFFormValue value(descriptor.Form);
-      if (!value.extractValue(debugLineData, offsetPtr, formParams, &ctx, u))
+      if (!value.extractValue(debugLineData, offsetPtr, formParams, u))
         return Error("failed to parse file entry because "
                      "extracting the form value failed");
       switch (descriptor.Type) {
@@ -1049,7 +1027,6 @@ static void report(Diags &diags, std::string msg) {
 
 Error DWARFDebugLine::LineTable::parsePrologue(DWARFDataExtractor debugLineData,
                                                uint64_t *offsetPtr,
-                                               const DWARFContext &ctx,
                                                const DWARFUnit *u,
                                                Diags &recoverable) {
   uint64_t offset = *offsetPtr;
@@ -1099,8 +1076,8 @@ Error DWARFDebugLine::LineTable::parsePrologue(DWARFDataExtractor debugLineData,
     return Error(prefix + ": " + err.message());
 
   Error e = version >= 5
-                ? parseV5DirFileTables(debugLineData, &offset, FormParams, ctx,
-                                       u, IncludeDirectories, FileNames)
+                ? parseV5DirFileTables(debugLineData, &offset, FormParams, u,
+                                       IncludeDirectories, FileNames)
                 : parseV2DirFileTables(debugLineData, &offset,
                                        IncludeDirectories, FileNames);
   if (e)
@@ -1121,8 +1098,8 @@ Error DWARFDebugLine::LineTable::parsePrologue(DWARFDataExtractor debugLineData,
 }
 
 Error DWARFDebugLine::LineTable::parse(const DWARFDataExtractor &debugLineData,
-                                       uint64_t offset, const DWARFContext &ctx,
-                                       const DWARFUnit *u, Diags &recoverable) {
+                                       uint64_t offset, const DWARFUnit *u,
+                                       Diags &recoverable) {
   enum {
     DW_LNS_copy = 1,
     DW_LNS_advance_pc,
@@ -1142,7 +1119,7 @@ Error DWARFDebugLine::LineTable::parse(const DWARFDataExtractor &debugLineData,
     DW_LNE_set_discriminator,
   };
   const uint64_t debugLineOffset = offset;
-  if (Error e = parsePrologue(debugLineData, &offset, ctx, u, recoverable))
+  if (Error e = parsePrologue(debugLineData, &offset, u, recoverable))
     return e;
 
   uint64_t programLength =
@@ -1508,7 +1485,7 @@ const DWARFDebugLine::LineTable *DWARFContext::getLineTableForUnit(DWARFUnit *u,
   auto [it, inserted] = LineTables.try_emplace(*offset);
   if (inserted) {
     DWARFDataExtractor data(DObj, DObj.lineSection, u->FormParams.AddrSize);
-    if ((err = it->second.parse(data, *offset, *this, u, diags)))
+    if ((err = it->second.parse(data, *offset, u, diags)))
       return nullptr;
   }
   return &it->second;

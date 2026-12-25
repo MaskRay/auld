@@ -279,12 +279,14 @@ void dumpLine(Object &o) {
   diags.clear();
   uint64_t offset = 0;
   DWARFDataExtractor data(o, o.lineSection, 0);
+  DWARFUnit none;
+  none.Context = &dwarf;
   while (data.isValidOffset(offset)) {
     auto it = lineToUnit.find(offset);
-    DWARFUnit *u = it == lineToUnit.end() ? nullptr : it->second;
-    data.setAddressSize(u ? u->FormParams.AddrSize : 0);
+    DWARFUnit *u = it == lineToUnit.end() ? &none : it->second;
+    data.setAddressSize(u->FormParams.AddrSize);
     DWARFDebugLine::LineTable lt;
-    Error e = lt.parse(data, offset, dwarf, u, diags);
+    Error e = lt.parse(data, offset, u, diags);
     printf("LINE 0x%08" PRIx64 " version %u\n", offset, lt.FormParams.Version);
     unsigned base = lt.FormParams.Version >= 5 ? 0 : 1;
     for (size_t i = 0; i != lt.IncludeDirectories.size(); ++i) {

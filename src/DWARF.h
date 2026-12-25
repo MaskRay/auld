@@ -121,7 +121,6 @@ struct FormParams {
   uint8_t getDwarfOffsetByteSize() const {
     return dwarf::getDwarfOffsetByteSize(Format);
   }
-  explicit operator bool() const { return Version && AddrSize; }
 };
 
 std::optional<uint8_t> getFixedFormByteSize(Form form, FormParams params);
@@ -230,7 +229,7 @@ public:
   };
   const uint8_t *data = nullptr;
   uint64_t SectionIndex = 0;
-  const DWARFContext *C = nullptr;
+  // Of the DIE or of the line table.
   const DWARFUnit *U = nullptr;
 
   DWARFFormValue(dwarf::Form f = dwarf::Form(0)) : Form(f) {}
@@ -238,8 +237,7 @@ public:
   static bool skipValue(dwarf::Form form, const DWARFDataExtractor &data,
                         uint64_t *offsetPtr, dwarf::FormParams params);
   bool extractValue(const DWARFDataExtractor &data, uint64_t *offsetPtr,
-                    dwarf::FormParams fp, const DWARFContext *ctx,
-                    const DWARFUnit *cu);
+                    dwarf::FormParams fp, const DWARFUnit *cu);
   std::optional<SectionedAddress> getAsSectionedAddress() const;
   std::optional<uint64_t> getAsSectionOffset() const;
   std::optional<uint64_t> getAsUnsignedConstant() const;
@@ -398,8 +396,7 @@ struct DWARFDebugLine {
   class LineTable {
     // Leaves the offset at the line number program.
     Error parsePrologue(DWARFDataExtractor debugLineData, uint64_t *offsetPtr,
-                        const DWARFContext &ctx, const DWARFUnit *u,
-                        Diags &recoverable);
+                        const DWARFUnit *u, Diags &recoverable);
 
   public:
     uint64_t TotalLength = 0;
@@ -417,8 +414,7 @@ struct DWARFDebugLine {
 
     // Recoverable problems go to `recoverable` as Diag::Report.
     Error parse(const DWARFDataExtractor &debugLineData, uint64_t offset,
-                const DWARFContext &ctx, const DWARFUnit *u,
-                Diags &recoverable);
+                const DWARFUnit *u, Diags &recoverable);
     // The row that covers the address, or null.
     const Row *lookupAddress(SectionedAddress address) const;
     bool hasFileAtIndex(uint64_t fileIndex) const;
