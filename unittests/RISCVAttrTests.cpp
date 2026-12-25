@@ -1,6 +1,6 @@
 //===- RISCVAttrTests.cpp -------------------------------------------------===//
 
-// RISCVISAInfo and RISCVAttributeParser; the expected values are LLVM's.
+// RISCVISAInfo and ELFAttributeParser; the expected values are LLVM's.
 
 #include "Support/ELFAttributeParser.h"
 #include "Support/RISCVISAInfo.h"
@@ -61,7 +61,7 @@ static void testAttributes() {
   std::vector<uint8_t> sec = fromHex(
       "412c000000726973637600012200000004100572763332693270315f6d32703000060108"
       "020e03408001417800");
-  RISCVAttributeParser p;
+  ELFAttributeParser p(/*isARM=*/false);
   CHECK(p.parse(sec, /*isLE=*/true).empty());
   CHECK(p.getAttributeValue(RISCVAttrs::STACK_ALIGN) == 16u);
   CHECK(p.getAttributeString(RISCVAttrs::ARCH) == StringRef("rv32i2p1_m2p0"));
@@ -73,16 +73,16 @@ static void testAttributes() {
   CHECK(p.getAttributeString(65) == StringRef("x"));
 
   // Truncated: the section length exceeds the data.
-  RISCVAttributeParser t;
+  ELFAttributeParser t(false);
   CHECK(t.parse(ArrayRef<uint8_t>(sec.data(), sec.size() - 3), true) ==
         "invalid section length 44 at offset 0x1");
   // A length that ends at the end of the data; the vendor name has no NUL.
-  RISCVAttributeParser e;
+  ELFAttributeParser e(false);
   CHECK(e.parse(fromHex("4104000000"), true) ==
         "no null terminated string at offset 0x5");
   // The attribute size runs past the subsection; reads fail at the end.
   sec[13] = 7;
-  RISCVAttributeParser m;
+  ELFAttributeParser m(false);
   CHECK(m.parse(sec, true) == "invalid tag 0x0 at offset 0x2d");
 }
 

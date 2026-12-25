@@ -1,7 +1,8 @@
-//===- ELFAttributeParser.h - ELF attribute section parsers -----*- C++ -*-===//
+//===- ELFAttributeParser.h - ELF build attributes --------------*- C++ -*-===//
 
-// llvm::ELFCompactAttrParser and llvm::RISCVAttributeParser without the
-// ScopedPrinter: the parse results and error texts equal LLVM's.
+// llvm::ELFCompactAttrParser with the tags of RISCVAttributeParser and
+// ARMAttributeParser, without the ScopedPrinter: the parse results and error
+// texts equal LLVM's.
 #ifndef LLD_ELF_ELFATTRIBUTEPARSER_H
 #define LLD_ELF_ELFATTRIBUTEPARSER_H
 
@@ -42,17 +43,13 @@ enum class RISCVAtomicAbiTag : unsigned {
 
 namespace ARMBuildAttrs {
 enum AttrType : unsigned {
-  CPU_raw_name = 4,
-  CPU_name = 5,
   CPU_arch = 6,
   CPU_arch_profile = 7,
   ARM_ISA_use = 8,
   THUMB_ISA_use = 9,
   ABI_VFP_args = 28,
   compatibility = 32,
-  nodefaults = 64,
   also_compatible_with = 65,
-  conformance = 67,
 };
 
 // Legal Values for CPU_arch, (=6), uleb128
@@ -65,14 +62,9 @@ enum CPUArch {
   v5TEJ = 5,
   v6 = 6,
   v6KZ = 7,
-  v6T2 = 8,
   v6K = 9,
-  v7 = 10,
   v6_M = 11,
   v6S_M = 12,
-  v7E_M = 13,
-  v8_A = 14,
-  v8_R = 15,
   v8_M_Base = 16,
 };
 
@@ -87,15 +79,11 @@ enum {
 };
 } // namespace ARMBuildAttrs
 
-// Errors are LLVM's messages; an empty string means success.
-class ELFCompactAttrParser {
-  StringRef vendor;
-
-  virtual std::string handler(uint64_t tag, bool &handled) = 0;
-
-protected:
-  DenseMap<unsigned, unsigned> attributes;
-  DenseMap<unsigned, StringRef> attributesStr;
+// The attributes of one section. Of several with one tag the first counts.
+class ELFAttributeParser {
+  const bool isARM;
+  DenseMap<unsigned, unsigned> values;
+  DenseMap<unsigned, StringRef> strings;
 
   DataExtractor data{{}, false};
   uint64_t offset = 0;
@@ -103,48 +91,25 @@ protected:
 
   uint64_t getULEB128() { return data.getULEB128(&offset, &err); }
   StringRef getCStrRef() { return data.getCStrRef(&offset, &err); }
-
-  // A value that indexes the numStrings names of the tag's values.
-  std::string parseStringAttribute(const char *name, unsigned tag,
-                                   size_t numStrings);
+  std::string parseAlsoCompatibleWith();
   std::string parseAttributeList(uint32_t length);
   std::string parseSubsection(uint32_t length);
 
 public:
-  ELFCompactAttrParser(StringRef vendor) : vendor(vendor) {}
-  virtual ~ELFCompactAttrParser() = default;
-  void integerAttribute(unsigned tag);
-  void stringAttribute(unsigned tag);
+  // Reads the attributes of the vendor "aeabi", or else of "riscv".
+  explicit ELFAttributeParser(bool isARM) : isARM(isARM) {}
 
+  // Returns LLVM's error message, or an empty string.
   std::string parse(ArrayRef<uint8_t> section, bool isLE);
 
   std::optional<unsigned> getAttributeValue(unsigned tag) const {
-    auto I = attributes.find(tag);
-    if (I == attributes.end())
-      return std::nullopt;
-    return I->second;
+    auto it = values.find(tag);
+    return it == values.end() ? std::nullopt : std::optional(it->second);
   }
   std::optional<StringRef> getAttributeString(unsigned tag) const {
-    auto I = attributesStr.find(tag);
-    if (I == attributesStr.end())
-      return std::nullopt;
-    return I->second;
+    auto it = strings.find(tag);
+    return it == strings.end() ? std::nullopt : std::optional(it->second);
   }
-};
-
-class ARMAttributeParser : public ELFCompactAttrParser {
-  std::string handler(uint64_t tag, bool &handled) override;
-  std::string alsoCompatibleWith();
-
-public:
-  ARMAttributeParser() : ELFCompactAttrParser("aeabi") {}
-};
-
-class RISCVAttributeParser : public ELFCompactAttrParser {
-  std::string handler(uint64_t tag, bool &handled) override;
-
-public:
-  RISCVAttributeParser() : ELFCompactAttrParser("riscv") {}
 };
 } // namespace lld::elf
 

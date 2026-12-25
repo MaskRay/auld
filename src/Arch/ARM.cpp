@@ -281,7 +281,7 @@ void elf::addARMPltSymbols(Ctx &ctx) {
 // For ARM only, to set the EF_ARM_ABI_FLOAT_SOFT or EF_ARM_ABI_FLOAT_HARD
 // flag in the ELF Header we need to look at Tag_ABI_VFP_args to find out how
 // the input objects have been compiled.
-static void updateARMVFPArgs(Ctx &ctx, const ARMAttributeParser &attributes,
+static void updateARMVFPArgs(Ctx &ctx, const ELFAttributeParser &attributes,
                              const InputFile *f) {
   std::optional<unsigned> attr =
       attributes.getAttributeValue(ARMBuildAttrs::ABI_VFP_args);
@@ -330,7 +330,7 @@ static void updateARMVFPArgs(Ctx &ctx, const ARMAttributeParser &attributes,
 // is compiled with an architecture that supports these features then lld is
 // permitted to use them.
 static void updateSupportedARMFeatures(Ctx &ctx,
-                                       const ARMAttributeParser &attributes) {
+                                       const ELFAttributeParser &attributes) {
   std::optional<unsigned> attr =
       attributes.getAttributeValue(ARMBuildAttrs::CPU_arch);
   if (!attr)
@@ -386,7 +386,7 @@ static void updateSupportedARMFeatures(Ctx &ctx,
 
 void elf::readARMAttributes(Ctx &ctx, ObjFile &f, uint32_t i,
                             const Elf_Shdr &sec) {
-  ARMAttributeParser attributes;
+  ELFAttributeParser attributes(/*isARM=*/true);
   // lld's check(getSectionContents(sec)) and check(getSectionName(...)).
   f.checkSectionContents(sec, i, DiagLevel::Fatal);
   const char *name = f.getSectionName(sec);

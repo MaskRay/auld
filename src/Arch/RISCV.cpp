@@ -1749,7 +1749,7 @@ mergeAttributesSection(Ctx &ctx, const SmallVector<InputSection *, 0> &sections)
       RISCVAttrs::ATOMIC_ABI,
   };
   for (const InputSection *sec : sections) {
-    RISCVAttributeParser parser;
+    ELFAttributeParser parser(/*isARM=*/false);
     if (std::string e = parser.parse(sec->content(), /*isLE=*/true); !e.empty())
       Warn(ctx) << sec << ": " << e;
     for (RISCVAttrs::AttrType tag : tags) {
