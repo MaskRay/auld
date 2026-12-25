@@ -3116,38 +3116,33 @@ void Writer::writeBuildId() {
 uint64_t elf::assignInputOffsets(OutputSection &sec,
                                  MutableArrayRef<InputSection *> secs,
                                  uint64_t dot, uint64_t &moved) {
-  Ctx &ctx = sec.ctx;
-  // Places `isec` at the next aligned address from `pos` on; returns its end.
-  auto place = [](InputSection *isec, uint64_t pos, uint64_t base,
-                  uint64_t &moved) {
-    pos = alignToPowerOf2(pos, uint64_t(1) << isec->p2align);
-    moved = std::max(moved, absDiff(isec->outSecOff, pos - base));
-    isec->outSecOff = pos - base;
-    return pos + isec->size;
+  // Places `isec` at the next aligned address from `dot` on; returns its end.
+  auto place = [base = sec.addr](InputSection *isec, uint64_t dot,
+                                 uint64_t &moved) {
+    dot = alignToPowerOf2(dot, uint64_t(1) << isec->p2align);
+    moved = std::max(moved, absDiff(isec->outSecOff, dot - base));
+    isec->outSecOff = dot - base;
+    return dot + isec->size;
   };
   constexpr size_t chunkSize = 1024;
   const size_t n = secs.size();
-  auto serial = [&] {
+  if (n < 2 * chunkSize) {
     for (InputSection *isec : secs)
-      dot = place(isec, dot, sec.addr, moved);
+      dot = place(isec, dot, moved);
     return dot;
-  };
-  // Offsets can stand in for addresses only if the section start is aligned.
-  if (n < 2 * chunkSize || sec.addr % sec.addralign != 0)
-    return serial();
+  }
 
-  // From the first section of a chunk's largest alignment on, offsets
-  // relative to that section do not depend on where the chunk starts.
+  // From the first section of a chunk's largest alignment on, the distances
+  // to that section do not depend on where the chunk starts.
   struct Chunk {
     size_t first;
-    uint64_t align;
     uint64_t size;
     uint64_t start;
     uint64_t moved;
   };
   const size_t numChunks = (n + chunkSize - 1) / chunkSize;
   SmallVector<Chunk, 0> chunks(numChunks);
-  parallelFor(ctx, 0, numChunks, [&](size_t c) {
+  parallelFor(sec.ctx, 0, numChunks, [&](size_t c) {
     size_t begin = c * chunkSize, end = std::min(begin + chunkSize, n);
     size_t first = begin;
     for (size_t i = begin + 1; i != end; ++i)
@@ -3157,31 +3152,24 @@ uint64_t elf::assignInputOffsets(OutputSection &sec,
     for (size_t i = first; i != end; ++i)
       off = alignToPowerOf2(off, uint64_t(1) << secs[i]->p2align) +
             secs[i]->size;
-    chunks[c] = {first, uint64_t(1) << secs[first]->p2align, off, 0, 0};
+    chunks[c] = {first, off, 0, 0};
   });
-  // A ThunkSection may be aligned more than its output section.
-  uint64_t maxAlign = 1;
-  for (const Chunk &c : chunks)
-    maxAlign = std::max(maxAlign, c.align);
-  if (LLVM_UNLIKELY(sec.addr & (maxAlign - 1)))
-    return serial();
   // Serial: the few sections before each chunk's anchor, and its start.
-  uint64_t off = dot - sec.addr;
   for (size_t c = 0; c != numChunks; ++c) {
     for (size_t i = c * chunkSize; i != chunks[c].first; ++i)
-      off = place(secs[i], off, 0, moved);
-    off = alignToPowerOf2(off, chunks[c].align);
-    chunks[c].start = off;
-    off += chunks[c].size;
+      dot = place(secs[i], dot, moved);
+    dot = alignToPowerOf2(dot, uint64_t(1) << secs[chunks[c].first]->p2align);
+    chunks[c].start = dot;
+    dot += chunks[c].size;
   }
-  parallelFor(ctx, 0, numChunks, [&](size_t c) {
+  parallelFor(sec.ctx, 0, numChunks, [&](size_t c) {
     size_t end = std::min((c + 1) * chunkSize, n);
     uint64_t pos = chunks[c].start, chunkMoved = 0;
     for (size_t i = chunks[c].first; i != end; ++i)
-      pos = place(secs[i], pos, 0, chunkMoved);
+      pos = place(secs[i], pos, chunkMoved);
     chunks[c].moved = chunkMoved;
   });
   for (const Chunk &c : chunks)
     moved = std::max(moved, c.moved);
-  return sec.addr + off;
+  return dot;
 }
