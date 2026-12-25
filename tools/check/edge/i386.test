@@ -110,6 +110,8 @@
 # LINK: tlspic.o so.o -o %o -e tpstart -pie --no-dynamic-linker
 # LINK: tls.o so.o -o %o -r
 # LINK: tls.o so.o -o %o --emit-relocs
+# A TLS relocation at the start of a section, relaxed in a copy of it.
+# LINK: tlsedge.o -o %o -pie -z notext --pack-dyn-relocs=android
 #--- a.s
 ## Position-dependent code.
 .globl _start, func, data, ifn, local_tls
@@ -435,3 +437,21 @@ tls:
   .long 0
   .reloc ., R_386_GOT32, ext_data
   .long 0
+#--- tlsedge.s
+.globl _start
+_start:
+  ret
+.section .tlsedge,"awx",@progbits
+.p2align 4
+.long 0
+.reloc 0, R_386_TLS_IE, tv
+.data
+.long _start
+.section .tlsedge2,"awx",@progbits
+.p2align 4
+.long 0
+.long _start
+.reloc 0, R_386_TLS_IE, tv
+.section .tdata,"awT",@progbits
+tv:
+.long 1

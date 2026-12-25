@@ -492,7 +492,10 @@ bool AndroidPackedRelocationSection::updateAllocSize() {
           ctx.target->relocateEh(*static_cast<EhInputSection *>(sec), ehBuf);
           return;
         }
-        auto *copy = allocN<uint8_t>(sec->size);
+        // A TLS relaxation at an edge of the section writes beyond it.
+        constexpr size_t pad = 32;
+        const size_t allocSize = sec->size + 2 * pad;
+        auto *alloc = allocN<uint8_t>(allocSize), *copy = alloc + pad;
         ArrayRef<uint8_t> content = sec->content();
         if (content.data())
           memcpy(copy, content.data(), sec->size);
@@ -507,7 +510,7 @@ bool AndroidPackedRelocationSection::updateAllocSize() {
           ctx.target->relocateAlloc(*sec, copy, kept);
         }
         // Give the copy back unless something was allocated behind it.
-        arena().resizeLast(copy, sec->size, 0);
+        arena().resizeLast(alloc, allocSize, 0);
       });
     });
     delete[] ehBuf;
