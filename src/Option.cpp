@@ -281,24 +281,13 @@ unsigned OptTable::findNearest(StringRef option, std::string &nearest) const {
 static std::string getOptionHelpName(const Info *info) {
   std::string name = getPrefixedName(info);
   StringRef metavar = info->metavar;
-  switch (info->kind) {
-  case FlagClass:
-    break;
-  case SeparateOrEqClass:
+  if (info->kind == FlagClass)
+    return name;
+  if (info->kind == SeparateOrEqClass)
     name += '=';
-    name += metavar.empty() ? StringRef("<value>") : metavar;
-    break;
-  case SeparateClass:
-  case JoinedOrSeparateClass:
+  else if (info->kind != JoinedClass)
     name += ' ';
-    [[fallthrough]];
-  case JoinedClass:
-    name += metavar.empty() ? StringRef("<value>") : metavar;
-    break;
-  default:
-    break;
-  }
-  return name;
+  return name + (metavar.empty() ? StringRef("<value>") : metavar);
 }
 
 std::string OptTable::getHelp(const char *usage, const char *title) const {
@@ -309,41 +298,26 @@ std::string OptTable::getHelp(const char *usage, const char *title) const {
   os += usage;
   os += "\n\n";
 
-  struct OptionInfo {
-    std::string name;
-    StringRef helpText;
-  };
   // lld's table has no option groups, so every option is under "OPTIONS".
-  std::vector<OptionInfo> optionHelp;
-  for (const Info *info = infos; info != infos + numInfos; ++info) {
-    if (info->flags & HelpHidden)
-      continue;
-    StringRef helpText = info->help;
-    if (helpText.empty() && info->alias != OPT_INVALID)
-      helpText = getInfo(info->alias)->help;
-    if (!helpText.empty())
-      optionHelp.push_back({getOptionHelpName(info), helpText});
-  }
-
   os += "OPTIONS:\n";
-  // Find the maximum option length.
-  unsigned optionFieldWidth = 0;
-  for (const OptionInfo &opt : optionHelp) {
-    // Limit the amount of padding we are willing to give up for alignment.
-    unsigned length = opt.name.size();
-    if (length <= 23)
-      optionFieldWidth = std::max(optionFieldWidth, length);
-  }
+  // LLVM's limit; some of lld's options are as long.
+  constexpr size_t optionFieldWidth = 23;
   const std::string indent(optionFieldWidth + 2, ' ');
-  for (const OptionInfo &opt : optionHelp) {
-    os += "  " + opt.name;
+  for (const Info &info : infos) {
+    StringRef helpText = info.help;
+    if (helpText.empty() && info.alias != OPT_INVALID)
+      helpText = getInfo(info.alias)->help;
+    if (helpText.empty() || info.flags & HelpHidden)
+      continue;
+    std::string name = getOptionHelpName(&info);
+    os += "  " + name;
     // Break on long option names.
-    if (opt.name.size() > optionFieldWidth)
+    if (name.size() > optionFieldWidth)
       os += "\n" + indent;
     else
-      os.append(optionFieldWidth - opt.name.size(), ' ');
+      os.append(optionFieldWidth - name.size(), ' ');
     SmallVector<StringRef> lines;
-    opt.helpText.split(lines, '\n');
+    helpText.split(lines, '\n');
     for (size_t i = 0; i != lines.size(); ++i) {
       if (i)
         os += indent;
