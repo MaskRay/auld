@@ -603,6 +603,13 @@ struct Ctx {
   // True if an object file was compiled with -fsplit-stack.
   std::atomic<bool> hasSplitStack{false};
   std::atomic<bool> needsTlsLd{false};
+  // GOT loads that markLive saw in sections that ICF may fold, by thread: the
+  // symbol needs an entry if the section stays.
+  struct GotLoad {
+    const InputSection *sec;
+    uint32_t symIdx;
+  };
+  ArenaVec<GotLoad> *gotLoads = nullptr;
   // True if a GOT load was relaxed; relaxOnce() may still need the entry.
   std::atomic<bool> hasDeferredGot{false};
   // ARM: a file has armAttributesSec. Only the resolution uses this.

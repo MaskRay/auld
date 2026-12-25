@@ -4,11 +4,24 @@
 
 #include "Config.h"
 #include "Support/Arena.h"
+#include <array>
 
 namespace lld::elf {
 struct SymRef;
 struct RelocLoc;
 struct BranchFixup;
+
+// What markLive() does of the relocation scan, by relocation type.
+enum class ScanClass : uint8_t {
+  Scan, // nothing: the section is left to the scan
+  // Nothing is needed if the symbol is defined in a section and neither
+  // preemptible, TLS nor an ifunc.
+  Plain,  // also valid in .eh_frame
+  Direct, // not valid there
+  Call,   // the same; a preemptible symbol gets a PLT entry
+  Got,
+  GotRelax, // noteRelaxedGotLoad() decides
+};
 
 // The relocation passes make one virtual call per section, never one per
 // relocation (but noteRelaxedGotLoad): a target implements the loops.
@@ -144,11 +157,8 @@ public:
   uint32_t relativeRel = 0;
   uint32_t iRelativeRel = 0;
   uint32_t symbolicRel = 0;
-  // A call that may go through the PLT; used with noScanTypes.
-  uint32_t pltCallType = 0;
-  // Relocation types below 64, by bit, that need nothing from the scan if the
-  // symbol is defined in a section and neither preemptible nor an ifunc.
-  uint64_t noScanTypes = 0;
+  // By relocation type; larger types are ScanClass::Scan.
+  std::array<ScanClass, 320> scanClasses{};
   uint32_t tlsDescRel = 0;
   uint32_t tlsGotRel = 0;
   uint32_t tlsModuleIndexRel = 0;

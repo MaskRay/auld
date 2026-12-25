@@ -896,7 +896,9 @@ void elf::scanRelocations(Ctx &ctx) {
   // Tasks: each input .eh_frame, then each object file.
   parallelForDiags(ctx, 0, eh.size() + ctx.objectFiles.size(), [&](size_t i) {
     if (i < eh.size()) {
-      if (eh[i]->numRels && eh[i]->isLive())
+      if (eh[i]->numRels && eh[i]->isLive() &&
+          (!ctx.arg.gcSections ||
+           static_cast<ObjFile *>(eh[i]->file)->isToScan(eh[i]->shndx)))
         target.scanEhSection(*eh[i]);
       return;
     }
@@ -906,22 +908,29 @@ void elf::scanRelocations(Ctx &ctx) {
         for (InputSection *s : it->second)
           if (s->relSecIdx && s->isLive())
             target.scanSection(*s);
-    auto scan = [&](InputSection *s) {
+    ArrayRef<InputSection *> sections = f->getSections();
+    auto scan = [&](size_t j) {
+      InputSection *s = sections[j];
+      // The entry of a section that ICF folded is the kept section.
       if (s && s->kind == InputSection::Regular && s->relSecIdx &&
-          (s->flags & SHF_ALLOC) && s->needsScan())
+          (s->flags & SHF_ALLOC) && s->isLive() && !(icf && f->isFolded(j, s)))
         target.scanSection(*s);
     };
-    ArrayRef<InputSection *> sections = f->getSections();
-    if (LLVM_LIKELY(!icf)) {
-      for (InputSection *s : sections)
-        scan(s);
-      return;
+    if (!ctx.arg.gcSections) {
+      for (size_t j = 0, e = sections.size(); j != e; ++j)
+        scan(j);
+    } else if (std::atomic<uint64_t> *words = f->toScan) {
+      for (size_t j = 0; j < sections.size(); j += 64)
+        for (uint64_t w = words[j / 64]; w; w &= w - 1)
+          scan(j + countr_zero(w));
     }
-    // The entry of a section that ICF folded is the kept section.
-    for (size_t j = 0, e = sections.size(); j != e; ++j)
-      if (sections[j] && !f->isFolded(j, sections[j]))
-        scan(sections[j]);
   });
+  if (ctx.gotLoads)
+    parallelFor(ctx, 0, ctx.pool.threadCount(), [&](size_t i) {
+      for (auto [sec, symIdx] : ctx.gotLoads[i])
+        if (sec->isLive())
+          setSymFlags(*static_cast<ObjFile *>(sec->file), symIdx, NEEDS_GOT);
+    });
 }
 
 //===--- slot allocation ---===//

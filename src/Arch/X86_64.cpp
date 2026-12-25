@@ -64,6 +64,7 @@ public:
   bool needsSide(const InputSection &sec) const;
   bool keepsGotLoad(const InputSection &sec, uint32_t relIdx) const;
   bool keepGotLoads(InputSection &sec);
+  void setScanClasses();
 };
 
 // In -z force-ibt mode, all direct jump targets start with endbr64, and so do
@@ -114,12 +115,7 @@ X86_64::X86_64(Ctx &ctx) : PlainTarget(ctx) {
   relativeRel = R_X86_64_RELATIVE;
   iRelativeRel = R_X86_64_IRELATIVE;
   symbolicRel = ctx.arg.is64 ? R_X86_64_64 : R_X86_64_32;
-  pltCallType = R_X86_64_PLT32;
-  if (ctx.arg.is64) {
-    noScanTypes = 1 << R_X86_64_NONE | 1 << R_X86_64_PC32 | 1 << R_X86_64_PLT32;
-    if (!ctx.arg.isPic)
-      noScanTypes |= 1 << R_X86_64_64 | 1 << R_X86_64_32 | 1 << R_X86_64_32S;
-  }
+  setScanClasses();
   tlsDescRel = R_X86_64_TLSDESC;
   tlsGotRel = R_X86_64_TPOFF64;
   tlsModuleIndexRel = R_X86_64_DTPMOD64;
@@ -400,6 +396,21 @@ LLVM_ATTRIBUTE_ALWAYS_INLINE static RelKind getRelKind(uint32_t type,
   if (LLVM_UNLIKELY(x32) && (type == R_X86_64_32 || type == R_X86_64_64))
     return type == R_X86_64_32 ? RelKind::Word : RelKind::Abs;
   return getRelInfo(type).kind;
+}
+
+void X86_64::setScanClasses() {
+  for (uint32_t type = 0; type != relInfos.size(); ++type) {
+    const RelKind kind = relInfos[type].kind;
+    if (kind == RelKind::None || kind == RelKind::PC ||
+        (!ctx.arg.isPic && (kind == RelKind::Abs || kind == RelKind::Word)))
+      scanClasses[type] = ScanClass::Plain;
+    else if (kind == RelKind::Plt)
+      scanClasses[type] = ScanClass::Call;
+    else if (kind == RelKind::Got)
+      scanClasses[type] = ScanClass::Got;
+    else if (kind == RelKind::GotRelax)
+      scanClasses[type] = ScanClass::GotRelax;
+  }
 }
 
 static bool isGotPcRelX(uint32_t type) {

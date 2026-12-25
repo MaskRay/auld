@@ -88,7 +88,6 @@ public:
   uint32_t entsize;
   Kind kind;
   // 0 if --gc-sections found the section dead. Set from parallel marking.
-  // 3: also, marking found that its relocations need nothing from the scan.
   // The scan adds 8 (hasDynRels).
   std::atomic<uint8_t> live{1};
   // True if the bytes in the file are compressed (SHF_COMPRESSED). Never
@@ -132,8 +131,6 @@ public:
 
   bool isLive() const { return live.load(std::memory_order_relaxed) != 0; }
   void markLive() { live.store(1, std::memory_order_relaxed); }
-  bool needsScan() const { return live.load(std::memory_order_relaxed) == 1; }
-  void markNoScan() { live.store(3, std::memory_order_relaxed); }
   void markDead() { live.store(0, std::memory_order_relaxed); }
   // The scan found dynamic relocations; see ObjFile::findDynRelCount.
   bool hasDynRels() const { return live.load(std::memory_order_relaxed) & 8; }

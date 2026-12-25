@@ -57,6 +57,9 @@ public:
   SmallVector<DynamicReloc, 0> funcInits;
   // True if the scan counted a relative relocation of the PAuth ABI.
   std::atomic<bool> hasAuthReloc{false};
+
+private:
+  void setScanClasses();
 };
 
 class AArch64BtiPac final : public AArch64 {
@@ -102,6 +105,7 @@ AArch64::AArch64(Ctx &ctx) : PlainTarget(ctx) {
   defaultImageBase = 0x200000;
 
   needsThunks = true;
+  setScanClasses();
 }
 
 void AArch64::writeGotPlt(uint8_t *buf, const Symbol &) const {
@@ -586,6 +590,36 @@ LLVM_ATTRIBUTE_ALWAYS_INLINE static RelExpr getRelExpr(uint32_t type) {
     return RelExpr::AuthTlsDesc;
   }
   return RelExpr::Unknown;
+}
+
+void AArch64::setScanClasses() {
+  for (uint32_t type = 0; type != scanClasses.size(); ++type)
+    switch (getRelExpr(type)) {
+    case RelExpr::Abs:
+    case RelExpr::Abs64:
+      if (!ctx.arg.isPic)
+        scanClasses[type] = ScanClass::Direct;
+      break;
+    case RelExpr::LowBits:
+    case RelExpr::PC:
+    case RelExpr::PagePC:
+      scanClasses[type] = ScanClass::Direct;
+      break;
+    case RelExpr::PltPC:
+      if (type != R_AARCH64_PLT32) // THUNK_ACCESSED
+        scanClasses[type] = ScanClass::Call;
+      break;
+    case RelExpr::GotPagePC:
+    case RelExpr::Got:
+    case RelExpr::GotPage:
+    case RelExpr::GotPC:
+      scanClasses[type] = ScanClass::Got;
+      break;
+    default:
+      break;
+    }
+  for (uint32_t type : {R_AARCH64_NONE, R_AARCH64_PREL32, R_AARCH64_PREL64})
+    scanClasses[type] = ScanClass::Plain;
 }
 
 // R_AARCH64_FUNCINIT64 always needs a dynamic relocation: an IRELATIVE whose

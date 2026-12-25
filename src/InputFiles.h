@@ -431,6 +431,12 @@ public:
   // SHT_REL and SHT_CREL relocation sections decoded to Elf64_Rela, by section
   // index; allocated and filled on first use (getRelas).
   std::atomic<std::atomic<const Elf_Rela *> *> decodedRelas{nullptr};
+  // --gc-sections: a bit for each section, by index, whose relocations markLive
+  // left to scanRelocations; null if there is none.
+  std::atomic<std::atomic<uint64_t> *> toScan{nullptr};
+  bool isToScan(uint32_t shndx) const {
+    return toScan && toScan[shndx / 64] >> shndx % 64 & 1;
+  }
   // Symbol::flags of the local symbols, by symbol index; allocated by the
   // first relocation scan that sets one (setLocalFlags).
   std::atomic<std::atomic<uint16_t> *> localFlags{nullptr};

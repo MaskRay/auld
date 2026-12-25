@@ -64,6 +64,13 @@ struct Sources : InputSources {
 
 using Stack = ArenaVec<InputSection *>;
 
+// Leaves the relocations of `sec` to scanRelocations.
+static void leaveToScan(const InputSection &sec) {
+  auto &f = *static_cast<ObjFile *>(sec.file);
+  getOrPublish(f.toScan, f.getSections().size() / 64 + 1)[sec.shndx / 64]
+      .fetch_or(uint64_t(1) << sec.shndx % 64, std::memory_order_relaxed);
+}
+
 template <bool TrackWhyLive> class MarkLive {
 public:
   MarkLive(Ctx &ctx)
@@ -94,10 +101,12 @@ private:
   void addRootSection(InputSection *sec, Stack &cNamed);
   void markSection(InputSection *sec, Stack &stack, SymRef sym,
                    LiveReason reason);
-  // CheckScan: markNoScan() if the scan would only repeat what is known here.
-  template <bool CheckScan = false>
-  void visitRelocs(InputSection &sec, ArrayRef<Elf_Rela> rels,
+  // DoScan: also does what the relocation scan would do; false if something is
+  // left to it.
+  template <bool DoScan = false>
+  bool visitRelocs(InputSection &sec, ArrayRef<Elf_Rela> rels,
                    bool implicitAddends, Stack &stack, bool fromFDE);
+  template <bool DoScan> void visitEhFrame(EhInputSection &eh);
   void scanEhFrameSection(EhInputSection &eh);
   void visit(InputSection &sec, Stack &stack);
   void markParallel();
@@ -107,11 +116,10 @@ private:
   const size_t numThreads;
   // -r and --emit-relocs: .symtab keeps only the symbols of relocations.
   const bool markUsed;
-  // Or 0: a Defined may be preemptible (-shared), or a script may redefine it.
-  const uint64_t noScanTypes = ctx.arg.copyRelocs || ctx.arg.shared ||
-                                       ctx.script->active
-                                   ? 0
-                                   : ctx.target->noScanTypes;
+  // A script may redefine a symbol or discard a section after this.
+  const bool doScan =
+      !TrackWhyLive && !ctx.arg.copyRelocs && !ctx.script->active &&
+      ctx.target->scanClasses[0] != ScanClass::Scan; // R_*_NONE
 
   // Sections to visit, by the thread that found them.
   Stack *queues;
@@ -208,27 +216,56 @@ template <bool TrackWhyLive>
 void MarkLive<TrackWhyLive>::scanEhFrameSection(EhInputSection &eh) {
   if (TrackWhyLive)
     whyLive.try_emplace(&eh, LiveReason{{}, "exception handling frame"});
+  if (doScan)
+    visitEhFrame<true>(eh);
+  else
+    visitEhFrame<false>(eh);
+}
+
+template <bool TrackWhyLive>
+template <bool DoScan>
+void MarkLive<TrackWhyLive>::visitEhFrame(EhInputSection &eh) {
   // Decoded by EhInputSection::split, with the addends of SHT_REL.
   const Elf_Rela *rels = eh.rels;
   Stack &stack = queues[threadIndex];
+  size_t numVisited = 0;
+  bool scanned = true;
+  auto visit = [&](size_t begin, size_t end, bool fromFDE, bool dead) {
+    ArrayRef<Elf_Rela> range(rels + begin, rels + end);
+    if (dead)
+      visitRelocs(eh, range, false, stack, fromFDE);
+    else
+      scanned &= visitRelocs<DoScan>(eh, range, false, stack, fromFDE);
+    numVisited += range.size();
+  };
   for (const EhSectionPiece &cie : ArrayRef(eh.cies, eh.numCies))
     if (cie.firstRelocation != uint32_t(-1))
-      visitRelocs(eh, ArrayRef(rels + cie.firstRelocation, 1), false, stack,
-                  false);
-  // The relocations of the FDEs, in runs of adjacent ones.
+      visit(cie.firstRelocation, cie.firstRelocation + 1, false, false);
+  // The relocations of the FDEs, in runs of adjacent ones. The FDE of a
+  // discarded function is dead: the scan ignores it.
+  auto &f = *static_cast<const ObjFile *>(eh.file);
   size_t begin = 0, end = 0;
+  bool runDead = false;
   for (const EhSectionPiece &fde : ArrayRef(eh.fdes, eh.numFdes)) {
     if (fde.firstRelocation == uint32_t(-1))
       continue;
-    if (fde.firstRelocation != end) {
-      visitRelocs(eh, ArrayRef(rels + begin, rels + end), false, stack, true);
+    const uint32_t symIdx = rels[fde.firstRelocation].getSymbol();
+    const bool dead =
+        DoScan && symIdx < f.getFirstGlobal() &&
+        f.getSections()[f.getSectionIndex(f.getELFSyms()[symIdx], symIdx)] ==
+            ctx.discardedSec;
+    if (fde.firstRelocation != end || dead != runDead) {
+      visit(begin, end, true, runDead);
       begin = end = fde.firstRelocation;
+      runDead = dead;
     }
     uint64_t pieceEnd = uint64_t(fde.inputOff) + fde.size;
     while (end < eh.numRels && rels[end].r_offset < pieceEnd)
       ++end;
   }
-  visitRelocs(eh, ArrayRef(rels + begin, rels + end), false, stack, true);
+  visit(begin, end, true, runDead);
+  if (!scanned || numVisited != eh.numRels)
+    leaveToScan(eh);
 }
 
 // True for the sections that the loader uses directly: they are never
@@ -267,8 +304,10 @@ void MarkLive<TrackWhyLive>::addRootSection(InputSection *sec, Stack &cNamed) {
   if (!(sec->flags & SHF_ALLOC)) {
     if (!isStaticRelSecType(sec->type) && !sec->nextInSectionGroup()) {
       sec->markLive();
-      for (InputSection *isec : sec->dependentSections())
+      for (InputSection *isec : sec->dependentSections()) {
         isec->markLive();
+        leaveToScan(*isec);
+      }
       if (markUsed)
         markUsedSymbols(*sec, /*globals=*/true);
     }
@@ -451,8 +490,8 @@ void MarkLive<TrackWhyLive>::printWhyLive(SymRef s) const {
 // Marks the sections that the relocations of `sec` refer to; with `fromFDE`,
 // only LSDAs.
 template <bool TrackWhyLive>
-template <bool CheckScan>
-LLVM_ATTRIBUTE_ALWAYS_INLINE void
+template <bool DoScan>
+LLVM_ATTRIBUTE_ALWAYS_INLINE bool
 MarkLive<TrackWhyLive>::visitRelocs(InputSection &sec, ArrayRef<Elf_Rela> rels,
                                     bool implicitAddends, Stack &stack,
                                     bool fromFDE) {
@@ -465,7 +504,9 @@ MarkLive<TrackWhyLive>::visitRelocs(InputSection &sec, ArrayRef<Elf_Rela> rels,
                                            r.getType());
     return r.r_addend;
   };
-  bool needsScan = !CheckScan;
+  bool needsScan = !DoScan;
+  const bool ignoreUndefined =
+      ctx.arg.unresolvedSymbols == UnresolvedPolicy::Ignore;
   // The section a Defined symbol is in; `offset` selects the piece of a
   // mergeable section.
   auto markDefined = [&](const Elf_Rela &r, LiveReason reason, uint32_t symIdx,
@@ -503,16 +544,34 @@ MarkLive<TrackWhyLive>::visitRelocs(InputSection &sec, ArrayRef<Elf_Rela> rels,
   InputSection *discarded = ctx.discardedSec;
   // -r and --emit-relocs keep the local symbols of relocations in .symtab.
   const bool copyRelocs = ctx.arg.copyRelocs;
-  const uint64_t noScanTypes = CheckScan ? this->noScanTypes : 0;
-  auto checkScan = [&](const Elf_Rela &r, uint8_t symType) {
+  const bool isEh = sec.kind == InputSection::EHFrame;
+  const ScanClass *scanClasses = ctx.target->scanClasses.data();
+  const size_t numScanClasses = ctx.target->scanClasses.size();
+  // Does the scan of `r`, whose symbol is `preemptible` or defined in a section.
+  auto scan = [&](const Elf_Rela &r, uint8_t symType, bool preemptible) {
     if (needsScan)
       return;
-    const uint32_t type = r.getType();
-    if (LLVM_UNLIKELY(symType == STT_GNU_IFUNC))
+    const uint32_t type = r.getType(), symIdx = r.getSymbol();
+    ScanClass c = type < numScanClasses ? scanClasses[type] : ScanClass::Scan;
+    if (LLVM_UNLIKELY(symType == STT_GNU_IFUNC || symType == STT_TLS) ||
+        (isEh && c != ScanClass::Plain))
+      c = ScanClass::Scan;
+    if (LLVM_LIKELY(!preemptible && ScanClass::Plain <= c &&
+                    c <= ScanClass::Call))
+      return;
+    if (c == ScanClass::GotRelax && !preemptible) {
+      if (ctx.target->noteRelaxedGotLoad(sec, r))
+        return;
+      c = ScanClass::Got;
+    }
+    if (c == ScanClass::Call)
+      setSymFlags(f, symIdx, NEEDS_PLT);
+    else if (c != ScanClass::Got)
       needsScan = true;
-    else if (type >= 64 || !(noScanTypes >> type & 1))
-      needsScan =
-          symType == STT_TLS || !ctx.target->noteRelaxedGotLoad(sec, r);
+    else if (preemptible || !ctx.gotLoads)
+      setSymFlags(f, symIdx, NEEDS_GOT);
+    else
+      ctx.gotLoads[threadIndex].push_back({&sec, symIdx});
   };
   for (const Elf_Rela &r : rels) {
     LiveReason reason;
@@ -526,15 +585,16 @@ MarkLive<TrackWhyLive>::visitRelocs(InputSection &sec, ArrayRef<Elf_Rela> rels,
       if (sym.isDefined()) {
         if (InputSection *relSec = sym.section) {
           markDefined(r, reason, symIdx, relSec, sym.value, sym.isSection());
-          checkScan(r, sym.type);
+          scan(r, sym.type, sym.isPreemptible);
         } else {
           needsScan = true;
         }
       } else {
-        // A call to a DSO's function. The DSO is needed: no demotion.
-        if (CheckScan && !needsScan && r.getType() == ctx.target->pltCallType &&
-            sym.isShared() && !sym.isWeak() && sym.isPreemptible)
-          sym.setFlags(NEEDS_PLT);
+        // If the DSO turns out unneeded, NEEDS_PLT is cleared. An undefined
+        // symbol with a diagnostic is left to the scan.
+        if (sym.isPreemptible && !sym.hasVersionSuffix &&
+            (sym.isShared() || sym.isWeak() || ignoreUndefined))
+          scan(r, sym.type, true);
         else
           needsScan = true;
         if (TrackWhyLive && sym.isShared() && !sym.isWeak())
@@ -555,13 +615,12 @@ MarkLive<TrackWhyLive>::visitRelocs(InputSection &sec, ArrayRef<Elf_Rela> rels,
     } else if (relSec) {
       markDefined(r, reason, symIdx, relSec, es.st_value,
                   es.getType() == STT_SECTION);
-      checkScan(r, es.getType());
+      scan(r, es.getType(), false);
     } else {
       needsScan = true;
     }
   }
-  if (CheckScan && !needsScan)
-    sec.markNoScan();
+  return !needsScan;
 }
 
 // Mark the sections that sec references and push the newly marked ones onto
@@ -572,12 +631,13 @@ void MarkLive<TrackWhyLive>::visit(InputSection &sec, Stack &stack) {
     RelsOrRelas rels = sec.relsOrRelas();
     ArrayRef<Elf_Rela> relas = rels.isRela() ? ArrayRef<Elf_Rela>(rels.relas)
                                              : decodeRelasOnce(sec, rels);
-    if (!TrackWhyLive && noScanTypes && !rels.areRelocsRel() &&
-        sec.kind == InputSection::Regular && (sec.flags & SHF_ALLOC) &&
-        sec.type != SHT_NOBITS)
-      visitRelocs<true>(sec, relas, false, stack, false);
-    else
-      visitRelocs(sec, relas, rels.areRelocsRel(), stack, false);
+    const bool scanned =
+        doScan && !rels.areRelocsRel() && sec.kind == InputSection::Regular &&
+                (sec.flags & SHF_ALLOC) && sec.type != SHT_NOBITS
+            ? visitRelocs<true>(sec, relas, false, stack, false)
+            : visitRelocs(sec, relas, rels.areRelocsRel(), stack, false);
+    if (!scanned)
+      leaveToScan(sec);
   }
   if (sec.shndx) {
     for (InputSection *isec : sec.dependentSections())
@@ -695,6 +755,8 @@ void elf::markLive(Ctx &ctx) {
     sources.forEach(i, [](InputSection *sec) { sec->markDead(); });
   });
 
+  if (ctx.arg.icf != ICFLevel::None)
+    ctx.gotLoads = callocN<ArenaVec<Ctx::GotLoad>>(ctx.pool.threadCount());
   // Follow the graph to mark all live sections.
   if (ctx.arg.whyLive.empty())
     MarkLive<false>(ctx).run();
