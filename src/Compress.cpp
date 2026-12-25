@@ -9,7 +9,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <zlib.h>
-#define ZSTD_STATIC_LINKING_ONLY // ZSTD_initStaticCCtx
 #include <zstd.h>
 
 using namespace llvm::ELF;
@@ -19,29 +18,22 @@ using namespace lld::elf;
 
 constexpr size_t shardSize = 1 << 20;
 
-// A thread's compression states live in its arena and are reset per shard:
-// the workers call neither malloc nor free.
+// A thread's compression states are reset per shard, not created.
 static thread_local z_stream zlibStream;
 static thread_local int zlibLevel;
-static thread_local bool zlibReady;
 static thread_local ZSTD_CCtx *zstdCtx;
-static thread_local size_t zstdCtxSize;
 
 static void deflateShard(ArrayRef<uint8_t> in, int level, int flush,
                          CompressedShard &shard, int &err) {
   z_stream &s = zlibStream;
-  if (zlibReady && zlibLevel == level) {
+  if (s.state && zlibLevel == level) {
     deflateReset(&s);
   } else {
+    deflateEnd(&s);
     s = {};
-    s.zalloc = [](voidpf, uInt items, uInt size) -> voidpf {
-      return arena().alloc(size_t(items) * size, 16);
-    };
-    s.zfree = [](voidpf, voidpf) {};
     // 15 and 8 are default. windowBits=-15 is negative to generate raw deflate
     // data with no zlib header or trailer.
     auto res = deflateInit2(&s, level, Z_DEFLATED, -15, 8, Z_DEFAULT_STRATEGY);
-    zlibReady = res == 0;
     zlibLevel = level;
     if (res != 0) {
       // Every shard fails alike.
@@ -70,13 +62,8 @@ static void deflateShard(ArrayRef<uint8_t> in, int level, int flush,
 
 // ZSTD's streaming compression API, one frame per shard.
 static void zstdShard(ArrayRef<uint8_t> in, int level, CompressedShard &shard) {
-  // A static context cannot grow: it gets what any input needs at this level.
-  if (size_t need = ZSTD_estimateCStreamSize(level); zstdCtxSize < need) {
-    zstdCtx = ZSTD_initStaticCCtx(arena().alloc(need, 64), need);
-    if (!zstdCtx)
-      zstdCtx = ZSTD_createCCtx();
-    zstdCtxSize = need;
-  }
+  if (!zstdCtx)
+    zstdCtx = ZSTD_createCCtx();
   ZSTD_CCtx *cctx = zstdCtx;
   ZSTD_CCtx_reset(cctx, ZSTD_reset_session_and_parameters);
   ZSTD_CCtx_setParameter(cctx, ZSTD_c_compressionLevel, level);
