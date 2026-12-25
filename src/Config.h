@@ -377,20 +377,14 @@ struct Config {
   bool zDynamicUndefined;
   bool zForceBti;
   bool zForceIbt;
-  bool zGlobal;
+  uint32_t zDtFlags1 = 0; // DF_1_* of the -z keywords that only set one
   bool zIfuncNoplt;
-  bool zInitfirst;
-  bool zInterpose;
   bool zKeepDataSectionPrefix;
   bool zKeepTextSectionPrefix;
   bool zLrodataAfterBss;
   bool zMarkPlt;
   bool zNoBtCfi;
-  bool zNodefaultlib;
-  bool zNodelete;
-  bool zNodlopen;
   bool zNow;
-  bool zOrigin;
   bool zPacPlt;
   bool zRelro;
   bool zRodynamic;

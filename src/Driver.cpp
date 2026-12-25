@@ -1186,15 +1186,20 @@ static void readConfigs(Ctx &ctx, opt::InputArgList &args) {
                           {{"implicit", GcsPolicy::Implicit},
                            {"never", GcsPolicy::Never},
                            {"always", GcsPolicy::Always}});
-  ctx.arg.zGlobal = hasZOption(args, "global");
+  static constexpr std::pair<StringRef, uint32_t> dtFlags1[] = {
+      {"global", DF_1_GLOBAL},       {"initfirst", DF_1_INITFIRST},
+      {"interpose", DF_1_INTERPOSE}, {"nodefaultlib", DF_1_NODEFLIB},
+      {"nodelete", DF_1_NODELETE},   {"nodlopen", DF_1_NOOPEN},
+      {"origin", DF_1_ORIGIN}};
+  for (auto [key, flag] : dtFlags1)
+    if (hasZOption(args, key))
+      ctx.arg.zDtFlags1 |= flag;
   ctx.arg.zGnustack = getZLast(args, GnuStackKind::NoExec,
                                {{"execstack", GnuStackKind::Exec},
                                 {"noexecstack", GnuStackKind::NoExec},
                                 {"nognustack", GnuStackKind::None}});
   hasZOption(args, "hazardplt");
   ctx.arg.zIfuncNoplt = hasZOption(args, "ifunc-noplt");
-  ctx.arg.zInitfirst = hasZOption(args, "initfirst");
-  ctx.arg.zInterpose = hasZOption(args, "interpose");
   ctx.arg.zKeepDataSectionPrefix = getZFlag(
       args, "keep-data-section-prefix", "nokeep-data-section-prefix", false);
   ctx.arg.zKeepTextSectionPrefix = getZFlag(
@@ -1203,11 +1208,7 @@ static void readConfigs(Ctx &ctx, opt::InputArgList &args) {
       getZFlag(args, "lrodata-after-bss", "nolrodata-after-bss", true);
   ctx.arg.zMarkPlt = getZFlag(args, "mark-plt", "nomark-plt", false);
   ctx.arg.zNoBtCfi = hasZOption(args, "nobtcfi");
-  ctx.arg.zNodefaultlib = hasZOption(args, "nodefaultlib");
-  ctx.arg.zNodelete = hasZOption(args, "nodelete");
-  ctx.arg.zNodlopen = hasZOption(args, "nodlopen");
   ctx.arg.zNow = getZFlag(args, "now", "lazy", false);
-  ctx.arg.zOrigin = hasZOption(args, "origin");
   ctx.arg.zPacPlt = getZFlag(args, "pac-plt", "nopac-plt", false);
   ctx.arg.zRelro = getZFlag(args, "relro", "norelro", true);
   ctx.arg.zRetpolineplt = hasZOption(args, "retpolineplt");

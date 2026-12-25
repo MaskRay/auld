@@ -382,31 +382,17 @@ std::vector<std::pair<int32_t, uint64_t>> DynamicSection::computeContents() {
 
   // Set DT_FLAGS and DT_FLAGS_1.
   uint32_t dtFlags = 0;
-  uint32_t dtFlags1 = 0;
+  uint32_t dtFlags1 = ctx.arg.zDtFlags1;
   if (ctx.arg.bsymbolic == BsymbolicKind::All)
     dtFlags |= DF_SYMBOLIC;
-  if (ctx.arg.zGlobal)
-    dtFlags1 |= DF_1_GLOBAL;
-  if (ctx.arg.zInitfirst)
-    dtFlags1 |= DF_1_INITFIRST;
-  if (ctx.arg.zInterpose)
-    dtFlags1 |= DF_1_INTERPOSE;
-  if (ctx.arg.zNodefaultlib)
-    dtFlags1 |= DF_1_NODEFLIB;
-  if (ctx.arg.zNodelete)
-    dtFlags1 |= DF_1_NODELETE;
-  if (ctx.arg.zNodlopen)
-    dtFlags1 |= DF_1_NOOPEN;
   if (ctx.arg.pie)
     dtFlags1 |= DF_1_PIE;
   if (ctx.arg.zNow) {
     dtFlags |= DF_BIND_NOW;
     dtFlags1 |= DF_1_NOW;
   }
-  if (ctx.arg.zOrigin) {
+  if (dtFlags1 & DF_1_ORIGIN)
     dtFlags |= DF_ORIGIN;
-    dtFlags1 |= DF_1_ORIGIN;
-  }
   if (!ctx.arg.zText)
     dtFlags |= DF_TEXTREL;
   if (ctx.hasTlsIe && ctx.arg.shared)
