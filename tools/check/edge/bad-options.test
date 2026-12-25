@@ -1,0 +1,12 @@
+## Many bad options in one link: the errors come in lld's order, and only one
+## option of each kind counts.
+# TRIPLE: x86_64
+# LINK: a.o -o %o --error-limit=0 --lto-O5 --oformat=foo --opt-remarks-hotness-threshold=x --orphan-handling=zz --package-metadata=%x --save-temps=bad --section-start=.a=zz --sort-section=foo --target2=zz --why-live='[' -z zicfilp=a -z gcs=c -z start-stop-visibility=q --unresolved-symbols=zz --remap-inputs=a --remap-inputs='[=b' --shuffle-sections=a --shuffle-sections=a=b --shuffle-sections='[=1'
+# LINK: a.o -o %o --error-limit=0 -z cet-report=x -z bti-report=y -z cet-report=z --compress-sections=a --compress-sections=a=b --compress-sections=a=zlib:x --compress-sections='[=zlib' -z dead-reloc-in-nonalloc=a -z dead-reloc-in-nonalloc=a=x -z dead-reloc-in-nonalloc='[=1' --plugin-opt=foo --lto=xx --thinlto-jobs=q --lto-partitions=0 --split-stack-adjust-size=-1 -Ttext-segment=0 -m foo --hash-style=zz --build-id=zz --pack-dyn-relocs=zz
+# LINK: a.o -o %o --error-limit=0 --symbol-ordering-file=no1 --call-graph-ordering-file=no2 --retain-symbols-file=no3 --warn-backrefs-exclude='[' --version-script=no6 --export-dynamic-symbol-list=no5 --dynamic-list=no4 --call-graph-profile-sort=zz --compress-debug-sections=zz -z memtag-mode=zz -z foo -z bar=1 -z max-page-size=x -z stack-size=x --unknown-opt --gc-sectoins --color-diagnostics=xx -O x
+# LINK: a.o -o %o --error-limit=0 --cmse-implib --in-implib=a.o --out-implib=x --fix-cortex-a8 --be8 --execute-only --no-rosegment --fix-cortex-a53-843419 --toc-optimize --pcrel-optimize --relax-gp -shared -pie -F x -s --emit-relocs -z ifunc-noplt -z pac-plt -z force-bti -z gcs=always -z zicfilp=never -z zicfiss=never -z pauth-report=error -z execute-only-report=error -z zicfiss-report=error -z zicfilp-unlabeled-report=error -z zicfilp-func-sig-report=error -z mark-plt -z rel -z force-ibt -z retpolineplt
+# LINK: a.o -o %o --error-limit=0 -r -shared -pie --gdb-index --icf=all --debug-names --export-dynamic -z nosectionheader
+
+#--- a.s
+.globl _start
+_start: ret
