@@ -100,24 +100,13 @@ class DenseMap {
     return u[i >> 5] >> (i & 31) & 1;
   }
   static size_t usedWords(unsigned n) { return (n + 31) / 32; }
-  static size_t allocBytes(unsigned n) {
-    return sizeof(Bucket) * size_t(n) + usedWords(n) * 4;
-  }
   void allocate(unsigned n) {
     numBuckets = n;
-    if (!n) {
-      buckets = nullptr;
-      used = nullptr;
-      return;
-    }
     static_assert(alignof(Bucket) <= __STDCPP_DEFAULT_NEW_ALIGNMENT__);
-    buckets = static_cast<Bucket *>(::operator new(allocBytes(n)));
+    buckets = static_cast<Bucket *>(
+        ::operator new(sizeof(Bucket) * size_t(n) + usedWords(n) * 4));
     used = reinterpret_cast<uint32_t *>(buckets + n);
     memset(used, 0, usedWords(n) * 4);
-  }
-  void deallocate() {
-    if (numBuckets)
-      ::operator delete(buckets, allocBytes(numBuckets));
   }
   template <class Fn>
   static void forEachUsed(const uint32_t *u, unsigned n, Fn fn) {
@@ -148,8 +137,7 @@ class DenseMap {
       relocate(buckets + i, oldBuckets + j);
       used[i >> 5] |= 1u << (i & 31);
     });
-    if (oldNum)
-      ::operator delete(oldBuckets, allocBytes(oldNum));
+    ::operator delete(oldBuckets);
   }
 
 #ifdef LLD_ELF_SANITIZE
@@ -164,7 +152,7 @@ class DenseMap {
     memcpy(used, oldUsed, usedWords(numBuckets) * 4);
     forEachUsed(used, numBuckets,
                 [&](unsigned i) { relocate(buckets + i, old + i); });
-    ::operator delete(old, allocBytes(numBuckets));
+    ::operator delete(old);
     b = buckets + (b - old);
   }
 #endif
@@ -277,11 +265,10 @@ public:
   using const_iterator = Iterator<true>;
 
   DenseMap() = default;
-  DenseMap(const DenseMap &) = delete;
   DenseMap(DenseMap &&o) { swap(o); }
   ~DenseMap() {
     destroyAll();
-    deallocate();
+    ::operator delete(buckets);
   }
   DenseMap &operator=(DenseMap &&o) {
     DenseMap(std::move(o)).swap(*this);
@@ -327,7 +314,7 @@ public:
       memset(used, 0, usedWords(n) * 4);
       return;
     }
-    deallocate();
+    ::operator delete(buckets);
     allocate(n);
   }
 
