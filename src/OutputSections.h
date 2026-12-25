@@ -112,6 +112,7 @@ public:
   // lld's commitSection: folds a section's type, flags, alignment and entsize
   // into the output section and diagnoses mismatches.
   void commitSection(InputSection *isec);
+  void mergeHeader(uint64_t secFlags, uint32_t secEntsize, uint32_t secAlign);
   // Folds mergeable inputs into MergeSyntheticSections and derives the
   // section header from the inputs.
   void finalizeInputSections();

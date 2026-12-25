@@ -1,0 +1,14 @@
+# (INFO) and (COPY) drop SHF_ALLOC also if the output section has no input
+# section descriptions and takes orphans only.
+# TRIPLE: x86_64
+# LINK: a.o -T a.lds -o %o
+# LINK: a.o -T a.lds -o %o --emit-relocs
+#--- a.s
+.globl _start
+_start: ret
+.section .foo,"a"
+.quad 1
+.section .bar,"aw"
+.quad 2
+#--- a.lds
+SECTIONS { .foo (INFO) : {} .bar (COPY) : {} .text : { *(.text) } }

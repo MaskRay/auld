@@ -81,12 +81,30 @@ static bool canMergeToProgbits(Ctx &ctx, unsigned type) {
          type == SHT_LLVM_CFI_JUMP_TABLE;
 }
 
-// SHF_AARCH64_PURECODE (= SHF_ARM_PURECODE) is kept only if every input
-// section has it.
-static uint64_t getPurecodeMask(Ctx &ctx) {
-  return ctx.arg.emachine == EM_AARCH64 || ctx.arg.emachine == EM_ARM
-             ? SHF_AARCH64_PURECODE
-             : 0;
+// Folds the flags, entry size and alignment of an input section, or of a run
+// of them, into the output section's.
+void OutputSection::mergeHeader(uint64_t secFlags, uint32_t secEntsize,
+                                uint32_t secAlign) {
+  if (!hasInputSections) {
+    hasInputSections = true;
+    entsize = secEntsize;
+    flags = secFlags;
+  }
+  // SHF_AARCH64_PURECODE (= SHF_ARM_PURECODE) is kept only if every input
+  // section has it.
+  const uint64_t andMask =
+      ctx.arg.emachine == EM_AARCH64 || ctx.arg.emachine == EM_ARM
+          ? SHF_AARCH64_PURECODE
+          : 0;
+  flags = (flags & secFlags & andMask) | ((flags | secFlags) & ~andMask);
+  if (nonAlloc)
+    flags &= ~(uint64_t)SHF_ALLOC;
+  addralign = std::max(addralign, secAlign);
+  // If this section contains a table of fixed-size entries, sh_entsize
+  // holds the element size. If it contains elements of different size we
+  // set sh_entsize to 0.
+  if (entsize != secEntsize)
+    entsize = 0;
 }
 
 // Update fields (type, flags, alignment, etc) according to the InputSection
@@ -122,34 +140,13 @@ void OutputSection::commitSection(InputSection *isec) {
     }
   }
   uint64_t isecFlags = isec->flags | isec->getFlagsAbove31();
-  if (!hasInputSections) {
-    // If IS is the first section to be added to this section,
-    // initialize type, entsize and flags from isec.
-    hasInputSections = true;
-    entsize = isec->entsize;
-    flags = isecFlags;
-  } else {
-    // Otherwise, check if new type or flags are compatible with existing ones.
-    if ((flags ^ isecFlags) & SHF_TLS)
-      ErrAlways(ctx) << "incompatible section flags for " << name << "\n>>> "
-                     << isec << ": 0x" << utohexstr(isecFlags, true)
-                     << "\n>>> output section " << name << ": 0x"
-                     << utohexstr(flags, true);
-  }
-
+  if (hasInputSections && ((flags ^ isecFlags) & SHF_TLS))
+    ErrAlways(ctx) << "incompatible section flags for " << name << "\n>>> "
+                   << isec << ": 0x" << utohexstr(isecFlags, true)
+                   << "\n>>> output section " << name << ": 0x"
+                   << utohexstr(flags, true);
   isec->parent = this;
-  uint64_t andMask = getPurecodeMask(ctx);
-  flags = (flags & isecFlags & andMask) | ((flags | isecFlags) & ~andMask);
-  if (nonAlloc)
-    flags &= ~(uint64_t)SHF_ALLOC;
-
-  addralign = std::max(addralign, isec->addralign());
-
-  // If this section contains a table of fixed-size entries, sh_entsize
-  // holds the element size. If it contains elements of different size we
-  // set sh_entsize to 0.
-  if (entsize != isec->entsize)
-    entsize = 0;
+  mergeHeader(isecFlags, isec->entsize, isec->addralign());
 }
 
 // Replaces the live mergeable inputs by MergeSyntheticSections, each at the
@@ -167,19 +164,9 @@ void OutputSection::finalizeInputSections() {
       if (!typeIsSet && run->uniform &&
           (!hasInputSections ||
            (type == run->type && !((flags ^ run->flags) & SHF_TLS)))) {
-        // As commitSection: SHF_AARCH64_PURECODE is ANDed, the rest ORed.
-        uint64_t runFlags = run->flags | run->orFlags;
-        uint64_t andMask = getPurecodeMask(ctx);
-        if (!hasInputSections) {
-          hasInputSections = true;
-          type = run->type;
-          entsize = run->entsize;
-          flags |= runFlags & andMask;
-        } else if (entsize != run->entsize) {
-          entsize = 0;
-        }
-        flags = (flags & runFlags & andMask) | ((flags | runFlags) & ~andMask);
-        addralign = std::max(addralign, uint32_t(1) << run->p2align);
+        type = run->type;
+        mergeHeader(run->flags | run->orFlags, run->entsize,
+                    uint32_t(1) << run->p2align);
       } else {
         for (uint32_t i = 0; i != run->count; ++i)
           commitSection(secs[i]);
