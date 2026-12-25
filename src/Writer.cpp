@@ -2380,25 +2380,6 @@ static void removeTempOutput(int sig) {
 }
 #endif
 
-#ifdef SYS_cachestat
-// The process's file mode creation mask, without changing it under the feet
-// of other threads.
-static bool getUmask(mode_t &mask) {
-  char buf[256];
-  int fd = open("/proc/self/status", O_RDONLY | O_CLOEXEC);
-  if (fd < 0)
-    return false;
-  ssize_t n = read(fd, buf, sizeof(buf) - 1);
-  close(fd);
-  buf[std::max<ssize_t>(n, 0)] = 0;
-  const char *p = strstr(buf, "\nUmask:");
-  if (!p)
-    return false;
-  mask = strtoul(p + 7, nullptr, 8);
-  return true;
-}
-#endif
-
 // Makes the old output file the new one (buffer.fd, renamed to tempPath) if
 // nobody can tell and it saves page allocation. True if it has left its name.
 bool Writer::takeOverOldOutput() {
@@ -2412,12 +2393,11 @@ bool Writer::takeOverOldOutput() {
   struct stat st;
   struct cachestat_range range = {0, 0};
   struct cachestat cs;
-  mode_t mask;
   bool ok = fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_nlink == 1 &&
             st.st_uid == geteuid() && st.st_gid == getegid() &&
             st.st_size != 0 &&
             uint64_t(st.st_size) <= fileSize + fileSize / 4 &&
-            flistxattr(fd, nullptr, 0) == 0 && getUmask(mask) &&
+            flistxattr(fd, nullptr, 0) == 0 &&
             syscall(SYS_cachestat, fd, &range, &cs, 0) == 0 &&
             cs.nr_cache * sysconf(_SC_PAGESIZE) >= uint64_t(st.st_size) &&
             cs.nr_writeback == 0;
@@ -2434,7 +2414,9 @@ bool Writer::takeOverOldOutput() {
   }
   // Nobody opens the renamed file anymore. If somebody has it open or
   // mapped (no write lease), it keeps its contents: the output is a new file.
-  mode_t mode = buffer.mode & ~mask;
+  const mode_t mask = umask(0);
+  umask(mask);
+  const mode_t mode = buffer.mode & ~mask;
   if (fcntl(fd, F_SETLEASE, F_WRLCK) != 0 ||
       fcntl(fd, F_SETLEASE, F_UNLCK) != 0 ||
       ((st.st_mode & 07777) != mode && fchmod(fd, mode) != 0)) {
