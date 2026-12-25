@@ -377,7 +377,7 @@ static void checkOptions(Ctx &ctx) {
   const bool arm = m == EM_ARM, aarch64 = m == EM_AARCH64;
   const bool ppc64 = m == EM_PPC64, riscv = m == EM_RISCV;
   const bool x86_64 = m == EM_X86_64, x86 = m == EM_386 || x86_64;
-  const ReportPolicy none = ReportPolicy::None;
+  const DiagLevel none = DiagLevel::None;
   const std::pair<bool, const char *> errors[] = {
       {arm && !a.cmseImplib && !a.cmseInputLib.empty(),
        "--in-implib may not be used without --cmse-implib"},
@@ -1241,55 +1241,52 @@ static void readConfigs(Ctx &ctx, opt::InputArgList &args) {
   }
 
   if (ctx.arg.zForceBti) {
-    ctx.arg.zBtiReport = ReportPolicy::Warning;
+    ctx.arg.zBtiReport = DiagLevel::Warn;
     ctx.arg.zBtiReportSource = "-z force-bti";
   }
 
   if (ctx.arg.zGcs == GcsPolicy::Always) {
-    ctx.arg.zGcsReport = ReportPolicy::Warning;
+    ctx.arg.zGcsReport = DiagLevel::Warn;
     ctx.arg.zGcsReportSource = "-z gcs";
   }
 
-  auto reports = {
-      std::make_pair("bti-report", &ctx.arg.zBtiReport),
-      std::make_pair("cet-report", &ctx.arg.zCetReport),
-      std::make_pair("execute-only-report", &ctx.arg.zExecuteOnlyReport),
-      std::make_pair("gcs-report", &ctx.arg.zGcsReport),
-      std::make_pair("gcs-report-dynamic", &ctx.arg.zGcsReportDynamic),
-      std::make_pair("pauth-report", &ctx.arg.zPauthReport),
-      std::make_pair("zicfilp-unlabeled-report",
-                     &ctx.arg.zZicfilpUnlabeledReport),
-      std::make_pair("zicfilp-func-sig-report", &ctx.arg.zZicfilpFuncSigReport),
-      std::make_pair("zicfiss-report", &ctx.arg.zZicfissReport)};
+  const std::pair<StringRef, DiagLevel *> reports[] = {
+      {"bti-report", &ctx.arg.zBtiReport},
+      {"cet-report", &ctx.arg.zCetReport},
+      {"execute-only-report", &ctx.arg.zExecuteOnlyReport},
+      {"gcs-report", &ctx.arg.zGcsReport},
+      {"gcs-report-dynamic", &ctx.arg.zGcsReportDynamic},
+      {"pauth-report", &ctx.arg.zPauthReport},
+      {"zicfilp-unlabeled-report", &ctx.arg.zZicfilpUnlabeledReport},
+      {"zicfilp-func-sig-report", &ctx.arg.zZicfilpFuncSigReport},
+      {"zicfiss-report", &ctx.arg.zZicfissReport}};
   bool hasGcsReportDynamic = false;
   for (opt::Arg *arg : args.filtered(OPT_z)) {
-    std::pair<StringRef, StringRef> option =
-        StringRef(arg->getValue()).split('=');
-    for (auto reportArg : reports) {
-      if (option.first != reportArg.first)
+    auto [key, value] = StringRef(arg->getValue()).split('=');
+    for (auto [name, level] : reports) {
+      if (key != name)
         continue;
       arg->claimed = true;
-      if (option.second == "none")
-        *reportArg.second = ReportPolicy::None;
-      else if (option.second == "warning")
-        *reportArg.second = ReportPolicy::Warning;
-      else if (option.second == "error")
-        *reportArg.second = ReportPolicy::Error;
+      if (value == "none")
+        *level = DiagLevel::None;
+      else if (value == "warning")
+        *level = DiagLevel::Warn;
+      else if (value == "error")
+        *level = DiagLevel::Err;
       else {
-        Err(ctx) << "unknown -z " << reportArg.first << "= value '"
-                 << option.second << "'";
+        Err(ctx) << "unknown -z " << key << "= value '" << value << "'";
         continue;
       }
-      hasGcsReportDynamic |= option.first == "gcs-report-dynamic";
-      if (option.first == "bti-report")
+      hasGcsReportDynamic |= key == "gcs-report-dynamic";
+      if (key == "bti-report")
         ctx.arg.zBtiReportSource = "-z bti-report";
-      else if (option.first == "gcs-report")
+      else if (key == "gcs-report")
         ctx.arg.zGcsReportSource = "-z gcs-report";
     }
   }
 
-  if (!hasGcsReportDynamic && ctx.arg.zGcsReport != ReportPolicy::None)
-    ctx.arg.zGcsReportDynamic = ReportPolicy::Warning;
+  if (!hasGcsReportDynamic && ctx.arg.zGcsReport != DiagLevel::None)
+    ctx.arg.zGcsReportDynamic = DiagLevel::Warn;
 
   for (opt::Arg *arg : args.filtered(OPT_compress_sections)) {
     SmallVector<StringRef, 0> fields;
@@ -2580,14 +2577,12 @@ static void readSecurityNotes(Ctx &ctx) {
   bool hasValidPauthAbiCoreInfo =
       ctx.aarch64PauthAbiCoreInfo && ctx.aarch64PauthAbiCoreInfo->isValid();
 
-  auto report = [&](ReportPolicy policy) -> ELFSyncStream {
-    return {ctx, toDiagLevel(policy)};
-  };
-  auto reportMissing = [&](ReportPolicy policy, bool has, ObjFile *f,
+  auto reportMissing = [&](DiagLevel level, bool has, ObjFile *f,
                            StringRef option, StringRef property) {
-    if (!has && policy != ReportPolicy::None)
-      report(policy) << f << ": " << option << ": file does not have "
-                     << property << " property";
+    if (!has && level != DiagLevel::None)
+      ELFSyncStream(ctx, level)
+          << f << ": " << option << ": file does not have " << property
+          << " property";
   };
   if (!ctx.objectFiles.empty())
     ctx.arg.andFeatures = -1;
@@ -2646,7 +2641,7 @@ static void readSecurityNotes(Ctx &ctx) {
       features |= GNU_PROPERTY_AARCH64_FEATURE_1_BTI;
     } else if (ctx.arg.zForceIbt &&
                !(features & GNU_PROPERTY_X86_FEATURE_1_IBT)) {
-      if (ctx.arg.zCetReport == ReportPolicy::None)
+      if (ctx.arg.zCetReport == DiagLevel::None)
         Warn(ctx) << f
                   << ": -z force-ibt: file does not have "
                      "GNU_PROPERTY_X86_FEATURE_1_IBT property";
@@ -2666,7 +2661,7 @@ static void readSecurityNotes(Ctx &ctx) {
       continue;
 
     if (!f->aarch64PauthAbiCoreInfo) {
-      report(ctx.arg.zPauthReport)
+      ELFSyncStream(ctx, ctx.arg.zPauthReport)
           << f
           << ": -z pauth-report: file does not have AArch64 "
              "PAuth core info while '"
@@ -2726,7 +2721,7 @@ static void readSecurityNotes(Ctx &ctx) {
   if (ctx.arg.andFeatures & GNU_PROPERTY_AARCH64_FEATURE_1_GCS)
     for (SharedFile *f : ctx.sharedFiles)
       if (!(f->andFeatures & GNU_PROPERTY_AARCH64_FEATURE_1_GCS))
-        report(ctx.arg.zGcsReportDynamic)
+        ELFSyncStream(ctx, ctx.arg.zGcsReportDynamic)
             << f
             << ": GCS is required by -z gcs, but this shared library lacks the "
                "necessary property note. The "

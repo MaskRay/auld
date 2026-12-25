@@ -1806,7 +1806,7 @@ void Writer::checkExecuteOnly() {
 // Check which input sections of RX output sections don't have the
 // SHF_AARCH64_PURECODE or SHF_ARM_PURECODE flag set.
 void Writer::checkExecuteOnlyReport() {
-  if (ctx.arg.zExecuteOnlyReport == ReportPolicy::None)
+  if (ctx.arg.zExecuteOnlyReport == DiagLevel::None)
     return;
 
   StringRef purecodeFlagName = ctx.arg.emachine == EM_AARCH64
@@ -1819,7 +1819,7 @@ void Writer::checkExecuteOnlyReport() {
       for (InputSection *sec : cmd.sections)
         if (sec->kind != InputSection::Synthetic &&
             !(sec->flags & SHF_AARCH64_PURECODE))
-          ELFSyncStream(ctx, toDiagLevel(ctx.arg.zExecuteOnlyReport))
+          ELFSyncStream(ctx, ctx.arg.zExecuteOnlyReport)
               << "-z execute-only-report: " << sec << " does not have "
               << purecodeFlagName << " flag set";
   }

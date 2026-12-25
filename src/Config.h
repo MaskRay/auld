@@ -104,8 +104,6 @@ enum class GcsPolicy { Implicit, Never, Always };
 enum class ZicfilpPolicy { Implicit, Never, Unlabeled, FuncSig };
 // For -z zicfiss=
 enum class ZicfissPolicy { Implicit, Never, Always };
-// For some options that resemble -z bti-report={none,warning,error}
-enum class ReportPolicy { None, Warning, Error };
 
 struct AArch64PauthAbiCoreInfo {
   uint64_t platform;
@@ -230,17 +228,18 @@ struct Config {
   SmallVector<GlobPattern, 0> whyLive;
   StringRef cmseInputLib;
   StringRef cmseOutputLib;
-  ReportPolicy zBtiReport = ReportPolicy::None;
+  // -z bti-report={none,warning,error} and options that resemble it.
+  DiagLevel zBtiReport = DiagLevel::None;
   StringRef zBtiReportSource;
-  ReportPolicy zCetReport = ReportPolicy::None;
-  ReportPolicy zPauthReport = ReportPolicy::None;
-  ReportPolicy zGcsReport = ReportPolicy::None;
+  DiagLevel zCetReport = DiagLevel::None;
+  DiagLevel zPauthReport = DiagLevel::None;
+  DiagLevel zGcsReport = DiagLevel::None;
   StringRef zGcsReportSource;
-  ReportPolicy zGcsReportDynamic = ReportPolicy::None;
-  ReportPolicy zExecuteOnlyReport = ReportPolicy::None;
-  ReportPolicy zZicfilpUnlabeledReport = ReportPolicy::None;
-  ReportPolicy zZicfilpFuncSigReport = ReportPolicy::None;
-  ReportPolicy zZicfissReport = ReportPolicy::None;
+  DiagLevel zGcsReportDynamic = DiagLevel::None;
+  DiagLevel zExecuteOnlyReport = DiagLevel::None;
+  DiagLevel zZicfilpUnlabeledReport = DiagLevel::None;
+  DiagLevel zZicfilpFuncSigReport = DiagLevel::None;
+  DiagLevel zZicfissReport = DiagLevel::None;
   std::string rpath;
   SmallVector<VersionDefinition, 0> versionDefinitions;
   std::optional<DenseSet<StringRef>> retainSymbols;
@@ -660,14 +659,6 @@ ELFSyncStream ErrAlways(Ctx &ctx);
 // avoided.
 ELFSyncStream Fatal(Ctx &ctx);
 uint64_t errCount(Ctx &ctx);
-
-inline DiagLevel toDiagLevel(ReportPolicy policy) {
-  if (policy == ReportPolicy::Error)
-    return DiagLevel::Err;
-  else if (policy == ReportPolicy::Warning)
-    return DiagLevel::Warn;
-  return DiagLevel::None;
-}
 
 // Words of section contents in the output's byte order and word size.
 inline void write16(Ctx &ctx, void *p, uint16_t v) {
