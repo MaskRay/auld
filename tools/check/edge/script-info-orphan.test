@@ -3,6 +3,9 @@
 # TRIPLE: x86_64
 # LINK: a.o -T a.lds -o %o
 # LINK: a.o -T a.lds -o %o --emit-relocs
+# LINK: dyn.o -o %o -pie -T dyn.lds
+# LINK: dyn.o -o %o -pie -T dyn.lds --pack-dyn-relocs=android
+# LINK: dyn.o -o %o -pie -T dyn.lds -z nocombreloc
 #--- a.s
 .globl _start
 _start: ret
@@ -12,3 +15,17 @@ _start: ret
 .quad 2
 #--- a.lds
 SECTIONS { .foo (INFO) : {} .bar (COPY) : {} .text : { *(.text) } }
+#--- dyn.s
+.globl _start
+_start: nop
+.section .foo,"aw"
+.quad 0, 0
+.reloc 8, R_X86_64_64, _start
+.reloc 0, R_X86_64_64, _start + 1
+.section .bar,"aw"
+.quad 0, 0
+.reloc 8, R_X86_64_64, _start + 2
+.reloc 0, R_X86_64_64, _start + 3
+.reloc 0, R_X86_64_64, _start + 4
+#--- dyn.lds
+SECTIONS { .text : { *(.text) } .foo (INFO) : { *(.foo) } .bar : { *(.bar) } }

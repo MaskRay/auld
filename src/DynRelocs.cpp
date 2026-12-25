@@ -170,8 +170,6 @@ ArrayRef<DynRelRun> elf::getDynRelRuns(Ctx &ctx) {
   SmallVector<Task, 0> tasks;
   constexpr size_t chunkSize = 4096;
   for (OutputSection *os : ctx.outputSections) {
-    if (!(os->flags & SHF_ALLOC))
-      continue;
     for (LayoutCommand &lc : os->commands) {
       ArrayRef<InputSection *> secs = lc.sections;
       for (size_t i = 0; i < secs.size(); i += chunkSize)
