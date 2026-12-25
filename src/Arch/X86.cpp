@@ -1,39 +1,31 @@
 //===- X86.cpp - port of lld/ELF/Arch/X86.cpp -----------------------------===//
 
-// i386 (and IAMCU). The scan and the apply walk the relocations of a section
-// in the input's format, SHT_REL as a rule; relTypes says what a type is. As
-// in lld, every value is truncated to 32 bits and sign-extended before it is
-// checked and written.
+// i386 (and IAMCU). RelocRecord.h has the scan and the apply; relTypes and
+// X86Relocs say what a relocation type is.
 
 #include "DynRelocs.h"
 #include "DynamicSections.h"
 #include "InputFiles.h"
 #include "OutputSections.h"
+#include "RelocRecord.h"
 #include "Relocations.h"
 #include "Symbols.h"
 #include "SyntheticSections.h"
 #include "Target.h"
-#include "TargetImpl.h"
 
 using namespace llvm::ELF;
 
 using namespace lld;
 using namespace lld::elf;
 
-struct X86Plain;
+struct X86Relocs;
 
 namespace {
-class X86 : public PlainTarget<X86Plain> {
+class X86 : public RecordTarget<X86Relocs> {
 public:
   X86(Ctx &ctx);
-  void scanSection(InputSection &sec) override;
-  void relocateAlloc(InputSection &sec, uint8_t *buf) override;
-  void relocateAlloc(InputSection &sec, uint8_t *buf,
-                     ArrayRef<Elf_Rela> relas) override;
   bool readImplicitAddend(const uint8_t *buf, uint32_t type,
                           int64_t &a) const override;
-  void relocateAbs(const RelocLoc &l, uint8_t *loc,
-                   uint64_t val) const override;
   void writeGotPltHeader(uint8_t *buf) const override;
   void writeGotPlt(uint8_t *buf, const Symbol &s) const override;
   void writePltHeader(uint8_t *buf) const override;
@@ -68,7 +60,7 @@ private:
 };
 } // namespace
 
-X86::X86(Ctx &ctx) : PlainTarget(ctx) {
+X86::X86(Ctx &ctx) : RecordTarget(ctx) {
   copyRel = R_386_COPY;
   gotRel = R_386_GLOB_DAT;
   pltRel = R_386_JUMP_SLOT;
@@ -243,31 +235,9 @@ void Retpoline::writePlt(uint8_t *buf, const Symbol &sym,
 }
 
 namespace {
-// The expressions of the relocations of input sections, named after lld's.
-enum class RelExpr : uint8_t {
-  Unknown,
-  None,
-  // Those that lld's process() sees, and TpRel if not -shared: -z ifunc-noplt
-  // turns a reference to an ifunc into a dynamic relocation.
-  Abs,
-  PC,
-  PltPC,
-  GotPltOnlyPC,
-  GotPltRel,
-  Got, // relative to .got.plt unless isAbsoluteGot
-  TpRel,
-  DtpRel,
-  TlsIe,
-  TlsGotIe,
-  TlsGd,
-  TlsLd,
-  TlsDesc,
-  TlsDescCall,
-};
-
 struct RelType {
-  RelExpr expr;
-  uint8_t bits; // of the word that relocatePlain writes, or 0
+  RelocRecord rec; // of a TLS relocation in a DSO
+  uint8_t bits;    // of the word that relocatePlain writes, or 0
 };
 } // namespace
 
@@ -281,19 +251,19 @@ static constexpr auto relTypes = [] {
   t[R_386_PC16] = {RelExpr::PC, 16};
   t[R_386_PC32] = {RelExpr::PC, 32};
   t[R_386_PLT32] = {RelExpr::PltPC, 32};
-  t[R_386_GOTPC] = {RelExpr::GotPltOnlyPC, 32};
-  t[R_386_GOTOFF] = {RelExpr::GotPltRel, 32};
-  t[R_386_GOT32] = {RelExpr::Got, 32};
-  t[R_386_GOT32X] = {RelExpr::Got, 32};
+  t[R_386_GOTPC] = {{RelExpr::GotOnlyPC, 0, RecGotBase}, 32};
+  t[R_386_GOTOFF] = {{RelExpr::GotRel, 0, RecGotBase}, 32};
+  t[R_386_GOT32] = {{RelExpr::GotPlt, NEEDS_GOT, RecGotBase}, 32};
+  t[R_386_GOT32X] = {{RelExpr::GotPlt, NEEDS_GOT, RecGotBase}, 32};
   t[R_386_TLS_LE] = {RelExpr::TpRel, 32};
-  t[R_386_TLS_LE_32] = {RelExpr::TpRel, 32};
-  t[R_386_TLS_LDO_32] = {RelExpr::DtpRel, 32};
-  t[R_386_TLS_IE] = {RelExpr::TlsIe, 32};
-  t[R_386_TLS_GOTIE] = {RelExpr::TlsGotIe, 32};
-  t[R_386_TLS_GD] = {RelExpr::TlsGd, 32};
-  t[R_386_TLS_LDM] = {RelExpr::TlsLd, 32};
-  t[R_386_TLS_GOTDESC] = {RelExpr::TlsDesc, 32};
-  t[R_386_TLS_DESC_CALL] = {RelExpr::TlsDescCall, 32};
+  t[R_386_TLS_LE_32] = {RelExpr::TpRelNeg, 32};
+  t[R_386_TLS_LDO_32] = {{RelExpr::Abs, 0, RecConstant}, 32};
+  t[R_386_TLS_IE] = {{RelExpr::Got, NEEDS_TLSIE}, 32};
+  t[R_386_TLS_GOTIE] = {{RelExpr::GotPlt, NEEDS_TLSIE, RecGotBase}, 32};
+  t[R_386_TLS_GD] = {{RelExpr::TlsGd, NEEDS_TLSGD, RecGotBase}, 32};
+  t[R_386_TLS_LDM] = {{RelExpr::TlsLd, 0, RecGotBase}, 32};
+  t[R_386_TLS_GOTDESC] = {{RelExpr::TlsDesc, NEEDS_TLSDESC, RecGotBase}, 32};
+  t[R_386_TLS_DESC_CALL] = {RelExpr::None, 32};
   // Dynamic relocations: written without a symbol.
   t[R_386_RELATIVE] = {RelExpr::Unknown, 32};
   t[R_386_TLS_DTPMOD32] = {RelExpr::Unknown, 32};
@@ -305,16 +275,6 @@ static constexpr auto relTypes = [] {
 
 static RelType getRelType(uint32_t type) {
   return type < relTypes.size() ? relTypes[type] : RelType{};
-}
-
-// lld's getDynRel.
-static DynRel getDynRel(uint32_t type) {
-  return type == R_386_32 ? DynRel::Symbolic : DynRel::Other;
-}
-
-static bool isIfuncNopltExpr(RelExpr expr, bool shared) {
-  return expr >= RelExpr::Abs &&
-         expr <= (shared ? RelExpr::Got : RelExpr::TpRel);
 }
 
 // lld's X86::getImplicitAddend; false if the type has no addend to read.
@@ -358,131 +318,10 @@ static bool isAbsoluteGot(const uint8_t *data, uint64_t offset) {
   return data && offset && (data[offset - 1] & 0xc7) == 0x5;
 }
 
-// lld's R_TPREL_NEG: the negated thread-pointer offset.
-static uint64_t getTpRelNeg(const ObjFile &f, uint32_t symIdx, int64_t a) {
-  return -getTlsTpOffset(f, symIdx) + a;
-}
-
-// Dyn is false if the output has no dynamic symbol table: every relocation
-// is then a link-time constant, and nothing is classified or counted.
-template <bool Dyn, class Implicit>
-static void scan(Ctx &ctx, InputSection &sec, ArrayRef<Elf_Rela> rels,
-                 Implicit implicit) {
-  auto &f = *static_cast<ObjFile *>(sec.file);
-  const uint8_t *data = sec.content().data();
-  const bool pic = Dyn && ctx.arg.isPic;
-  const bool shared = Dyn && ctx.arg.shared;
-  auto passIfunc = [&](uint32_t type, const Elf_Rela &r) {
-    const RelExpr expr = getRelType(type).expr;
-    if (!isIfuncNopltExpr(expr, shared))
-      return false;
-    if (expr == RelExpr::GotPltOnlyPC || expr == RelExpr::GotPltRel ||
-        (expr == RelExpr::Got && !isAbsoluteGot(data, r.r_offset)))
-      ctx.in.gotPlt->setGotPltOffRel();
-    return true;
-  };
-  auto scanOne = [&](const ScanItem<Dyn> &it, size_t &i) {
-    switch (getRelType(it.type).expr) {
-    case RelExpr::None:
-    case RelExpr::DtpRel:
-    case RelExpr::TlsDescCall:
-      break;
-
-      // Absolute relocations:
-    case RelExpr::Abs:
-      it.direct(RelGroup::Abs, getDynRel(it.type));
-      break;
-
-      // PC-relative relocations:
-    case RelExpr::PC:
-      it.pcRel(DynRel::Other);
-      break;
-
-      // PLT-generating relocation:
-    case RelExpr::PltPC:
-      it.plt(DynRel::Other);
-      break;
-
-      // GOT-related relocations:
-    case RelExpr::GotPltOnlyPC:
-      ctx.in.gotPlt->setGotPltOffRel();
-      if (it.ifunc)
-        it.setFlags(HAS_DIRECT_RELOC);
-      break;
-    case RelExpr::GotPltRel:
-      ctx.in.gotPlt->setGotPltOffRel();
-      it.direct(RelGroup::Rel, DynRel::Other);
-      break;
-    case RelExpr::Got:
-      it.setFlags(NEEDS_GOT);
-      if (!isAbsoluteGot(data, it.r.r_offset))
-        ctx.in.gotPlt->setGotPltOffRel();
-      else if (pic)
-        it.dyn.processGotRelative(it.type, it.symIdx, it.r.r_offset, true);
-      break;
-
-      // TLS relocations:
-    case RelExpr::TpRel:
-      it.tlsLe(DynRel::Other);
-      break;
-    case RelExpr::TlsIe:
-      // Otherwise optimized to Local Exec.
-      if (shared || it.preemptible) {
-        it.setFlags(NEEDS_TLSIE);
-        if (pic)
-          it.dyn.processGotRelative(it.type, it.symIdx, it.r.r_offset, false);
-      }
-      break;
-    case RelExpr::TlsGotIe:
-      ctx.in.gotPlt->setGotPltOffRel();
-      if (shared || it.preemptible)
-        it.setFlags(NEEDS_TLSIE);
-      break;
-    case RelExpr::TlsGd:
-      ctx.in.gotPlt->setGotPltOffRel();
-      if (shared) {
-        it.setFlags(NEEDS_TLSGD);
-      } else {
-        // Optimized to Initial Exec or Local Exec: skip the paired call.
-        if (it.preemptible)
-          it.setFlags(NEEDS_TLSIE);
-        ++i;
-      }
-      break;
-    case RelExpr::TlsLd:
-      ctx.in.gotPlt->setGotPltOffRel();
-      if (shared)
-        ctx.needsTlsLd.store(true, std::memory_order_relaxed);
-      else
-        ++i; // Optimized to Local Exec: skip the paired call.
-      break;
-    case RelExpr::TlsDesc:
-      ctx.in.gotPlt->setGotPltOffRel();
-      if (shared)
-        it.setFlags(NEEDS_TLSDESC);
-      else if (it.preemptible)
-        it.setFlags(NEEDS_TLSIE);
-      break;
-    case RelExpr::Unknown:
-      reportUnknownRelocation(f, getErrorLoc(sec, it.r.r_offset), it.type,
-                              it.symIdx);
-      break;
-    }
-  };
-  scanRelocs<Dyn>(ctx, sec, rels, implicit, scanOne, passIfunc);
-}
-
-void X86::scanSection(InputSection &sec) {
-  invokeOnRelas(sec, [&](ArrayRef<Elf_Rela> rels, auto implicit) {
-    dispatchDyn(ctx, [&](auto dyn) { scan<dyn>(ctx, sec, rels, implicit); });
-  });
-}
-
 // lld's X86::relocate: writes a value that needs no instruction rewriting.
 // Returns false if the type is not of that kind.
-static bool relocatePlain(const RelocLoc &l, uint8_t *loc, uint32_t type,
-                          uint64_t val) {
-  switch (type) {
+static bool relocatePlain(const RelocLoc &l, uint8_t *loc, uint64_t val) {
+  switch (l.type) {
   case R_386_8:
     // R_386_{PC,}{8,16} are not part of the i386 psABI, but they are
     // being used for some 16-bit programs such as boot loaders, so
@@ -517,46 +356,11 @@ static bool relocatePlain(const RelocLoc &l, uint8_t *loc, uint32_t type,
     write32le(loc + 4, val);
     return true;
   }
-  if (getRelType(type).bits != 32)
+  if (getRelType(l.type).bits != 32)
     return false;
   checkInt(l, val, 32);
   write32le(loc, val);
   return true;
-}
-
-// Truncates to 32 bits and sign-extends, as lld does to every value.
-static uint64_t sext32(uint64_t v) { return SignExtend64(v, 32); }
-
-// The plain relocations (TargetImpl.h).
-struct X86Plain : PlainBase {
-  static constexpr bool gotPcIsPC = true;
-  LLVM_ATTRIBUTE_ALWAYS_INLINE static PlainRel classify(uint32_t type) {
-    switch (getRelType(type).expr) {
-    case RelExpr::None:
-      return {PlainExpr::None};
-    case RelExpr::Abs:
-    case RelExpr::DtpRel:
-      return {PlainExpr::Abs, getDynRel(type)};
-    case RelExpr::PC:
-      return {PlainExpr::PC, DynRel::Other};
-    case RelExpr::GotPltRel:
-      return {PlainExpr::GotPltRel, DynRel::Other};
-    case RelExpr::GotPltOnlyPC:
-      return {PlainExpr::GotPltOnlyPC, DynRel::Other};
-    default:
-      return {PlainExpr::Invalid};
-    }
-  }
-  LLVM_ATTRIBUTE_ALWAYS_INLINE static void
-  write(Ctx &, const RelocLoc &l, uint8_t *loc, uint64_t val) {
-    relocatePlain(l, loc, l.type, sext32(val));
-  }
-};
-
-void X86::relocateAbs(const RelocLoc &l, uint8_t *loc, uint64_t val) const {
-  // Undefined in lld: -r with a REL type that has an addend to read only.
-  if (!relocatePlain(l, loc, l.type, sext32(val)))
-    reportUnknownRelocation(l);
 }
 
 // Relaxes general dynamic or TLSDESC to initial exec if `toIe`, else to local
@@ -666,151 +470,87 @@ static void relaxTlsLdToLe(uint8_t *loc) {
   memcpy(loc - 2, inst, sizeof(inst));
 }
 
-template <int Dyn>
-static void relocate(Ctx &ctx, InputSection &sec, uint8_t *buf,
-                     ArrayRef<Elf_Rela> rels) {
-  auto &f = *static_cast<ObjFile *>(sec.file);
-  // The scan read the ModRM bytes of GOT32 from the input bytes.
-  const uint8_t *data = sec.content().data();
-  const uint64_t secAddr = sec.getVA();
-  const uint64_t gotPlt = ctx.in.gotPlt->getVA();
-  const bool pic = Dyn && ctx.arg.isPic;
-  const bool shared = Dyn && ctx.arg.shared;
-  const bool ifuncNoplt = Dyn && ctx.arg.zIfuncNoplt;
-  DynRelWriterFor<Dyn> dyn(ctx, sec);
-  for (size_t i = 0, n = rels.size(); i < n; ++i) {
-    const Elf_Rela &r = rels[i];
-    const uint32_t type = r.getType(), symIdx = r.getSymbol();
-    const uint64_t offset = r.r_offset;
-    uint8_t *loc = buf + offset;
-    const uint64_t p = secAddr + offset;
-    const int64_t a = r.r_addend;
-    const RelocLoc l{sec, offset, type, symIdx};
-    const RelExpr expr = getRelType(type).expr;
-    if (LLVM_UNLIKELY(ifuncNoplt) && isIfuncNopltExpr(expr, shared) &&
-        isIfuncSym(f, symIdx)) {
-      // The place holds the addend under --apply-dynamic-relocs.
-      if (dyn.relocateSymbolic(type, symIdx, p, a) == DynPlace::Addend)
-        relocatePlain(l, loc, type, sext32(a));
-      continue;
+struct X86Relocs : RecordBase<X86Relocs> {
+  static constexpr bool gotPcIsPC = true, ifuncNoplt = true;
+
+  LLVM_ATTRIBUTE_ALWAYS_INLINE static RelocRecord
+  getRecord(Ctx &ctx, uint32_t type, const uint8_t *data, uint64_t offset,
+            bool preemptible) {
+    const RelocRecord rec = getRelType(type).rec;
+    if ((type == R_386_GOT32 || type == R_386_GOT32X) &&
+        isAbsoluteGot(data, offset))
+      return {RelExpr::Got, NEEDS_GOT};
+    if (ctx.arg.shared)
+      return rec;
+    const uint8_t relax = rec.mods | RecRelax;
+    const uint8_t relaxCall = rec.mods | RecRelaxCall;
+    switch (type) {
+    case R_386_TLS_LDO_32:
+      return {RelExpr::TpRel, 0, RecConstant};
+    case R_386_TLS_IE:
+    case R_386_TLS_GOTIE:
+      if (preemptible)
+        return rec;
+      return {RelExpr::TpRel, 0, relax};
+    case R_386_TLS_GD:
+      if (preemptible)
+        return {RelExpr::GotPlt, NEEDS_TLSIE, relaxCall};
+      return {RelExpr::TpRelNeg, 0, relaxCall};
+    case R_386_TLS_LDM:
+      return {RelExpr::None, 0, relaxCall};
+    case R_386_TLS_GOTDESC:
+      if (preemptible)
+        return {RelExpr::GotPlt, NEEDS_TLSIE, relax};
+      return {RelExpr::TpRel, 0, relax};
+    case R_386_TLS_DESC_CALL:
+      return {RelExpr::None, 0, relax};
     }
-    const bool preemptible = Dyn && isPreemptibleSym(f, symIdx);
-    // Only then can a relocation be other than a link-time constant.
-    const bool slow = Dyn && (preemptible || pic);
-    uint64_t val;
-    auto symVA = [&]() __attribute__((always_inline)) {
-      return getRelocSymVA(f, symIdx, a);
-    };
-    auto viaDyn = [&](bool mayBeDyn, RelGroup g, DynRel rel,
-                      const auto &compute) __attribute__((always_inline)) {
-      return dyn.resolve(mayBeDyn, g, rel, type, symIdx, offset, p, a, val,
-                         compute);
-    };
-    switch (expr) {
-    case RelExpr::Abs:
-      if (!viaDyn(slow, RelGroup::Abs, getDynRel(type), symVA))
-        continue;
-      break;
-    case RelExpr::PC:
-      if (!viaDyn(slow && (preemptible || isAbsoluteSym(f, symIdx)),
-                  RelGroup::Rel, DynRel::Other, [&] { return symVA() - p; }))
-        continue;
-      break;
-    case RelExpr::PltPC:
-      val = (LLVM_UNLIKELY(preemptible || isInIplt(f, symIdx))
-                 ? getPltVA(f, symIdx) + a
-                 : symVA()) -
-            p;
-      break;
-    case RelExpr::GotPltOnlyPC:
-      val = gotPlt + a - p;
-      break;
-    case RelExpr::GotPltRel:
-      if (!viaDyn(slow, RelGroup::Rel, DynRel::Other,
-                  [&] { return symVA() - gotPlt; }))
-        continue;
-      break;
-    case RelExpr::Got:
-      val = getGotVA(f, symIdx) + a;
-      if (!isAbsoluteGot(data, offset))
-        val -= gotPlt;
-      else if (pic && dyn.relocateGotRelative(offset, p, val, true) ==
-                          DynPlace::Skip)
-        continue;
-      break;
-    case RelExpr::TpRel:
-      // The scan reported an error.
-      if (shared)
-        continue;
-      // lld's getDynRel: the dynamic relocation has another type.
-      if (!dyn.resolve(
-              slow, RelGroup::Abs, DynRel::Other,
-              type == R_386_TLS_LE ? R_386_TLS_TPOFF : R_386_TLS_TPOFF32,
-              symIdx, offset, p, a, val, [&] {
-                return type == R_386_TLS_LE ? getTpRel(f, symIdx, a)
-                                            : getTpRelNeg(f, symIdx, a);
-              }))
-        continue;
-      break;
-    case RelExpr::DtpRel:
-      val = shared ? symVA() : getTpRel(f, symIdx, a);
-      break;
-    case RelExpr::TlsIe:
-    case RelExpr::TlsGotIe:
-      if (!shared && !preemptible) {
-        relaxTlsIeToLe(loc, type, getTpRel(f, symIdx, a));
-        continue;
-      }
-      val = getGotVA(f, symIdx) + a;
-      if (expr == RelExpr::TlsGotIe)
-        val -= gotPlt;
-      else if (pic && dyn.relocateGotRelative(offset, p, val, false) ==
-                          DynPlace::Skip)
-        continue;
-      break;
-    case RelExpr::TlsGd:
-    case RelExpr::TlsDesc: {
-      const bool isGd = expr == RelExpr::TlsGd;
-      if (shared) {
-        val = (isGd ? getTlsGdVA(f, symIdx) : getTlsDescVA(f, symIdx)) + a -
-              gotPlt;
-        break;
-      }
-      val = preemptible ? getGotVA(f, symIdx) + a - gotPlt
-            : isGd      ? getTpRelNeg(f, symIdx, a)
-                        : getTpRel(f, symIdx, a);
-      relaxTlsGd(ctx, l, loc, sext32(val), preemptible);
-      i += isGd; // The paired call is gone.
-      continue;
-    }
-    case RelExpr::TlsLd:
-      if (shared) {
-        val = ctx.in.got->getTlsIndexVA() + a - gotPlt;
-        break;
-      }
-      relaxTlsLdToLe(loc);
-      ++i; // The paired call is gone.
-      continue;
-    case RelExpr::TlsDescCall:
-      if (!shared)
-        relaxTlsGd(ctx, l, loc, 0, false);
-      continue;
-    case RelExpr::None:
-    case RelExpr::Unknown:
-      continue;
-    }
-    relocatePlain(l, loc, type, sext32(val));
+    return rec;
   }
-}
 
-void X86::relocateAlloc(InputSection &sec, uint8_t *buf) {
-  relocateAlloc(sec, buf, readRelas(sec));
-}
+  static DynRel getDynRel(Ctx &, uint32_t type) {
+    return type == R_386_32 ? DynRel::Symbolic : DynRel::Other;
+  }
+  static uint32_t getDynType(uint32_t type) {
+    return type == R_386_TLS_LE      ? R_386_TLS_TPOFF
+           : type == R_386_TLS_LE_32 ? R_386_TLS_TPOFF32
+                                     : type;
+  }
 
-void X86::relocateAlloc(InputSection &sec, uint8_t *buf,
-                        ArrayRef<Elf_Rela> relas) {
-  dispatchDynApply(ctx, [&](auto dyn) { relocate<dyn>(ctx, sec, buf, relas); });
-}
+  static bool relocate(Ctx &, const RelocLoc &l, uint8_t *loc, uint64_t val) {
+    return relocatePlain(l, loc, val);
+  }
+  static void relaxTls(Ctx &ctx, const RelocLoc &l, uint8_t *loc, RelExpr expr,
+                       uint64_t val) {
+    if (l.type == R_386_TLS_IE || l.type == R_386_TLS_GOTIE)
+      relaxTlsIeToLe(loc, l.type, val);
+    else if (l.type == R_386_TLS_LDM)
+      relaxTlsLdToLe(loc);
+    else
+      relaxTlsGd(ctx, l, loc, val, expr == RelExpr::GotPlt);
+  }
+
+  // Of .eh_frame and non-SHF_ALLOC sections (TargetImpl.h).
+  static PlainRel classify(uint32_t type) {
+    const DynRel rel = type == R_386_32 ? DynRel::Symbolic : DynRel::Other;
+    switch (getRelType(type).rec.expr) {
+    case RelExpr::None:
+      if (type != R_386_NONE)
+        return {PlainExpr::Invalid};
+      return {PlainExpr::None};
+    case RelExpr::Abs:
+      return {PlainExpr::Abs, rel};
+    case RelExpr::PC:
+      return {PlainExpr::PC, rel};
+    case RelExpr::GotRel:
+      return {PlainExpr::GotPltRel, rel};
+    case RelExpr::GotOnlyPC:
+      return {PlainExpr::GotPltOnlyPC, rel};
+    default:
+      return {PlainExpr::Invalid};
+    }
+  }
+};
 
 void elf::setX86TargetInfo(Ctx &ctx) {
   if (ctx.arg.zRetpolineplt)

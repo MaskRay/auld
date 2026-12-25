@@ -7,6 +7,7 @@
 #include "DynamicSections.h"
 #include "InputFiles.h"
 #include "OutputSections.h"
+#include "RelocRecord.h"
 #include "Relocations.h"
 #include "Support/ELFAttributeParser.h"
 #include "Support/File.h"
@@ -14,7 +15,6 @@
 #include "Symbols.h"
 #include "SyntheticSections.h"
 #include "Target.h"
-#include "TargetImpl.h"
 #include "Thunks.h"
 #include <array>
 #include <fcntl.h>
@@ -25,21 +25,18 @@ using namespace llvm::ELF;
 using namespace lld;
 using namespace lld::elf;
 
-struct ARMPlain;
+struct ARMRelocs;
 
 namespace {
-class ARM final : public PlainTarget<ARMPlain> {
+class ARM final : public RecordTarget<ARMRelocs> {
 public:
   ARM(Ctx &);
   uint32_t calcEFlags() const override;
   void scanSection(InputSection &sec) override;
+  using RecordTarget::relocateAlloc;
   void relocateAlloc(InputSection &sec, uint8_t *buf) override;
-  void relocateAlloc(InputSection &sec, uint8_t *buf,
-                     ArrayRef<Elf_Rela> relas) override;
   bool readImplicitAddend(const uint8_t *buf, uint32_t type,
                           int64_t &a) const override;
-  void relocateAbs(const RelocLoc &l, uint8_t *loc,
-                   uint64_t val) const override;
   void writeGotPlt(uint8_t *buf, const Symbol &s) const override;
   void writePltHeader(uint8_t *buf) const override;
   void writePlt(uint8_t *buf, const Symbol &sym,
@@ -57,7 +54,7 @@ public:
 };
 } // namespace
 
-ARM::ARM(Ctx &ctx) : PlainTarget(ctx) {
+ARM::ARM(Ctx &ctx) : RecordTarget(ctx) {
   copyRel = R_ARM_COPY;
   relativeRel = R_ARM_RELATIVE;
   iRelativeRel = R_ARM_IRELATIVE;
@@ -651,29 +648,6 @@ void elf::combineARMExidxSections(Ctx &ctx) {
 //===--- Relocations ---===//
 
 namespace {
-// The expressions of the relocations of SHF_ALLOC sections, named after lld's.
-enum class RelExpr : uint8_t {
-  Unknown,
-  None,
-  Abs,
-  Sbrel,
-  DtpRel,
-  TpRel,
-  GotRel,
-  PCA,       // the place is aligned down to 4 bytes
-  ProcessPC, // R_PC through lld's process()
-  // The others are not dynamic relocations, but for R_*_PC of an absolute
-  // symbol.
-  PltPC,
-  Got,
-  GotPC,
-  GotOnlyPC,
-  PC,
-  TlsIePC,
-  TlsGdPC,
-  TlsLdPC,
-};
-
 // The place that a relocation reads its addend from and writes its value to.
 enum class Field : uint8_t {
   Unknown,
@@ -704,7 +678,7 @@ enum class Field : uint8_t {
 };
 
 struct RelType {
-  RelExpr expr;
+  RelocRecord rec;
   Field field;
   uint8_t group;
 };
@@ -757,10 +731,10 @@ static constexpr auto relTypes = [] {
   t[R_ARM_THM_JUMP24] = {RelExpr::PltPC, Field::ThmJump24};
   t[R_ARM_THM_CALL] = {RelExpr::PltPC, Field::ThmCall};
 
-  t[R_ARM_GOT_BREL] = {RelExpr::Got, Field::Word};
-  t[R_ARM_GOT_PREL] = {RelExpr::GotPC, Field::Word};
-  t[R_ARM_GOTOFF32] = {RelExpr::GotRel, Field::Word};
-  t[R_ARM_BASE_PREL] = {RelExpr::GotOnlyPC, Field::Word};
+  t[R_ARM_GOT_BREL] = {{RelExpr::GotOff, NEEDS_GOT}, Field::Word};
+  t[R_ARM_GOT_PREL] = {{RelExpr::GotPC, NEEDS_GOT}, Field::Word};
+  t[R_ARM_GOTOFF32] = {{RelExpr::GotRel, 0, RecGotBase}, Field::Word};
+  t[R_ARM_BASE_PREL] = {{RelExpr::GotOnlyPC, 0, RecGotBase}, Field::Word};
 
   t[R_ARM_SBREL32] = {RelExpr::Sbrel, Field::Word};
   t[R_ARM_MOVW_BREL_NC] = {RelExpr::Sbrel, Field::Movw};
@@ -769,15 +743,15 @@ static constexpr auto relTypes = [] {
   t[R_ARM_THM_MOVW_BREL_NC] = {RelExpr::Sbrel, Field::ThmMovw};
   t[R_ARM_THM_MOVW_BREL] = {RelExpr::Sbrel, Field::Unknown};
   t[R_ARM_THM_MOVT_BREL] = {RelExpr::Sbrel, Field::ThmMovt};
-  // getRelExpr may give these another expression.
+  // getRecord may give these another expression.
   t[R_ARM_TARGET1] = {RelExpr::Abs, Field::Word};
-  t[R_ARM_TARGET2] = {RelExpr::GotPC, Field::Word};
+  t[R_ARM_TARGET2] = {{RelExpr::GotPC, NEEDS_GOT}, Field::Word};
 
   t[R_ARM_TLS_LE32] = {RelExpr::TpRel, Field::Word};
-  t[R_ARM_TLS_IE32] = {RelExpr::TlsIePC, Field::Word};
-  t[R_ARM_TLS_GD32] = {RelExpr::TlsGdPC, Field::Word};
+  t[R_ARM_TLS_IE32] = {{RelExpr::GotPC, NEEDS_TLSIE}, Field::Word};
+  t[R_ARM_TLS_GD32] = {{RelExpr::TlsGdPC, NEEDS_TLSGD}, Field::Word};
   t[R_ARM_TLS_LDM32] = {RelExpr::TlsLdPC, Field::Word};
-  t[R_ARM_TLS_LDO32] = {RelExpr::DtpRel, Field::Word};
+  t[R_ARM_TLS_LDO32] = {RelExpr::Abs, Field::Word};
   // Dynamic relocations: without an expression.
   t[R_ARM_RELATIVE] = {RelExpr::Unknown, Field::Word};
   t[R_ARM_TLS_DTPOFF32] = {RelExpr::Unknown, Field::Word};
@@ -791,16 +765,6 @@ static constexpr auto relTypes = [] {
 
 static RelType getRelType(uint32_t type) {
   return type < relTypes.size() ? relTypes[type] : RelType{};
-}
-
-static RelExpr getRelExpr(Ctx &ctx, uint32_t type) {
-  if (type == R_ARM_TARGET1 && ctx.arg.target1Rel)
-    return RelExpr::ProcessPC;
-  if (type == R_ARM_TARGET2 && ctx.arg.target2 == Target2Policy::Rel)
-    return RelExpr::ProcessPC;
-  if (type == R_ARM_TARGET2 && ctx.arg.target2 == Target2Policy::Abs)
-    return RelExpr::Abs;
-  return getRelType(type).expr;
 }
 
 // Rotate a 32-bit unsigned value right by a specified amt of bits.
@@ -1288,113 +1252,6 @@ static bool relocate(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val,
   return true;
 }
 
-void ARM::relocateAbs(const RelocLoc &l, uint8_t *loc, uint64_t val) const {
-  bool known = relocate(ctx, l, loc, val);
-  // Undefined in lld: -r with a REL type that has an addend to read only.
-  if (!known)
-    reportUnknownRelocation(l);
-}
-
-// lld's getDynRel: the types that have a dynamic counterpart.
-static DynRel getDynRel(Ctx &ctx, uint32_t type) {
-  return type == R_ARM_ABS32 || (type == R_ARM_TARGET1 && !ctx.arg.target1Rel)
-             ? DynRel::Symbolic
-             : DynRel::None;
-}
-
-// Dyn is false if the output has no dynamic symbol table: every relocation
-// is then a link-time constant, and nothing is classified or counted.
-template <bool Dyn, class Implicit>
-static void scan(Ctx &ctx, InputSection &sec, ArrayRef<Elf_Rela> rels,
-                 Implicit implicit) {
-  auto &f = *static_cast<ObjFile *>(sec.file);
-  auto scanOne = [&](const ScanItem<Dyn> &it, size_t &) {
-    switch (getRelExpr(ctx, it.type)) {
-    case RelExpr::None:
-      break;
-    case RelExpr::Abs:
-    case RelExpr::Sbrel:
-    case RelExpr::DtpRel:
-      it.direct(RelGroup::Abs, getDynRel(ctx, it.type));
-      break;
-    case RelExpr::TpRel:
-      it.tlsLe();
-      break;
-    case RelExpr::GotRel:
-      ctx.in.got->setGotOffRel();
-      [[fallthrough]];
-    case RelExpr::PCA:
-    case RelExpr::ProcessPC:
-      it.direct(RelGroup::Rel);
-      break;
-    case RelExpr::PC:
-      it.pcRel();
-      break;
-    case RelExpr::PltPC:
-      it.plt();
-      break;
-    case RelExpr::Got:
-    case RelExpr::GotPC:
-      it.setFlags(NEEDS_GOT);
-      break;
-    case RelExpr::GotOnlyPC:
-      ctx.in.got->setGotOffRel();
-      if (it.ifunc)
-        it.setFlags(HAS_DIRECT_RELOC);
-      break;
-    case RelExpr::TlsIePC:
-      it.setFlags(NEEDS_TLSIE);
-      break;
-    case RelExpr::TlsGdPC:
-      it.setFlags(NEEDS_TLSGD);
-      break;
-    case RelExpr::TlsLdPC:
-      ctx.needsTlsLd.store(true, std::memory_order_relaxed);
-      break;
-    case RelExpr::Unknown:
-      reportUnknownRelocation(f, getErrorLoc(sec, it.r.r_offset), it.type,
-                              it.symIdx);
-      break;
-    }
-  };
-  scanRelocs<Dyn, /*NoneFirst=*/true>(ctx, sec, rels, implicit, scanOne);
-}
-
-void ARM::scanSection(InputSection &sec) {
-  invokeOnRelas(sec, [&](ArrayRef<Elf_Rela> rels, auto implicit) {
-    dispatchDyn(ctx, [&](auto dyn) { scan<dyn>(ctx, sec, rels, implicit); });
-  });
-  // ctx.in.armExidx writes the .ARM.exidx sections, but not their dynamic
-  // relocations.
-  if (sec.type == SHT_ARM_EXIDX && sec.hasDynRels())
-    ErrAlways(ctx) << &sec
-                   << ": dynamic relocations in .ARM.exidx sections are not "
-                      "supported yet";
-}
-
-// The plain relocations (TargetImpl.h): lld's getRelExpr knows only these.
-struct ARMPlain : PlainBase {
-  static constexpr bool undefPCIsPlace = true;
-  LLVM_ATTRIBUTE_ALWAYS_INLINE static PlainRel classify(uint32_t type) {
-    switch (type) {
-    case R_ARM_NONE:
-      return {PlainExpr::None};
-    case R_ARM_ABS32:
-      return {PlainExpr::Abs, DynRel::Symbolic};
-    case R_ARM_TLS_LDO32:
-      return {PlainExpr::Abs, DynRel::None};
-    case R_ARM_REL32:
-      return {PlainExpr::PC, DynRel::None};
-    case R_ARM_SBREL32:
-      return {PlainExpr::ArmSbrel, DynRel::None};
-    }
-    return {PlainExpr::Invalid};
-  }
-  static void write(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val) {
-    relocate(ctx, l, loc, val);
-  }
-};
-
 // The ARM and AArch64 ABI handle pc-relative relocations to undefined weak
 // references specially. The general rule is that the value of the symbol in
 // this context is the address of the place P. A further special case is that
@@ -1430,14 +1287,6 @@ static uint32_t getARMUndefinedRelativeWeakVA(uint32_t type, uint32_t a,
   }
 }
 
-// lld's R_PC: S + A - P, with lld's place for an undefined symbol.
-static uint64_t getPCRel(const ObjFile &f, uint32_t type, uint32_t symIdx,
-                         int64_t a, uint64_t p) {
-  if (LLVM_UNLIKELY(isUndefinedSym(f, symIdx)))
-    return getARMUndefinedRelativeWeakVA(type, a, p) - p;
-  return getRelocSymVA(f, symIdx, a) - p;
-}
-
 // ARM SBREL relocations are of the form S + A - B where B is the static base
 // The ARM ABI defines base to be "addressing origin of the output segment
 // defining the symbol S". We defined the "addressing origin"/static base to be
@@ -1445,7 +1294,7 @@ static uint64_t getPCRel(const ObjFile &f, uint32_t type, uint32_t symIdx,
 // The procedure call standard only defines a Read Write Position Independent
 // RWPI variant so in practice we should expect the static base to be the base
 // of the RW segment.
-static uint64_t getARMStaticBase(Ctx &ctx, const ObjFile &f, uint32_t symIdx) {
+uint64_t elf::getARMStaticBase(Ctx &ctx, const ObjFile &f, uint32_t symIdx) {
   SymRef ref(f, symIdx);
   const InputSection *sec = ref.getSection();
   OutputSection *os = sec ? getOutputSection(ctx, sec) : nullptr;
@@ -1482,91 +1331,62 @@ static void relocateFixup(Ctx &ctx, const InputSection &sec, uint8_t *buf,
   redirectedDest = nullptr;
 }
 
-// lld's getRelocTargetVA.
-static uint64_t getRelocTargetVA(Ctx &ctx, const ObjFile &f, RelExpr expr,
-                                 uint32_t type, uint32_t symIdx, int64_t a,
-                                 uint64_t p) {
-  switch (expr) {
-  case RelExpr::Abs:
-  case RelExpr::DtpRel:
-    return getRelocSymVA(f, symIdx, a);
-  case RelExpr::Sbrel:
-    return getRelocSymVA(f, symIdx, a) - getARMStaticBase(ctx, f, symIdx);
-  case RelExpr::TpRel:
-    return getTpRel(f, symIdx, a);
-  case RelExpr::GotRel:
-    return getRelocSymVA(f, symIdx, a) - ctx.in.got->getVA();
-  case RelExpr::PCA:
-    return getPCRel(f, type, symIdx, a, p & 0xfffffffc);
-  case RelExpr::PltPC:
-    if (isPreemptibleSym(f, symIdx) || isInIplt(f, symIdx))
-      return getPltVA(f, symIdx) + a - p;
-    [[fallthrough]];
-  case RelExpr::PC:
-  case RelExpr::ProcessPC:
-    return getPCRel(f, type, symIdx, a, p);
-  case RelExpr::Got:
-    return getAux(f, symIdx).gotIdx * ctx.target->gotEntrySize + a;
-  case RelExpr::GotPC:
-  case RelExpr::TlsIePC:
-    return getGotVA(f, symIdx) + a - p;
-  case RelExpr::GotOnlyPC:
-    return ctx.in.got->getVA() + a - p;
-  case RelExpr::TlsGdPC:
-    return ctx.in.got->getVA() +
-           getAux(f, symIdx).tlsGdIdx * ctx.target->gotEntrySize + a - p;
-  case RelExpr::TlsLdPC:
-    return ctx.in.got->getTlsIndexVA() + a - p;
-  case RelExpr::None:
-  case RelExpr::Unknown:
-    break;
-  }
-  llvm_unreachable("no value to write");
-}
+struct ARMRelocs : RecordBase<ARMRelocs> {
+  static constexpr bool undefPCIsPlace = true, noneFirst = true;
 
-template <int Dyn>
-static void relocateImpl(Ctx &ctx, InputSection &sec, uint8_t *buf,
-                         ArrayRef<Elf_Rela> rels) {
-  auto &f = *static_cast<ObjFile *>(sec.file);
-  const uint64_t secAddr = sec.getVA();
-  const bool pic = Dyn && ctx.arg.isPic;
-  DynRelWriterFor<Dyn> dyn(ctx, sec);
-  // Sorted by relocation index; empty for almost every section.
-  ArrayRef<BranchFixup> fixups = getBranchFixups(ctx, sec);
-  for (size_t i = 0, e = rels.size(); i != e; ++i) {
-    const Elf_Rela &r = rels[i];
-    const uint32_t type = r.getType(), symIdx = r.getSymbol();
-    const uint64_t offset = r.r_offset;
-    uint8_t *loc = buf + offset;
-    const uint64_t p = secAddr + offset;
-    const int64_t a = r.r_addend;
-    const RelocLoc l{sec, offset, type, symIdx};
-    if (LLVM_UNLIKELY(!fixups.empty()) && fixups[0].relIdx == i) {
-      relocateFixup(ctx, sec, buf, fixups[0], &r);
-      fixups = fixups.slice(1);
-      continue;
-    }
-    const RelExpr expr = getRelExpr(ctx, type);
-    // The scan reported an error for the second and the third.
-    if (expr == RelExpr::None || expr == RelExpr::Unknown ||
-        (expr == RelExpr::TpRel && ctx.arg.shared))
-      continue;
-    // Only these can be other than a link-time constant.
-    const bool mayBeDyn =
-        Dyn && (expr < RelExpr::PltPC || expr == RelExpr::PC) &&
-        (pic || isPreemptibleSym(f, symIdx));
-    const RelGroup g = expr <= RelExpr::TpRel ? RelGroup::Abs : RelGroup::Rel;
-    uint64_t val;
-    if (dyn.resolve(mayBeDyn, g, getDynRel(ctx, type), type, symIdx, offset, p,
-                    a, val, [&] {
-                      return getRelocTargetVA(ctx, f, expr, type, symIdx, a, p);
-                    }) &&
-        !relocate(ctx, l, loc, val))
-      reportUnknownRelocation(l);
+  static RelocRecord getRecord(Ctx &ctx, uint32_t type, const uint8_t *,
+                               uint64_t, bool) {
+    if ((type == R_ARM_TARGET1 && ctx.arg.target1Rel) ||
+        (type == R_ARM_TARGET2 && ctx.arg.target2 == Target2Policy::Rel))
+      return RelExpr::ProcessPC;
+    if (type == R_ARM_TARGET2 && ctx.arg.target2 == Target2Policy::Abs)
+      return RelExpr::Abs;
+    return getRelType(type).rec;
   }
-  // The branches the linker added.
-  for (const BranchFixup &fx : fixups)
-    relocateFixup(ctx, sec, buf, fx, nullptr);
+  static DynRel getDynRel(Ctx &ctx, uint32_t type) {
+    return type == R_ARM_ABS32 || (type == R_ARM_TARGET1 && !ctx.arg.target1Rel)
+               ? DynRel::Symbolic
+               : DynRel::None;
+  }
+  static uint64_t getUndefPCRel(uint32_t type, int64_t a, uint64_t p) {
+    return getARMUndefinedRelativeWeakVA(type, a, p) - p;
+  }
+  static bool relocate(Ctx &ctx, const RelocLoc &l, uint8_t *loc,
+                       uint64_t val) {
+    return ::relocate(ctx, l, loc, val);
+  }
+  static void relocateFixup(Ctx &ctx, const InputSection &sec, uint8_t *buf,
+                            const BranchFixup &fx, const Elf_Rela *r) {
+    ::relocateFixup(ctx, sec, buf, fx, r);
+  }
+
+  // Of .eh_frame and non-SHF_ALLOC sections (TargetImpl.h): lld's getRelExpr
+  // knows only these.
+  static PlainRel classify(uint32_t type) {
+    switch (type) {
+    case R_ARM_NONE:
+      return {PlainExpr::None};
+    case R_ARM_ABS32:
+      return {PlainExpr::Abs, DynRel::Symbolic};
+    case R_ARM_TLS_LDO32:
+      return {PlainExpr::Abs, DynRel::None};
+    case R_ARM_REL32:
+      return {PlainExpr::PC, DynRel::None};
+    case R_ARM_SBREL32:
+      return {PlainExpr::ArmSbrel, DynRel::None};
+    }
+    return {PlainExpr::Invalid};
+  }
+};
+
+void ARM::scanSection(InputSection &sec) {
+  RecordTarget::scanSection(sec);
+  // ctx.in.armExidx writes the .ARM.exidx sections, but not their dynamic
+  // relocations.
+  if (sec.type == SHT_ARM_EXIDX && sec.hasDynRels())
+    ErrAlways(ctx) << &sec
+                   << ": dynamic relocations in .ARM.exidx sections are not "
+                      "supported yet";
 }
 
 void ARM::relocateAlloc(InputSection &sec, uint8_t *buf) {
@@ -1576,13 +1396,7 @@ void ARM::relocateAlloc(InputSection &sec, uint8_t *buf) {
       relocateFixup(ctx, sec, buf, fx, nullptr);
     return;
   }
-  relocateAlloc(sec, buf, readRelas(sec));
-}
-
-void ARM::relocateAlloc(InputSection &sec, uint8_t *buf,
-                        ArrayRef<Elf_Rela> relas) {
-  dispatchDynApply(ctx,
-                   [&](auto dyn) { relocateImpl<dyn>(ctx, sec, buf, relas); });
+  RecordTarget::relocateAlloc(sec, buf);
 }
 
 //===--- Thunks ---===//

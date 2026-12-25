@@ -7,11 +7,11 @@
 #include "DynamicSections.h"
 #include "InputFiles.h"
 #include "OutputSections.h"
+#include "RelocRecord.h"
 #include "Relocations.h"
 #include "Symbols.h"
 #include "SyntheticSections.h"
 #include "Target.h"
-#include "TargetImpl.h"
 #include "Thunks.h"
 
 using namespace llvm::ELF;
@@ -22,20 +22,14 @@ using namespace lld::elf;
 // Undefine the macro predefined by GCC powerpc32.
 #undef PPC
 
-struct PPCPlain;
+struct PPCRelocs;
 
 namespace {
-class PPC final : public PlainTarget<PPCPlain> {
+class PPC final : public RecordTarget<PPCRelocs> {
 public:
   PPC(Ctx &);
-  void scanSection(InputSection &sec) override;
-  void relocateAlloc(InputSection &sec, uint8_t *buf) override;
-  void relocateAlloc(InputSection &sec, uint8_t *buf,
-                     ArrayRef<Elf_Rela> relas) override;
   bool readImplicitAddend(const uint8_t *buf, uint32_t type,
                           int64_t &a) const override;
-  void relocateAbs(const RelocLoc &l, uint8_t *loc,
-                   uint64_t val) const override;
   // PltSection writes .glink through the header: the entries are its parts.
   void writePltHeader(uint8_t *buf) const override;
   void writeIplt(uint8_t *buf, const Symbol &sym,
@@ -74,9 +68,6 @@ static uint32_t readFromHalf16(Ctx &ctx, const uint8_t *loc) {
 static void writeFromHalf16(Ctx &ctx, uint8_t *loc, uint32_t insn) {
   write32(ctx, ctx.arg.isLE ? loc : loc - 2, insn);
 }
-
-// Truncates to 32 bits and sign-extends, as lld does to every value.
-static uint64_t sext32(uint64_t v) { return SignExtend64(v, 32); }
 
 void elf::writePPC32PltCallStub(Ctx &ctx, uint8_t *buf, uint64_t p,
                                 uint64_t gotPltVA, const InputFile *file,
@@ -219,7 +210,7 @@ static void writePPC32GlinkSection(Ctx &ctx, uint8_t *buf, size_t numEntries) {
     write32(ctx, buf, 0x60000000);
 }
 
-PPC::PPC(Ctx &ctx) : PlainTarget(ctx) {
+PPC::PPC(Ctx &ctx) : RecordTarget(ctx) {
   copyRel = R_PPC_COPY;
   gotRel = R_PPC_GLOB_DAT;
   pltRel = R_PPC_JMP_SLOT;
@@ -337,108 +328,6 @@ bool PPC::readImplicitAddend(const uint8_t *buf, uint32_t type,
   return false;
 }
 
-// Dyn is false if the output has no dynamic symbol table: every relocation
-// is then a link-time constant, and nothing is classified or counted.
-template <bool Dyn, class Implicit>
-static void scan(Ctx &ctx, InputSection &sec, ArrayRef<Elf_Rela> rels,
-                 Implicit implicit) {
-  auto &f = *static_cast<ObjFile *>(sec.file);
-  const bool shared = Dyn && ctx.arg.shared;
-  auto scanOne = [&](const ScanItem<Dyn> &it, size_t &i) {
-    switch (it.type) {
-    case R_PPC_NONE:
-      break;
-      // Absolute relocations:
-    case R_PPC_ADDR16_HA:
-    case R_PPC_ADDR16_HI:
-    case R_PPC_ADDR16_LO:
-    case R_PPC_ADDR24:
-      it.direct(RelGroup::Abs);
-      break;
-    case R_PPC_ADDR32:
-      it.direct(RelGroup::Abs, DynRel::Symbolic);
-      break;
-
-      // PC-relative relocations (lld's processR_PC):
-    case R_PPC_REL14:
-    case R_PPC_REL32:
-    case R_PPC_REL16_LO:
-    case R_PPC_REL16_HI:
-    case R_PPC_REL16_HA:
-      it.pcRel();
-      break;
-
-      // GOT-generating relocation:
-    case R_PPC_GOT16:
-      it.setFlags(NEEDS_GOT);
-      break;
-
-      // PLT-generating relocations (lld's processR_PLT_PC): a call to a
-      // non-preemptible function that is not an ifunc is direct.
-    case R_PPC_PLTREL24:
-      ctx.in.got->setGotOffRel();
-      [[fallthrough]];
-    case R_PPC_LOCAL24PC:
-    case R_PPC_REL24:
-      it.plt();
-      break;
-
-      // TLS LE:
-    case R_PPC_TPREL16:
-    case R_PPC_TPREL16_HA:
-    case R_PPC_TPREL16_LO:
-    case R_PPC_TPREL16_HI:
-      it.tlsLe();
-      break;
-
-      // TLS IE (otherwise optimized to Local Exec):
-    case R_PPC_GOT_TPREL16:
-      if (shared || it.preemptible)
-        it.setFlags(NEEDS_TLSIE);
-      break;
-    case R_PPC_TLS:
-      break;
-
-      // TLS GD:
-    case R_PPC_GOT_TLSGD16:
-      if (shared)
-        it.setFlags(NEEDS_TLSGD);
-      else if (it.preemptible)
-        it.setFlags(NEEDS_TLSIE);
-      break;
-    case R_PPC_TLSGD:
-    case R_PPC_TLSLD:
-      if (!shared)
-        ++i; // Skip REL24
-      break;
-
-      // TLS LD:
-    case R_PPC_GOT_TLSLD16:
-      if (shared)
-        ctx.needsTlsLd.store(true, std::memory_order_relaxed);
-      break;
-    case R_PPC_DTPREL16:
-    case R_PPC_DTPREL16_HA:
-    case R_PPC_DTPREL16_HI:
-    case R_PPC_DTPREL16_LO:
-    case R_PPC_DTPREL32:
-      break;
-
-    default:
-      reportUnknownRelocation(f, getErrorLoc(sec, it.r.r_offset), it.type,
-                              it.symIdx);
-      break;
-    }
-  };
-  scanRelocs<Dyn>(ctx, sec, rels, implicit, scanOne);
-}
-
-void PPC::scanSection(InputSection &sec) {
-  invokeOnRelas(sec, [&](ArrayRef<Elf_Rela> rels, auto implicit) {
-    dispatchDyn(ctx, [&](auto dyn) { scan<dyn>(ctx, sec, rels, implicit); });
-  });
-}
-
 // lld's PPC::relocate without the TLS relaxations: writes `val` as the type of
 // `l` does; false for a type that it cannot write.
 static bool relocate(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val) {
@@ -501,33 +390,6 @@ static bool relocate(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val) {
   return false;
 }
 
-void PPC::relocateAbs(const RelocLoc &l, uint8_t *loc, uint64_t val) const {
-  // Undefined in lld: -r with a REL type that has an addend to read only.
-  if (!relocate(ctx, l, loc, sext32(val)))
-    reportUnknownRelocation(l);
-}
-
-// The plain relocations (TargetImpl.h): lld's getRelExpr knows only these.
-struct PPCPlain : PlainBase {
-  static constexpr bool undefPCIsPlace = true, undefPCIsZero = true;
-  static PlainRel classify(uint32_t type) {
-    switch (type) {
-    case R_PPC_NONE:
-      return {PlainExpr::None};
-    case R_PPC_ADDR32:
-      return {PlainExpr::Abs, DynRel::Symbolic};
-    case R_PPC_DTPREL32:
-      return {PlainExpr::Abs, DynRel::None};
-    case R_PPC_REL32:
-      return {PlainExpr::PC, DynRel::None};
-    }
-    return {PlainExpr::Invalid};
-  }
-  static void write(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val) {
-    relocate(ctx, l, loc, sext32(val));
-  }
-};
-
 static void relaxTlsGdToIe(Ctx &ctx, const RelocLoc &l, uint8_t *loc,
                            uint64_t val) {
   if (l.type == R_PPC_GOT_TLSGD16) {
@@ -582,177 +444,122 @@ static void relaxTlsIeToLe(Ctx &ctx, uint32_t type, uint8_t *loc,
   write32(ctx, loc, (dFormOp | (insn & 0x03ff0000) | lo(val)));
 }
 
-// lld's R_PC: S + A - P, and 0 for an undefined (weak) symbol.
-static uint64_t getPCRel(const ObjFile &f, uint32_t symIdx, int64_t a,
-                         uint64_t p) {
-  if (LLVM_UNLIKELY(isUndefinedSym(f, symIdx)))
-    return 0;
-  return getRelocSymVA(f, symIdx, a) - p;
-}
+struct PPCRelocs : RecordBase<PPCRelocs> {
+  static constexpr bool undefPCIsPlace = true, undefPCIsZero = true;
 
-template <int Dyn>
-static void relocateImpl(Ctx &ctx, InputSection &sec, uint8_t *buf,
-                         ArrayRef<Elf_Rela> rels) {
-  auto &f = *static_cast<ObjFile *>(sec.file);
-  const uint64_t secAddr = sec.getVA();
-  const bool shared = Dyn && ctx.arg.shared;
-  const bool pic = Dyn && ctx.arg.isPic;
-  DynRelWriterFor<Dyn> dyn(ctx, sec);
-  // The branches to thunks, sorted by relocation index.
-  ArrayRef<BranchFixup> fixups = getBranchFixups(ctx, sec);
-  for (size_t i = 0, e = rels.size(); i < e; ++i) {
-    const Elf_Rela &r = rels[i];
-    const uint32_t type = r.getType(), symIdx = r.getSymbol();
-    const uint64_t offset = r.r_offset;
-    uint8_t *loc = buf + offset;
-    const uint64_t p = secAddr + offset;
-    const int64_t a = r.r_addend;
-    const RelocLoc l{sec, offset, type, symIdx};
-    if (LLVM_UNLIKELY(!fixups.empty()) && fixups[0].relIdx == i) {
-      // lld's R_PC to the thunk's symbol, the addend cleared.
-      SymRef thunk(fixups[0].thunk);
-      redirectedDest = &thunk;
-      relocate(ctx, l, loc, sext32(fixups[0].thunk->getVA(ctx) - p));
-      redirectedDest = nullptr;
-      fixups = fixups.slice(1);
-      continue;
-    }
-    const bool preemptible = Dyn && isPreemptibleSym(f, symIdx);
-    // Only then can a relocation be other than a link-time constant.
-    const bool slow = Dyn && (preemptible || pic);
-    uint64_t val;
-    auto symVA = [&]() __attribute__((always_inline)) {
-      return getRelocSymVA(f, symIdx, a);
-    };
-    auto viaDyn = [&](bool mayBeDyn, RelGroup g, DynRel rel,
-                      const auto &compute) __attribute__((always_inline)) {
-      return dyn.resolve(mayBeDyn, g, rel, type, symIdx, offset, p, a, val,
-                         compute);
-    };
+  LLVM_ATTRIBUTE_ALWAYS_INLINE static RelocRecord
+  getRecord(Ctx &ctx, uint32_t type, const uint8_t *, uint64_t,
+            bool preemptible) {
+    const bool shared = ctx.arg.shared;
     switch (type) {
+    case R_PPC_NONE:
+      return RelExpr::None;
     case R_PPC_ADDR16_HA:
     case R_PPC_ADDR16_HI:
     case R_PPC_ADDR16_LO:
     case R_PPC_ADDR24:
-      if (!viaDyn(slow, RelGroup::Abs, DynRel::None, symVA))
-        continue;
-      break;
     case R_PPC_ADDR32:
-      if (!viaDyn(slow, RelGroup::Abs, DynRel::Symbolic, symVA))
-        continue;
-      break;
-
+      return RelExpr::Abs;
     case R_PPC_REL14:
     case R_PPC_REL32:
     case R_PPC_REL16_LO:
     case R_PPC_REL16_HI:
     case R_PPC_REL16_HA:
-      if (!viaDyn(preemptible, RelGroup::Rel, DynRel::None,
-                  [&] { return getPCRel(f, symIdx, a, p); }))
-        continue;
-      break;
-
+      return RelExpr::PC;
     case R_PPC_GOT16:
-      val = getAux(f, symIdx).gotIdx * ctx.target->gotEntrySize + a;
-      break;
-
+      return {RelExpr::GotOff, NEEDS_GOT};
+    case R_PPC_PLTREL24:
+      return {RelExpr::Ppc32PltRel, 0, RecGotBase};
     case R_PPC_LOCAL24PC:
     case R_PPC_REL24:
-    case R_PPC_PLTREL24:
-      if (LLVM_UNLIKELY(preemptible || isInIplt(f, symIdx))) {
-        // R_PPC_PLTREL24's addend tells what r30 holds, not the destination.
-        val = getPltVA(f, symIdx) + (type == R_PPC_PLTREL24 ? 0 : a) - p;
-        break;
-      }
-      // The 0x8000 bit of r_addend selects call stub type; mask it for direct
-      // calls.
-      val = getPCRel(f, symIdx, type == R_PPC_PLTREL24 ? a & ~0x8000 : a, p);
-      break;
+      return RelExpr::PltPC;
 
     case R_PPC_TPREL16:
     case R_PPC_TPREL16_HA:
     case R_PPC_TPREL16_LO:
     case R_PPC_TPREL16_HI:
-      // The scan reported an error.
-      if (shared)
-        continue;
-      if (!viaDyn(slow, RelGroup::Abs, DynRel::None,
-                  [&] { return getTpRel(f, symIdx, a); }))
-        continue;
-      break;
-
+      return RelExpr::TpRel;
     case R_PPC_GOT_TPREL16:
-      if (!shared && !preemptible) {
-        relaxTlsIeToLe(ctx, type, loc, sext32(getTpRel(f, symIdx, a)));
-        continue;
-      }
-      val = getAux(f, symIdx).gotIdx * ctx.target->gotEntrySize + a;
-      break;
+      if (shared || preemptible)
+        return {RelExpr::GotOff, NEEDS_TLSIE};
+      return {RelExpr::TpRel, 0, RecRelax};
     case R_PPC_TLS:
-      if (!shared && !preemptible)
-        relaxTlsIeToLe(ctx, type, loc, sext32(getTpRel(f, symIdx, a)));
-      continue;
-
+      if (shared || preemptible)
+        return RelExpr::None;
+      return {RelExpr::TpRel, 0, RecRelax};
     case R_PPC_GOT_TLSGD16:
-      if (shared) {
-        val = getAux(f, symIdx).tlsGdIdx * ctx.target->gotEntrySize + a;
-        break;
-      }
+      if (shared)
+        return {RelExpr::TlsGd, NEEDS_TLSGD};
       if (preemptible)
-        relaxTlsGdToIe(
-            ctx, l, loc,
-            sext32(getAux(f, symIdx).gotIdx * ctx.target->gotEntrySize + a));
-      else
-        relaxTlsGdToLe(ctx, l, loc, sext32(getTpRel(f, symIdx, a)));
-      continue;
+        return {RelExpr::GotOff, NEEDS_TLSIE, RecRelax};
+      return {RelExpr::TpRel, 0, RecRelax};
     case R_PPC_TLSGD:
-      if (!shared) {
-        if (preemptible)
-          relaxTlsGdToIe(ctx, l, loc, 0);
-        else
-          relaxTlsGdToLe(ctx, l, loc, sext32(getTpRel(f, symIdx, a)));
-        ++i; // The paired call is gone.
-      }
-      continue;
     case R_PPC_TLSLD:
-      if (!shared) {
-        relaxTlsLdToLe(ctx, type, loc);
-        ++i; // The paired call is gone.
-      }
-      continue;
+      if (shared)
+        return RelExpr::None;
+      return {type == R_PPC_TLSLD || preemptible ? RelExpr::None
+                                                 : RelExpr::TpRel,
+              0, RecRelaxCall};
     case R_PPC_GOT_TLSLD16:
-      if (shared) {
-        val = ctx.in.got->tlsIndexOff + a;
-        break;
-      }
-      relaxTlsLdToLe(ctx, type, loc);
-      continue;
-
+      if (shared)
+        return RelExpr::TlsLd;
+      return {RelExpr::None, 0, RecRelax};
     case R_PPC_DTPREL16:
     case R_PPC_DTPREL16_HA:
     case R_PPC_DTPREL16_HI:
     case R_PPC_DTPREL16_LO:
     case R_PPC_DTPREL32:
-      val = getRelocSymVA(f, symIdx, a);
-      break;
-
-    default:
-      // R_PPC_NONE, or a type the scan reported.
-      continue;
+      return {RelExpr::Abs, 0, RecConstant};
     }
-    relocate(ctx, l, loc, sext32(val));
+    return RelExpr::Unknown;
   }
-}
+  static DynRel getDynRel(Ctx &, uint32_t type) {
+    return type == R_PPC_ADDR32 ? DynRel::Symbolic : DynRel::None;
+  }
+  static uint64_t getUndefPCRel(uint32_t, int64_t, uint64_t) { return 0; }
 
-void PPC::relocateAlloc(InputSection &sec, uint8_t *buf) {
-  relocateAlloc(sec, buf, readRelas(sec));
-}
+  static bool relocate(Ctx &ctx, const RelocLoc &l, uint8_t *loc,
+                       uint64_t val) {
+    return ::relocate(ctx, l, loc, val);
+  }
+  static void relaxTls(Ctx &ctx, const RelocLoc &l, uint8_t *loc, RelExpr expr,
+                       uint64_t val) {
+    if (l.type == R_PPC_GOT_TPREL16 || l.type == R_PPC_TLS)
+      relaxTlsIeToLe(ctx, l.type, loc, val);
+    else if (l.type == R_PPC_GOT_TLSLD16 || l.type == R_PPC_TLSLD)
+      relaxTlsLdToLe(ctx, l.type, loc);
+    else if (expr == RelExpr::TpRel)
+      relaxTlsGdToLe(ctx, l, loc, val);
+    else
+      relaxTlsGdToIe(ctx, l, loc, val);
+  }
+  // lld's R_PC to the thunk's symbol, the addend cleared.
+  static void relocateFixup(Ctx &ctx, const InputSection &sec, uint8_t *buf,
+                            const BranchFixup &fx, const Elf_Rela *r) {
+    const uint64_t offset = r->r_offset;
+    SymRef thunk(fx.thunk);
+    redirectedDest = &thunk;
+    ::relocate(ctx, {sec, offset, r->getType(), r->getSymbol()}, buf + offset,
+               SignExtend64(fx.thunk->getVA(ctx) - (sec.getVA() + offset), 32));
+    redirectedDest = nullptr;
+  }
 
-void PPC::relocateAlloc(InputSection &sec, uint8_t *buf,
-                        ArrayRef<Elf_Rela> relas) {
-  dispatchDynApply(ctx,
-                   [&](auto dyn) { relocateImpl<dyn>(ctx, sec, buf, relas); });
-}
+  // Of .eh_frame and non-SHF_ALLOC sections (TargetImpl.h): lld's getRelExpr
+  // knows only these.
+  static PlainRel classify(uint32_t type) {
+    switch (type) {
+    case R_PPC_NONE:
+      return {PlainExpr::None};
+    case R_PPC_ADDR32:
+      return {PlainExpr::Abs, DynRel::Symbolic};
+    case R_PPC_DTPREL32:
+      return {PlainExpr::Abs, DynRel::None};
+    case R_PPC_REL32:
+      return {PlainExpr::PC, DynRel::None};
+    }
+    return {PlainExpr::Invalid};
+  }
+};
 
 void elf::setPPCTargetInfo(Ctx &ctx) { ctx.target.reset(new PPC(ctx)); }
 
