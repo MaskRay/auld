@@ -776,6 +776,6 @@ def main():
 
 if __name__ == "__main__":
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
-    import heavy  # one heavy job at a time, inside a memory-capped scope
-    heavy.enter()
+    import heavy  # beside builds and tests, inside a memory-capped scope
+    heavy.enter(shared=True)
     main()
