@@ -16,6 +16,7 @@
 #include "Target.h"
 #include "TargetImpl.h"
 #include "Thunks.h"
+#include <array>
 #include <fcntl.h>
 #include <unistd.h>
 
@@ -649,6 +650,159 @@ void elf::combineARMExidxSections(Ctx &ctx) {
 
 //===--- Relocations ---===//
 
+namespace {
+// The expressions of the relocations of SHF_ALLOC sections, named after lld's.
+enum class RelExpr : uint8_t {
+  Unknown,
+  None,
+  Abs,
+  Sbrel,
+  DtpRel,
+  TpRel,
+  GotRel,
+  PCA,       // the place is aligned down to 4 bytes
+  ProcessPC, // R_PC through lld's process()
+  // The others are not dynamic relocations, but for R_*_PC of an absolute
+  // symbol.
+  PltPC,
+  Got,
+  GotPC,
+  GotOnlyPC,
+  PC,
+  TlsIePC,
+  TlsGdPC,
+  TlsLdPC,
+};
+
+// The place that a relocation reads its addend from and writes its value to.
+enum class Field : uint8_t {
+  Unknown,
+  Zero,       // no place: the addend is 0
+  WordAddend, // a word that is only read
+  Word,
+  Prel31,
+  Branch24, // B, BL
+  Call,     // BL or BLX
+  ThmJump8,
+  ThmJump11,
+  ThmJump19,
+  ThmJump24, // B.W
+  ThmCall,   // BL or BLX
+  Movw,
+  Movt,
+  ThmMovw,
+  ThmMovt,
+  // Those of a group of the value's bits.
+  ThmAluAbs,
+  Alu,
+  AluNC, // without an overflow check
+  Ldr,
+  Ldrs,
+  ThmAdr,
+  ThmPc8,
+  ThmPc12,
+};
+
+struct RelType {
+  RelExpr expr;
+  Field field;
+  uint8_t group;
+};
+} // namespace
+
+static constexpr auto relTypes = [] {
+  std::array<RelType, R_ARM_IRELATIVE + 1> t{};
+  t[R_ARM_NONE] = {RelExpr::None, Field::Zero};
+  t[R_ARM_V4BX] = {RelExpr::None, Field::Zero};
+
+  t[R_ARM_ABS32] = {RelExpr::Abs, Field::Word};
+  t[R_ARM_MOVW_ABS_NC] = {RelExpr::Abs, Field::Movw};
+  t[R_ARM_MOVT_ABS] = {RelExpr::Abs, Field::Movt};
+  t[R_ARM_THM_MOVW_ABS_NC] = {RelExpr::Abs, Field::ThmMovw};
+  t[R_ARM_THM_MOVT_ABS] = {RelExpr::Abs, Field::ThmMovt};
+  t[R_ARM_THM_ALU_ABS_G0_NC] = {RelExpr::Abs, Field::ThmAluAbs, 0};
+  t[R_ARM_THM_ALU_ABS_G1_NC] = {RelExpr::Abs, Field::ThmAluAbs, 1};
+  t[R_ARM_THM_ALU_ABS_G2_NC] = {RelExpr::Abs, Field::ThmAluAbs, 2};
+  t[R_ARM_THM_ALU_ABS_G3] = {RelExpr::Abs, Field::ThmAluAbs, 3};
+
+  t[R_ARM_REL32] = {RelExpr::PC, Field::Word};
+  t[R_ARM_MOVW_PREL_NC] = {RelExpr::PC, Field::Movw};
+  t[R_ARM_MOVT_PREL] = {RelExpr::PC, Field::Movt};
+  t[R_ARM_THM_MOVW_PREL_NC] = {RelExpr::PC, Field::ThmMovw};
+  t[R_ARM_THM_MOVT_PREL] = {RelExpr::PC, Field::ThmMovt};
+  t[R_ARM_THM_JUMP8] = {RelExpr::PC, Field::ThmJump8};
+  t[R_ARM_THM_JUMP11] = {RelExpr::PC, Field::ThmJump11};
+
+  t[R_ARM_ALU_PC_G0] = {RelExpr::PCA, Field::Alu, 0};
+  t[R_ARM_ALU_PC_G0_NC] = {RelExpr::PCA, Field::AluNC, 0};
+  t[R_ARM_ALU_PC_G1] = {RelExpr::PCA, Field::Alu, 1};
+  t[R_ARM_ALU_PC_G1_NC] = {RelExpr::PCA, Field::AluNC, 1};
+  t[R_ARM_ALU_PC_G2] = {RelExpr::PCA, Field::Alu, 2};
+  t[R_ARM_LDR_PC_G0] = {RelExpr::PCA, Field::Ldr, 0};
+  t[R_ARM_LDR_PC_G1] = {RelExpr::PCA, Field::Ldr, 1};
+  t[R_ARM_LDR_PC_G2] = {RelExpr::PCA, Field::Ldr, 2};
+  t[R_ARM_LDRS_PC_G0] = {RelExpr::PCA, Field::Ldrs, 0};
+  t[R_ARM_LDRS_PC_G1] = {RelExpr::PCA, Field::Ldrs, 1};
+  t[R_ARM_LDRS_PC_G2] = {RelExpr::PCA, Field::Ldrs, 2};
+  t[R_ARM_THM_ALU_PREL_11_0] = {RelExpr::PCA, Field::ThmAdr};
+  t[R_ARM_THM_PC8] = {RelExpr::PCA, Field::ThmPc8};
+  t[R_ARM_THM_PC12] = {RelExpr::PCA, Field::ThmPc12};
+
+  t[R_ARM_CALL] = {RelExpr::PltPC, Field::Call};
+  t[R_ARM_JUMP24] = {RelExpr::PltPC, Field::Branch24};
+  t[R_ARM_PC24] = {RelExpr::PltPC, Field::Branch24};
+  t[R_ARM_PLT32] = {RelExpr::PltPC, Field::Branch24};
+  t[R_ARM_PREL31] = {RelExpr::PltPC, Field::Prel31};
+  t[R_ARM_THM_JUMP19] = {RelExpr::PltPC, Field::ThmJump19};
+  t[R_ARM_THM_JUMP24] = {RelExpr::PltPC, Field::ThmJump24};
+  t[R_ARM_THM_CALL] = {RelExpr::PltPC, Field::ThmCall};
+
+  t[R_ARM_GOT_BREL] = {RelExpr::Got, Field::Word};
+  t[R_ARM_GOT_PREL] = {RelExpr::GotPC, Field::Word};
+  t[R_ARM_GOTOFF32] = {RelExpr::GotRel, Field::Word};
+  t[R_ARM_BASE_PREL] = {RelExpr::GotOnlyPC, Field::Word};
+
+  t[R_ARM_SBREL32] = {RelExpr::Sbrel, Field::Word};
+  t[R_ARM_MOVW_BREL_NC] = {RelExpr::Sbrel, Field::Movw};
+  t[R_ARM_MOVW_BREL] = {RelExpr::Sbrel, Field::Unknown};
+  t[R_ARM_MOVT_BREL] = {RelExpr::Sbrel, Field::Movt};
+  t[R_ARM_THM_MOVW_BREL_NC] = {RelExpr::Sbrel, Field::ThmMovw};
+  t[R_ARM_THM_MOVW_BREL] = {RelExpr::Sbrel, Field::Unknown};
+  t[R_ARM_THM_MOVT_BREL] = {RelExpr::Sbrel, Field::ThmMovt};
+  // getRelExpr may give these another expression.
+  t[R_ARM_TARGET1] = {RelExpr::Abs, Field::Word};
+  t[R_ARM_TARGET2] = {RelExpr::GotPC, Field::Word};
+
+  t[R_ARM_TLS_LE32] = {RelExpr::TpRel, Field::Word};
+  t[R_ARM_TLS_IE32] = {RelExpr::TlsIePC, Field::Word};
+  t[R_ARM_TLS_GD32] = {RelExpr::TlsGdPC, Field::Word};
+  t[R_ARM_TLS_LDM32] = {RelExpr::TlsLdPC, Field::Word};
+  t[R_ARM_TLS_LDO32] = {RelExpr::DtpRel, Field::Word};
+  // Dynamic relocations: without an expression.
+  t[R_ARM_RELATIVE] = {RelExpr::Unknown, Field::Word};
+  t[R_ARM_TLS_DTPOFF32] = {RelExpr::Unknown, Field::Word};
+  t[R_ARM_TLS_TPOFF32] = {RelExpr::Unknown, Field::Word};
+  t[R_ARM_TLS_DTPMOD32] = {RelExpr::Unknown, Field::WordAddend};
+  t[R_ARM_GLOB_DAT] = {RelExpr::Unknown, Field::WordAddend};
+  t[R_ARM_IRELATIVE] = {RelExpr::Unknown, Field::WordAddend};
+  t[R_ARM_JUMP_SLOT] = {RelExpr::Unknown, Field::Zero};
+  return t;
+}();
+
+static RelType getRelType(uint32_t type) {
+  return type < relTypes.size() ? relTypes[type] : RelType{};
+}
+
+static RelExpr getRelExpr(Ctx &ctx, uint32_t type) {
+  if (type == R_ARM_TARGET1 && ctx.arg.target1Rel)
+    return RelExpr::ProcessPC;
+  if (type == R_ARM_TARGET2 && ctx.arg.target2 == Target2Policy::Rel)
+    return RelExpr::ProcessPC;
+  if (type == R_ARM_TARGET2 && ctx.arg.target2 == Target2Policy::Abs)
+    return RelExpr::Abs;
+  return getRelType(type).expr;
+}
+
 // Rotate a 32-bit unsigned value right by a specified amt of bits.
 static uint32_t rotr32(uint32_t val, uint32_t amt) {
   return (val >> amt) | (val << ((32 - amt) & 31));
@@ -660,47 +814,27 @@ bool ARM::readImplicitAddend(const uint8_t *buf, uint32_t type,
   const bool be = !ctx.arg.isLE;
   auto read16 = [=](const uint8_t *p) { return elf::read16(p, be); };
   auto read32 = [=](const uint8_t *p) { return elf::read32(p, be); };
-  switch (type) {
+  switch (getRelType(type).field) {
   default:
     return false;
-  case R_ARM_ABS32:
-  case R_ARM_BASE_PREL:
-  case R_ARM_GLOB_DAT:
-  case R_ARM_GOTOFF32:
-  case R_ARM_GOT_BREL:
-  case R_ARM_GOT_PREL:
-  case R_ARM_IRELATIVE:
-  case R_ARM_REL32:
-  case R_ARM_RELATIVE:
-  case R_ARM_SBREL32:
-  case R_ARM_TARGET1:
-  case R_ARM_TARGET2:
-  case R_ARM_TLS_DTPMOD32:
-  case R_ARM_TLS_DTPOFF32:
-  case R_ARM_TLS_GD32:
-  case R_ARM_TLS_IE32:
-  case R_ARM_TLS_LDM32:
-  case R_ARM_TLS_LE32:
-  case R_ARM_TLS_LDO32:
-  case R_ARM_TLS_TPOFF32:
+  case Field::Word:
+  case Field::WordAddend:
     a = SignExtend64(read32(buf), 32);
     return true;
-  case R_ARM_PREL31:
+  case Field::Prel31:
     a = SignExtend64(read32(buf), 31);
     return true;
-  case R_ARM_CALL:
-  case R_ARM_JUMP24:
-  case R_ARM_PC24:
-  case R_ARM_PLT32:
+  case Field::Call:
+  case Field::Branch24:
     a = SignExtend64(read32(buf) << 2, 26);
     return true;
-  case R_ARM_THM_JUMP8:
+  case Field::ThmJump8:
     a = SignExtend64(read16(buf) << 1, 9);
     return true;
-  case R_ARM_THM_JUMP11:
+  case Field::ThmJump11:
     a = SignExtend64(read16(buf) << 1, 12);
     return true;
-  case R_ARM_THM_JUMP19: {
+  case Field::ThmJump19: {
     // Encoding T3: A = S:J2:J1:imm10:imm6:0
     uint16_t hi = read16(buf);
     uint16_t lo = read16(buf + 2);
@@ -712,7 +846,7 @@ bool ARM::readImplicitAddend(const uint8_t *buf, uint32_t type,
                      20);
     return true;
   }
-  case R_ARM_THM_CALL:
+  case Field::ThmCall:
     if (!ctx.arg.armJ1J2BranchEncoding) {
       // Older Arm architectures do not support R_ARM_THM_JUMP24 and have
       // different encoding rules and range due to J1 and J2 always being 1.
@@ -724,7 +858,7 @@ bool ARM::readImplicitAddend(const uint8_t *buf, uint32_t type,
       return true;
     }
     [[fallthrough]];
-  case R_ARM_THM_JUMP24: {
+  case Field::ThmJump24: {
     // Encoding B T4, BL T1, BLX T2: A = S:I1:I2:imm10:imm11:0
     // I1 = NOT(J1 EOR S), I2 = NOT(J2 EOR S)
     uint16_t hi = read16(buf);
@@ -739,22 +873,14 @@ bool ARM::readImplicitAddend(const uint8_t *buf, uint32_t type,
   }
   // ELF for the ARM Architecture 4.6.1.1 the implicit addend for MOVW and
   // MOVT is in the range -32768 <= A < 32768
-  case R_ARM_MOVW_ABS_NC:
-  case R_ARM_MOVT_ABS:
-  case R_ARM_MOVW_PREL_NC:
-  case R_ARM_MOVT_PREL:
-  case R_ARM_MOVW_BREL_NC:
-  case R_ARM_MOVT_BREL: {
+  case Field::Movw:
+  case Field::Movt: {
     uint64_t val = read32(buf) & 0x000f0fff;
     a = SignExtend64(((val & 0x000f0000) >> 4) | (val & 0x00fff), 16);
     return true;
   }
-  case R_ARM_THM_MOVW_ABS_NC:
-  case R_ARM_THM_MOVT_ABS:
-  case R_ARM_THM_MOVW_PREL_NC:
-  case R_ARM_THM_MOVT_PREL:
-  case R_ARM_THM_MOVW_BREL_NC:
-  case R_ARM_THM_MOVT_BREL: {
+  case Field::ThmMovw:
+  case Field::ThmMovt: {
     // Encoding T3: A = imm4:i:imm3:imm8
     uint16_t hi = read16(buf);
     uint16_t lo = read16(buf + 2);
@@ -765,17 +891,11 @@ bool ARM::readImplicitAddend(const uint8_t *buf, uint32_t type,
                      16);
     return true;
   }
-  case R_ARM_THM_ALU_ABS_G0_NC:
-  case R_ARM_THM_ALU_ABS_G1_NC:
-  case R_ARM_THM_ALU_ABS_G2_NC:
-  case R_ARM_THM_ALU_ABS_G3:
+  case Field::ThmAluAbs:
     a = read16(buf) & 0xff;
     return true;
-  case R_ARM_ALU_PC_G0:
-  case R_ARM_ALU_PC_G0_NC:
-  case R_ARM_ALU_PC_G1:
-  case R_ARM_ALU_PC_G1_NC:
-  case R_ARM_ALU_PC_G2: {
+  case Field::Alu:
+  case Field::AluNC: {
     // 12-bit immediate is a modified immediate made up of a 4-bit even
     // right rotation and 8-bit constant. After the rotation the value
     // is zero-extended. When bit 23 is set the instruction is an add, when
@@ -785,9 +905,7 @@ bool ARM::readImplicitAddend(const uint8_t *buf, uint32_t type,
     a = (instr & 0x00400000) ? -int64_t(val) : int64_t(val);
     return true;
   }
-  case R_ARM_LDR_PC_G0:
-  case R_ARM_LDR_PC_G1:
-  case R_ARM_LDR_PC_G2: {
+  case Field::Ldr: {
     // ADR (literal) add = bit23, sub = bit22
     // LDR (literal) u = bit23 unsigned imm12
     bool u = read32(buf) & 0x00800000;
@@ -795,9 +913,7 @@ bool ARM::readImplicitAddend(const uint8_t *buf, uint32_t type,
     a = u ? int64_t(imm12) : -int64_t(imm12);
     return true;
   }
-  case R_ARM_LDRS_PC_G0:
-  case R_ARM_LDRS_PC_G1:
-  case R_ARM_LDRS_PC_G2: {
+  case Field::Ldrs: {
     // LDRD/LDRH/LDRSB/LDRSH (literal) u = bit23 unsigned imm8
     uint32_t opcode = read32(buf);
     bool u = opcode & 0x00800000;
@@ -806,7 +922,7 @@ bool ARM::readImplicitAddend(const uint8_t *buf, uint32_t type,
     a = u ? int64_t(imm4h | imm4l) : -int64_t(imm4h | imm4l);
     return true;
   }
-  case R_ARM_THM_ALU_PREL_11_0: {
+  case Field::ThmAdr: {
     // Thumb2 ADR, which is an alias for a sub or add instruction with an
     // unsigned immediate.
     // ADR encoding T2 (sub), T3 (add) i:imm3:imm8
@@ -819,23 +935,21 @@ bool ARM::readImplicitAddend(const uint8_t *buf, uint32_t type,
     a = (hi & 0x00f0) ? -imm : imm;
     return true;
   }
-  case R_ARM_THM_PC8:
+  case Field::ThmPc8:
     // ADR and LDR (literal) encoding T1
     // From ELF for the ARM Architecture the initial signed addend is formed
     // from an unsigned field using expression (((imm8:00 + 4) & 0x3ff) – 4)
     // this trick permits the PC bias of -4 to be encoded using imm8 = 0xff
     a = ((((read16(buf) & 0xff) << 2) + 4) & 0x3ff) - 4;
     return true;
-  case R_ARM_THM_PC12: {
+  case Field::ThmPc12: {
     // LDR (literal) encoding T2, add = (U == '1') imm12
     bool u = read16(buf) & 0x0080;
     uint64_t imm12 = read16(buf + 2) & 0x0fff;
     a = u ? imm12 : -imm12;
     return true;
   }
-  case R_ARM_NONE:
-  case R_ARM_V4BX:
-  case R_ARM_JUMP_SLOT:
+  case Field::Zero:
     // These relocations are defined as not having an implicit addend.
     a = 0;
     return true;
@@ -974,31 +1088,16 @@ static bool relocate(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val,
   auto write16 = [&](uint8_t *p, uint16_t v) { elf::write16(ctx, p, v); };
   auto write32 = [&](uint8_t *p, uint32_t v) { elf::write32(ctx, p, v); };
   val = SignExtend64(val, 32);
-  switch (l.type) {
-  case R_ARM_ABS32:
-  case R_ARM_BASE_PREL:
-  case R_ARM_GOTOFF32:
-  case R_ARM_GOT_BREL:
-  case R_ARM_GOT_PREL:
-  case R_ARM_REL32:
-  case R_ARM_RELATIVE:
-  case R_ARM_SBREL32:
-  case R_ARM_TARGET1:
-  case R_ARM_TARGET2:
-  case R_ARM_TLS_GD32:
-  case R_ARM_TLS_IE32:
-  case R_ARM_TLS_LDM32:
-  case R_ARM_TLS_LDO32:
-  case R_ARM_TLS_LE32:
-  case R_ARM_TLS_TPOFF32:
-  case R_ARM_TLS_DTPOFF32:
+  const RelType rt = getRelType(l.type);
+  switch (rt.field) {
+  case Field::Word:
     write32(loc, val);
     break;
-  case R_ARM_PREL31:
+  case Field::Prel31:
     checkInt(l, val, 31);
     write32(loc, (read32(loc) & 0x80000000) | (val & ~0x80000000));
     break;
-  case R_ARM_CALL: {
+  case Field::Call: {
     // R_ARM_CALL is used for BL and BLX instructions, for symbols of type
     // STT_FUNC we choose whether to write a BL or BLX depending on the
     // value of bit 0 of Val. With bit 0 == 1 denoting Thumb. If the symbol is
@@ -1024,23 +1123,21 @@ static bool relocate(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val,
     // fall through as BL encoding is shared with B
   }
     [[fallthrough]];
-  case R_ARM_JUMP24:
-  case R_ARM_PC24:
-  case R_ARM_PLT32:
+  case Field::Branch24:
     checkInt(l, val, 26);
     write32(loc, (read32(loc) & ~0x00ffffff) | ((val >> 2) & 0x00ffffff));
     break;
-  case R_ARM_THM_JUMP8:
+  case Field::ThmJump8:
     // We do a 9 bit check because val is right-shifted by 1 bit.
     checkInt(l, val, 9);
     write16(loc, (read16(loc) & 0xff00) | ((val >> 1) & 0x00ff));
     break;
-  case R_ARM_THM_JUMP11:
+  case Field::ThmJump11:
     // We do a 12 bit check because val is right-shifted by 1 bit.
     checkInt(l, val, 12);
     write16(loc, (read16(loc) & 0xf800) | ((val >> 1) & 0x07ff));
     break;
-  case R_ARM_THM_JUMP19:
+  case Field::ThmJump19:
     // Encoding T3: Val = S:J2:J1:imm6:imm11:0
     checkInt(l, val, 21);
     write16(loc, (read16(loc) & 0xfbc0) |        // opcode cond
@@ -1051,7 +1148,7 @@ static bool relocate(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val,
                          ((val >> 5) & 0x2000) | // J1
                          ((val >> 1) & 0x07ff)); // imm11
     break;
-  case R_ARM_THM_CALL: {
+  case Field::ThmCall: {
     // R_ARM_THM_CALL is used for BL and BLX instructions, for symbols of type
     // STT_FUNC we choose whether to write a BL or BLX depending on the
     // value of bit 0 of Val. With bit 0 == 0 denoting ARM, if the symbol is
@@ -1090,7 +1187,7 @@ static bool relocate(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val,
   }
     // Fall through as rest of encoding is the same as B.W
     [[fallthrough]];
-  case R_ARM_THM_JUMP24:
+  case Field::ThmJump24:
     // Encoding B  T4, BL T1, BLX T2: Val = S:I1:I2:imm10:imm11:0
     checkInt(l, val, 25);
     write16(loc, 0xf000 |                     // opcode
@@ -1102,21 +1199,15 @@ static bool relocate(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val,
                 (((~(val >> 11)) ^ (val >> 13)) & 0x0800) | // J2
                 ((val >> 1) & 0x07ff));                     // imm11
     break;
-  case R_ARM_MOVW_ABS_NC:
-  case R_ARM_MOVW_PREL_NC:
-  case R_ARM_MOVW_BREL_NC:
+  case Field::Movw:
     write32(loc, (read32(loc) & ~0x000f0fff) | ((val & 0xf000) << 4) |
                      (val & 0x0fff));
     break;
-  case R_ARM_MOVT_ABS:
-  case R_ARM_MOVT_PREL:
-  case R_ARM_MOVT_BREL:
+  case Field::Movt:
     write32(loc, (read32(loc) & ~0x000f0fff) | (((val >> 16) & 0xf000) << 4) |
                      ((val >> 16) & 0xfff));
     break;
-  case R_ARM_THM_MOVT_ABS:
-  case R_ARM_THM_MOVT_PREL:
-  case R_ARM_THM_MOVT_BREL:
+  case Field::ThmMovt:
     // Encoding T1: A = imm4:i:imm3:imm8
     write16(loc, 0xf2c0 |                         // opcode
                      ((val >> 17) & 0x0400) |     // i
@@ -1125,9 +1216,7 @@ static bool relocate(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val,
                          ((val >> 12) & 0x7000) | // imm3
                          ((val >> 16) & 0x00ff)); // imm8
     break;
-  case R_ARM_THM_MOVW_ABS_NC:
-  case R_ARM_THM_MOVW_PREL_NC:
-  case R_ARM_THM_MOVW_BREL_NC:
+  case Field::ThmMovw:
     // Encoding T3: A = imm4:i:imm3:imm8
     write16(loc, 0xf240 |                         // opcode
                      ((val >> 1) & 0x0400) |      // i
@@ -1136,48 +1225,20 @@ static bool relocate(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val,
                          ((val << 4) & 0x7000) |  // imm3
                          (val & 0x00ff));         // imm8
     break;
-  case R_ARM_THM_ALU_ABS_G0_NC:
-  case R_ARM_THM_ALU_ABS_G1_NC:
-  case R_ARM_THM_ALU_ABS_G2_NC:
-  case R_ARM_THM_ALU_ABS_G3: {
-    const unsigned shift = 8 * (l.type - R_ARM_THM_ALU_ABS_G0_NC);
-    write16(loc, (read16(loc) & ~0x00ff) | ((val >> shift) & 0x00ff));
+  case Field::ThmAluAbs:
+    write16(loc, (read16(loc) & ~0x00ff) | ((val >> 8 * rt.group) & 0x00ff));
     break;
-  }
-  case R_ARM_ALU_PC_G0:
-    encodeAluGroup(ctx, l, loc, val, 0, true);
+  case Field::Alu:
+  case Field::AluNC:
+    encodeAluGroup(ctx, l, loc, val, rt.group, rt.field == Field::Alu);
     break;
-  case R_ARM_ALU_PC_G0_NC:
-    encodeAluGroup(ctx, l, loc, val, 0, false);
+  case Field::Ldr:
+    encodeLdrGroup(ctx, l, loc, val, rt.group);
     break;
-  case R_ARM_ALU_PC_G1:
-    encodeAluGroup(ctx, l, loc, val, 1, true);
+  case Field::Ldrs:
+    encodeLdrsGroup(ctx, l, loc, val, rt.group);
     break;
-  case R_ARM_ALU_PC_G1_NC:
-    encodeAluGroup(ctx, l, loc, val, 1, false);
-    break;
-  case R_ARM_ALU_PC_G2:
-    encodeAluGroup(ctx, l, loc, val, 2, true);
-    break;
-  case R_ARM_LDR_PC_G0:
-    encodeLdrGroup(ctx, l, loc, val, 0);
-    break;
-  case R_ARM_LDR_PC_G1:
-    encodeLdrGroup(ctx, l, loc, val, 1);
-    break;
-  case R_ARM_LDR_PC_G2:
-    encodeLdrGroup(ctx, l, loc, val, 2);
-    break;
-  case R_ARM_LDRS_PC_G0:
-    encodeLdrsGroup(ctx, l, loc, val, 0);
-    break;
-  case R_ARM_LDRS_PC_G1:
-    encodeLdrsGroup(ctx, l, loc, val, 1);
-    break;
-  case R_ARM_LDRS_PC_G2:
-    encodeLdrsGroup(ctx, l, loc, val, 2);
-    break;
-  case R_ARM_THM_ALU_PREL_11_0: {
+  case Field::ThmAdr: {
     // ADR encoding T2 (sub), T3 (add) i:imm3:imm8
     int64_t imm = val;
     uint16_t sub = 0;
@@ -1191,7 +1252,7 @@ static bool relocate(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val,
             (read16(loc + 2) & 0x8f00) | (imm & 0x700) << 4 | (imm & 0xff));
     break;
   }
-  case R_ARM_THM_PC8:
+  case Field::ThmPc8:
     // ADR and LDR literal encoding T1 positive offset only imm8:00
     // R_ARM_THM_PC8 is S + A - Pa, we have ((S + A) | T) - Pa, if S is a
     // function then addr is 0 (modulo 2) and Pa is 0 (modulo 4) so we can clear
@@ -1202,7 +1263,7 @@ static bool relocate(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val,
     checkAlignment(l, val, 4);
     write16(loc, (read16(loc) & 0xff00) | (val & 0x3fc) >> 2);
     break;
-  case R_ARM_THM_PC12: {
+  case Field::ThmPc12: {
     // LDR (literal) encoding T2, add = (U == '1') imm12
     // imm12 is unsigned
     // R_ARM_THM_PC12 is S + A - Pa, we have ((S + A) | T) - Pa, if S is a
@@ -1232,129 +1293,6 @@ void ARM::relocateAbs(const RelocLoc &l, uint8_t *loc, uint64_t val) const {
   // Undefined in lld: -r with a REL type that has an addend to read only.
   if (!known)
     reportUnknownRelocation(l);
-}
-
-// The expressions of the relocations of SHF_ALLOC sections, named after lld's.
-enum class RelExpr : uint8_t {
-  None,
-  Unknown,
-  Abs,
-  Sbrel,
-  DtpRel,
-  TpRel,
-  GotRel,
-  PCA,       // the place is aligned down to 4 bytes
-  ProcessPC, // R_PC through lld's process()
-  // The others are not dynamic relocations, but for R_*_PC of an absolute
-  // symbol.
-  PltPC,
-  Got,
-  GotPC,
-  GotOnlyPC,
-  PC,
-  TlsIePC,
-  TlsGdPC,
-  TlsLdPC,
-};
-
-static RelExpr getRelExpr(Ctx &ctx, uint32_t type) {
-  switch (type) {
-  case R_ARM_NONE:
-  case R_ARM_V4BX:
-    return RelExpr::None;
-
-    // Absolute relocations:
-  case R_ARM_ABS32:
-  case R_ARM_MOVW_ABS_NC:
-  case R_ARM_MOVT_ABS:
-  case R_ARM_THM_MOVW_ABS_NC:
-  case R_ARM_THM_MOVT_ABS:
-  case R_ARM_THM_ALU_ABS_G0_NC:
-  case R_ARM_THM_ALU_ABS_G1_NC:
-  case R_ARM_THM_ALU_ABS_G2_NC:
-  case R_ARM_THM_ALU_ABS_G3:
-    return RelExpr::Abs;
-
-    // PC-relative relocations:
-  case R_ARM_THM_JUMP8:
-  case R_ARM_THM_JUMP11:
-  case R_ARM_MOVW_PREL_NC:
-  case R_ARM_MOVT_PREL:
-  case R_ARM_REL32:
-  case R_ARM_THM_MOVW_PREL_NC:
-  case R_ARM_THM_MOVT_PREL:
-    return RelExpr::PC;
-    // R_PC variant (place aligned down to 4-byte boundary):
-  case R_ARM_ALU_PC_G0:
-  case R_ARM_ALU_PC_G0_NC:
-  case R_ARM_ALU_PC_G1:
-  case R_ARM_ALU_PC_G1_NC:
-  case R_ARM_ALU_PC_G2:
-  case R_ARM_LDR_PC_G0:
-  case R_ARM_LDR_PC_G1:
-  case R_ARM_LDR_PC_G2:
-  case R_ARM_LDRS_PC_G0:
-  case R_ARM_LDRS_PC_G1:
-  case R_ARM_LDRS_PC_G2:
-  case R_ARM_THM_ALU_PREL_11_0:
-  case R_ARM_THM_PC8:
-  case R_ARM_THM_PC12:
-    return RelExpr::PCA;
-
-    // PLT-generating relocations:
-  case R_ARM_CALL:
-  case R_ARM_JUMP24:
-  case R_ARM_PC24:
-  case R_ARM_PLT32:
-  case R_ARM_PREL31:
-  case R_ARM_THM_JUMP19:
-  case R_ARM_THM_JUMP24:
-  case R_ARM_THM_CALL:
-    return RelExpr::PltPC;
-
-    // GOT relocations:
-  case R_ARM_GOT_BREL:
-    return RelExpr::Got;
-  case R_ARM_GOT_PREL:
-    return RelExpr::GotPC;
-  case R_ARM_GOTOFF32:
-    return RelExpr::GotRel;
-  case R_ARM_BASE_PREL:
-    return RelExpr::GotOnlyPC;
-
-    // RE_ARM_SBREL relocations:
-  case R_ARM_SBREL32:
-  case R_ARM_MOVW_BREL_NC:
-  case R_ARM_MOVW_BREL:
-  case R_ARM_MOVT_BREL:
-  case R_ARM_THM_MOVW_BREL_NC:
-  case R_ARM_THM_MOVW_BREL:
-  case R_ARM_THM_MOVT_BREL:
-    return RelExpr::Sbrel;
-
-    // Platform-specific relocations:
-  case R_ARM_TARGET1:
-    return ctx.arg.target1Rel ? RelExpr::ProcessPC : RelExpr::Abs;
-  case R_ARM_TARGET2:
-    if (ctx.arg.target2 == Target2Policy::Rel)
-      return RelExpr::ProcessPC;
-    if (ctx.arg.target2 == Target2Policy::Abs)
-      return RelExpr::Abs;
-    return RelExpr::GotPC;
-
-    // TLS relocations (no optimization):
-  case R_ARM_TLS_LE32:
-    return RelExpr::TpRel;
-  case R_ARM_TLS_IE32:
-    return RelExpr::TlsIePC;
-  case R_ARM_TLS_GD32:
-    return RelExpr::TlsGdPC;
-  case R_ARM_TLS_LDM32:
-    return RelExpr::TlsLdPC;
-  case R_ARM_TLS_LDO32:
-    return RelExpr::DtpRel;
-  }
-  return RelExpr::Unknown;
 }
 
 // lld's getDynRel: the types that have a dynamic counterpart.
