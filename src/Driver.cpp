@@ -1802,8 +1802,6 @@ void LinkerDriver::loadFiles(opt::InputArgList &args) {
       ctx.symtab->insert(arg->getValue())->traced = true;
 
     ctx.internalFile = createInternalFile(ctx, "<internal>");
-    ctx.dummySym = makeSymbol("");
-    Undefined(ctx.internalFile, STB_LOCAL, 0, 0).overwrite(*ctx.dummySym);
 
     // Handle -u/--undefined before input files. If both a.a and b.so define
     // foo, -u foo a.a b.so will extract a.a.

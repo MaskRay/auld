@@ -591,8 +591,6 @@ struct Ctx {
   // not hidden and --export-dynamic is in effect.
   SmallVector<Symbol *, 0> synthesizedSymbols;
   InputFile *internalFile = nullptr;
-  // A local Undefined named "", for relocations without a symbol.
-  Symbol *dummySym = nullptr;
   // Used as a /DISCARD/ section and to mark sections that are not linked.
   InputSection *discardedSec;
   // lld's ctx.inputSections without the synthetic sections; filled only for
