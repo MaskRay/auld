@@ -1810,23 +1810,6 @@ bool PPC64::needsThunk(uint32_t type, uint64_t branchAddr, const SymRef &s,
       s.getVA(ctx, a) + getPPC64GlobalEntryToLocalEntryOffset(ctx, stOther));
 }
 
-namespace {
-// lld's .text InputSection of the internal file that writeSequence makes.
-class PPC64SaveRestoreSection final : public SyntheticSection {
-public:
-  PPC64SaveRestoreSection(Ctx &ctx, ArrayRef<uint8_t> data)
-      : SyntheticSection(ctx, ".text", SHT_PROGBITS, SHF_ALLOC, 4),
-        data(data) {
-    size = data.size();
-  }
-  void writeTo(uint8_t *buf, size_t) override {
-    memcpy(buf, data.data(), data.size());
-  }
-
-  ArrayRef<uint8_t> data;
-};
-} // namespace
-
 // If from is 14, write ${prefix}14: firstInsn; ${prefix}15:
 // firstInsn+0x200008; ...; ${prefix}31: firstInsn+(31-14)*0x200008; $tail
 // The labels are defined only if they exist in the symbol table.
@@ -1846,16 +1829,11 @@ static void writeSequence(Ctx &ctx, const char *prefix, int from,
   // The full section content has the extent of [begin, end). We drop unused
   // instructions and write [first,end).
   const int first = defined[0].second;
-  const size_t size = 32 - from - first + tail.size();
-  auto *buf = allocN<uint32_t>(size);
-  uint32_t *ptr = buf;
+  auto *sec = make<SyntheticSection>(ctx, ".text", SHT_PROGBITS, SHF_ALLOC, 4);
   for (int r = from + first; r < 32; ++r)
-    write32(ctx, ptr++, firstInsn + 0x200008 * (r - from));
+    sec->append32(firstInsn + 0x200008 * (r - from));
   for (uint32_t insn : tail)
-    write32(ctx, ptr++, insn);
-
-  auto *sec = make<PPC64SaveRestoreSection>(
-      ctx, ArrayRef(reinterpret_cast<uint8_t *>(buf), 4 * size));
+    sec->append32(insn);
   ctx.leadingSections.push_back(sec);
   for (auto [sym, i] : defined)
     sym->resolve(ctx, Defined{ctx.internalFile, STB_GLOBAL, STV_HIDDEN,

@@ -1656,12 +1656,6 @@ public:
       : SyntheticSection(ctx, ".riscv.attributes", SHT_RISCV_ATTRIBUTES, 0, 1) {
   }
 
-  void writeTo(uint8_t *buf, size_t) override;
-
-  static constexpr StringRef vendor = "riscv";
-  // Written in the order of the buckets, as lld does.
-  DenseMap<unsigned, unsigned> intAttr;
-  DenseMap<unsigned, StringRef> strAttr;
   // The input sections that this one merges.
   SmallVector<InputSection *, 0> inputs;
 };
@@ -1744,6 +1738,8 @@ mergeAttributesSection(Ctx &ctx, const SmallVector<InputSection *, 0> &sections)
 
   auto &merged = *make<RISCVAttributesSection>(ctx);
   merged.inputs = sections;
+  // Written in the order of the buckets, as lld does.
+  DenseMap<unsigned, unsigned> intAttr;
 
   // Collect all tags values from attributes section.
   static constexpr RISCVAttrs::AttrType tags[] = {
@@ -1761,7 +1757,7 @@ mergeAttributesSection(Ctx &ctx, const SmallVector<InputSection *, 0> &sections)
         // Integer attributes.
       case RISCVAttrs::STACK_ALIGN:
         if (auto i = parser.getAttributeValue(tag)) {
-          auto r = merged.intAttr.try_emplace(tag, *i);
+          auto r = intAttr.try_emplace(tag, *i);
           if (r.second) {
             firstStackAlign = sec;
             firstStackAlignValue = *i;
@@ -1774,7 +1770,7 @@ mergeAttributesSection(Ctx &ctx, const SmallVector<InputSection *, 0> &sections)
         continue;
       case RISCVAttrs::UNALIGNED_ACCESS:
         if (auto i = parser.getAttributeValue(tag))
-          merged.intAttr[tag] |= *i;
+          intAttr[tag] |= *i;
         continue;
 
         // String attributes.
@@ -1793,7 +1789,7 @@ mergeAttributesSection(Ctx &ctx, const SmallVector<InputSection *, 0> &sections)
 
       case RISCVAttrs::AttrType::ATOMIC_ABI:
         if (auto i = parser.getAttributeValue(tag)) {
-          auto r = merged.intAttr.try_emplace(tag, *i);
+          auto r = intAttr.try_emplace(tag, *i);
           if (r.second)
             firstAtomicAbi = sec;
           else
@@ -1810,63 +1806,44 @@ mergeAttributesSection(Ctx &ctx, const SmallVector<InputSection *, 0> &sections)
       // TODO Adjust after resolution to
       // https://github.com/riscv-non-isa/riscv-elf-psabi-doc/issues/352
       if (auto i = parser.getAttributeValue(tag)) {
-        auto r = merged.intAttr.try_emplace(tag, *i);
+        auto r = intAttr.try_emplace(tag, *i);
         if (!r.second && r.first->second != *i)
           r.first->second = 0;
       }
     }
   }
 
+  std::string arch;
   if (hasArch && xlen != 0) {
     if (auto result = RISCVISAInfo::createFromExtMap(xlen, exts)) {
-      merged.strAttr.try_emplace(unsigned(RISCVAttrs::ARCH),
-                                 ctx.saver.save(result->toString()));
+      arch = result->toString();
     } else {
       Err(ctx) << result.takeError();
     }
   }
 
-  // The total size of headers: format-version [ <section-length> "vendor-name"
-  // [ <file-tag> <size>.
-  size_t size = 5 + merged.vendor.size() + 1 + 5;
-  for (auto &attr : merged.intAttr)
-    if (attr.second != 0)
-      size += getULEB128Size(attr.first) + getULEB128Size(attr.second);
-  for (auto &attr : merged.strAttr)
-    if (!attr.second.empty())
-      size += getULEB128Size(attr.first) + attr.second.size() + 1;
-  merged.size = size;
+  // Format-version 'A' [ <section-length> "vendor-name" [ <file-tag> <size>
+  // <attribute>* ] ]. The two lengths are set at the end.
+  constexpr char header[] = "A\0\0\0\0riscv\0\1\0\0\0";
+  constexpr size_t lengthOff = 1, sizeOff = 12;
+  merged.append(StringRef(header, sizeof(header)));
+  auto addULEB = [&](uint64_t v) {
+    uint8_t leb[10];
+    merged.append(toStringRef({leb, encodeULEB128(v, leb)}));
+  };
+  for (auto [tag, value] : intAttr)
+    if (value != 0) {
+      addULEB(tag);
+      addULEB(value);
+    }
+  if (!arch.empty()) {
+    addULEB(RISCVAttrs::ARCH);
+    merged.append(StringRef(arch.c_str(), arch.size() + 1));
+  }
+  uint8_t *buf = merged.contents.data();
+  write32(ctx, buf + lengthOff, merged.size - lengthOff);
+  write32(ctx, buf + sizeOff, merged.size - (sizeOff - 1));
   return &merged;
-}
-
-void RISCVAttributesSection::writeTo(uint8_t *buf, size_t) {
-  uint8_t *const end = buf + size;
-  // The NULs of the vendor name and of the strings.
-  memset(buf, 0, size);
-  *buf = ELFAttrs::Format_Version;
-  write32(ctx, buf + 1, size - 1);
-  buf += 5;
-
-  memcpy(buf, vendor.data(), vendor.size());
-  buf += vendor.size() + 1;
-
-  *buf = ELFAttrs::File;
-  write32(ctx, buf + 1, end - buf);
-  buf += 5;
-
-  for (auto &attr : intAttr) {
-    if (attr.second == 0)
-      continue;
-    buf += encodeULEB128(attr.first, buf);
-    buf += encodeULEB128(attr.second, buf);
-  }
-  for (auto &attr : strAttr) {
-    if (attr.second.empty())
-      continue;
-    buf += encodeULEB128(attr.first, buf);
-    memcpy(buf, attr.second.data(), attr.second.size());
-    buf += attr.second.size() + 1;
-  }
 }
 
 void elf::mergeRISCVAttributesSections(Ctx &ctx) {

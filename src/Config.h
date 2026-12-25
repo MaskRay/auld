@@ -43,7 +43,6 @@ struct SynthesizedRelocs;
 class ARMExidxSyntheticSection;
 class PPC64LongBranchTargetSection;
 class BssSection;
-class BuildIdSection;
 class DebugNamesSection;
 class DynSymbolTableSection;
 class DynamicSection;
@@ -53,7 +52,6 @@ class HashTableSection;
 class IBTPltSection;
 class PltSection;
 class RelrSection;
-class MemtagAndroidNote;
 class MemtagGlobalDescriptors;
 class VersionDefinitionSection;
 class VersionNeedSection;
@@ -495,7 +493,7 @@ struct InStruct {
   PPC64LongBranchTargetSection *ppc64LongBranchTarget = nullptr;
   BssSection *bss = nullptr;
   BssSection *bssRelRo = nullptr;
-  BuildIdSection *buildId = nullptr;
+  SyntheticSection *buildId = nullptr;
   DebugNamesSection *debugNames = nullptr;
   DynSymbolTableSection *dynSymTab = nullptr;
   DynamicSection *dynamic = nullptr;
@@ -515,7 +513,6 @@ struct InStruct {
   RelocationSection *relaPlt = nullptr;
   RelrSection *relrDyn = nullptr;
   RelrSection *relrAuthDyn = nullptr;
-  MemtagAndroidNote *memtagAndroidNote = nullptr;
   MemtagGlobalDescriptors *memtagGlobalDescriptors = nullptr;
   // PPC32: the empty section that tells each file's .got2 its output offset.
   SyntheticSection *ppc32Got2 = nullptr;

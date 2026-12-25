@@ -84,15 +84,6 @@ class VersionDefinitionSection final : public SyntheticSection {
 public:
   VersionDefinitionSection(Ctx &ctx);
   void finalizeContents() override;
-  void writeTo(uint8_t *buf, size_t) override;
-
-private:
-  enum { EntrySize = 28 };
-  void writeOne(uint8_t *buf, uint32_t index, StringRef name, size_t nameOff);
-  StringRef getFileDefName();
-
-  unsigned fileDefNameOff = 0;
-  SmallVector<unsigned, 0> verDefNameOffs;
 };
 
 // The .gnu.version section: a table of version indices parallel to .dynsym.
@@ -107,22 +98,9 @@ public:
 // The .gnu.version_r section: the versions of the shared libraries that the
 // output's undefined symbols need.
 class VersionNeedSection final : public SyntheticSection {
-  struct Vernaux {
-    uint32_t hash;
-    uint16_t id;
-    bool weak;
-    uint32_t nameStrTab;
-  };
-  struct Verneed {
-    uint32_t nameStrTab;
-    SmallVector<Vernaux, 0> vernauxs;
-  };
-  SmallVector<Verneed, 0> verneeds;
-
 public:
   VersionNeedSection(Ctx &ctx);
   void finalizeContents() override;
-  void writeTo(uint8_t *buf, size_t) override;
   bool isNeeded() const override;
 };
 

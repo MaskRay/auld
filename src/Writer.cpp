@@ -3097,22 +3097,24 @@ void Writer::writeSections() {
 }
 
 void Writer::writeBuildId() {
-  BuildIdSection *sec = ctx.in.buildId;
+  SyntheticSection *sec = ctx.in.buildId;
   if (!sec || !sec->parent)
     return;
   Timer t("buildid");
-  uint8_t *hashBuf = ctx.bufferStart + sec->parent->offset + sec->outSecOff +
-                     BuildIdSection::headerSize;
+  constexpr size_t headerSize = 16;
+  const size_t hashSize = sec->size - headerSize;
+  uint8_t *hashBuf =
+      ctx.bufferStart + sec->parent->offset + sec->outSecOff + headerSize;
 
   if (ctx.arg.buildId == BuildIdKind::Hexstring) {
-    memcpy(hashBuf, ctx.arg.buildIdVector.data(), sec->hashSize());
+    memcpy(hashBuf, ctx.arg.buildIdVector.data(), hashSize);
     return;
   }
 
   // Compute a hash of all sections of the output file. md5 and sha1 only
   // name the lengths: as in lld both are BLAKE3.
   uint8_t buildId[20];
-  MutableArrayRef<uint8_t> output(buildId, sec->hashSize());
+  MutableArrayRef<uint8_t> output(buildId, hashSize);
   ArrayRef<uint8_t> input{ctx.bufferStart, size_t(fileSize)};
   switch (ctx.arg.buildId) {
   case BuildIdKind::Fast:

@@ -23,11 +23,27 @@ public:
   virtual void finalizeContents() {}
   // The parts writeTo can produce independently; 0: written by other means.
   virtual size_t numWriteTasks() const { return 1; }
-  // Writes part `task`; buf is where the section starts. Not overridden by
-  // sections that are empty or written by other means.
-  virtual void writeTo(uint8_t *buf, size_t task) {}
+  // Writes part `task`; buf is where the section starts.
+  virtual void writeTo(uint8_t *buf, size_t task) {
+    std::copy(contents.begin(), contents.end(), buf);
+  }
+
+  // Append to `contents`, words in the output's byte order, and set `size`.
+  void append(StringRef s) { memcpy(grow(s.size()), s.data(), s.size()); }
+  void append16(uint16_t v) { write16(ctx, grow(2), v); }
+  void append32(uint32_t v) { write32(ctx, grow(4), v); }
+  void append64(uint64_t v) { write64(ctx, grow(8), v); }
 
   Ctx &ctx;
+  // The bytes of a section that does not override writeTo.
+  SmallVector<uint8_t, 0> contents;
+
+private:
+  uint8_t *grow(size_t n) {
+    contents.resize(contents.size() + n);
+    size = contents.size();
+    return contents.data() + size - n;
+  }
 };
 
 inline SyntheticSection *asSynthetic(InputSection *s) {
@@ -54,29 +70,11 @@ public:
   bool isNeeded() const override { return size != 0; }
 };
 
-// .note.gnu.build-id: writeTo writes the note header and Writer::writeBuildId
-// the hash, once the rest of the output is written.
-class BuildIdSection final : public SyntheticSection {
-public:
-  static constexpr unsigned headerSize = 16;
-  BuildIdSection(Ctx &ctx);
-  void writeTo(uint8_t *buf, size_t) override;
-  size_t hashSize() const { return size - headerSize; }
-};
-
-// .note.gnu.property: the AND of the input files' feature bits.
-class GnuPropertySection final : public SyntheticSection {
-public:
-  GnuPropertySection(Ctx &ctx);
-  void writeTo(uint8_t *buf, size_t) override;
-};
-
-// .note.package: the string of --package-metadata.
-class PackageMetadataNote final : public SyntheticSection {
-public:
-  PackageMetadataNote(Ctx &ctx);
-  void writeTo(uint8_t *buf, size_t) override;
-};
+// A SHT_NOTE section with the start of a note. The caller appends the
+// descriptor, of descSize bytes.
+SyntheticSection *makeNote(Ctx &, const char *secName, uint32_t addralign,
+                           const char *noteName, uint32_t noteType,
+                           size_t descSize);
 
 // Filler that --randomize-section-padding puts before an input section.
 class PaddingSection final : public SyntheticSection {

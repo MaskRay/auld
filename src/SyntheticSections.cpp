@@ -90,73 +90,67 @@ static size_t getHashSize(Ctx &ctx) {
   }
 }
 
-BuildIdSection::BuildIdSection(Ctx &ctx)
-    : SyntheticSection(ctx, ".note.gnu.build-id", SHT_NOTE, SHF_ALLOC, 4) {
-  size = headerSize + getHashSize(ctx);
+SyntheticSection *elf::makeNote(Ctx &ctx, const char *secName,
+                                uint32_t addralign, const char *noteName,
+                                uint32_t noteType, size_t descSize) {
+  const StringRef name(noteName, strlen(noteName) + 1);
+  auto *sec =
+      make<SyntheticSection>(ctx, secName, SHT_NOTE, SHF_ALLOC, addralign);
+  sec->append32(name.size());
+  sec->append32(descSize);
+  sec->append32(noteType);
+  sec->append(name);
+  return sec;
 }
 
-void BuildIdSection::writeTo(uint8_t *buf, size_t) {
-  write32(ctx, buf, 4);                   // Name size
-  write32(ctx, buf + 4, hashSize());      // Content size
-  write32(ctx, buf + 8, NT_GNU_BUILD_ID); // Type
-  memcpy(buf + 12, "GNU", 4);             // Name string
-  // The hash covers the output with this field zero.
-  memset(buf + headerSize, 0, hashSize());
+// The hash covers the output with zeros in its place: Writer::writeBuildId
+// writes it, once the rest of the output is written.
+static SyntheticSection *makeBuildId(Ctx &ctx) {
+  const size_t hashSize = getHashSize(ctx);
+  SyntheticSection *sec =
+      makeNote(ctx, ".note.gnu.build-id", 4, "GNU", NT_GNU_BUILD_ID, hashSize);
+  sec->append(std::string(hashSize, '\0'));
+  return sec;
 }
 
-GnuPropertySection::GnuPropertySection(Ctx &ctx)
-    : SyntheticSection(ctx, ".note.gnu.property", SHT_NOTE, SHF_ALLOC,
-                       ctx.arg.wordsize) {
-  size = 16;
-  if (ctx.arg.andFeatures != 0)
-    size += ctx.arg.is64 ? 16 : 12;
-  if (ctx.aarch64PauthAbiCoreInfo)
-    size += 4 + 4 + AArch64PauthAbiCoreInfo::size();
-}
-
-void GnuPropertySection::writeTo(uint8_t *buf, size_t) {
-  write32(ctx, buf, 4);                          // Name size
-  write32(ctx, buf + 4, size - 16);              // Content size
-  write32(ctx, buf + 8, NT_GNU_PROPERTY_TYPE_0); // Type
-  memcpy(buf + 12, "GNU", 4);                    // Name string
-
-  unsigned offset = 16;
-  if (ctx.arg.andFeatures != 0) {
+// The AND of the input files' feature bits.
+static SyntheticSection *makeGnuProperty(Ctx &ctx) {
+  const uint32_t featuresSize =
+      ctx.arg.andFeatures ? (ctx.arg.is64 ? 16 : 12) : 0;
+  const auto &pauth = ctx.aarch64PauthAbiCoreInfo;
+  SyntheticSection *sec = makeNote(
+      ctx, ".note.gnu.property", ctx.arg.wordsize, "GNU",
+      NT_GNU_PROPERTY_TYPE_0, featuresSize + (pauth ? 8 + pauth->size() : 0));
+  if (featuresSize) {
     uint32_t featureAndType = GNU_PROPERTY_X86_FEATURE_1_AND;
     if (ctx.arg.emachine == EM_AARCH64)
       featureAndType = GNU_PROPERTY_AARCH64_FEATURE_1_AND;
     else if (ctx.arg.emachine == EM_RISCV)
       featureAndType = GNU_PROPERTY_RISCV_FEATURE_1_AND;
-    write32(ctx, buf + offset, featureAndType);          // Feature type
-    write32(ctx, buf + offset + 4, 4);                   // Feature size
-    write32(ctx, buf + offset + 8, ctx.arg.andFeatures); // Feature flags
+    sec->append32(featureAndType);
+    sec->append32(4); // Feature size
+    sec->append32(ctx.arg.andFeatures);
     if (ctx.arg.is64)
-      write32(ctx, buf + offset + 12, 0); // Padding
-    offset += ctx.arg.is64 ? 16 : 12;
+      sec->append32(0); // Padding
   }
-
-  if (ctx.aarch64PauthAbiCoreInfo) {
-    write32(ctx, buf + offset + 0, GNU_PROPERTY_AARCH64_FEATURE_PAUTH);
-    write32(ctx, buf + offset + 4, AArch64PauthAbiCoreInfo::size());
-    write64(ctx, buf + offset + 8, ctx.aarch64PauthAbiCoreInfo->platform);
-    write64(ctx, buf + offset + 16, ctx.aarch64PauthAbiCoreInfo->version);
+  if (pauth) {
+    sec->append32(GNU_PROPERTY_AARCH64_FEATURE_PAUTH);
+    sec->append32(pauth->size());
+    sec->append64(pauth->platform);
+    sec->append64(pauth->version);
   }
+  return sec;
 }
 
-PackageMetadataNote::PackageMetadataNote(Ctx &ctx)
-    : SyntheticSection(ctx, ".note.package", SHT_NOTE, SHF_ALLOC,
-                       /*addralign=*/4) {
-  size = sizeof(Elf_Nhdr) + 4 + alignTo(ctx.arg.packageMetadata.size() + 1, 4);
-}
-
-void PackageMetadataNote::writeTo(uint8_t *buf, size_t) {
-  size_t n = ctx.arg.packageMetadata.size();
-  write32(ctx, buf, 4);
-  write32(ctx, buf + 4, n + 1);
-  write32(ctx, buf + 8, FDO_PACKAGING_METADATA);
-  memcpy(buf + 12, "FDO", 4);
-  memcpy(buf + 16, ctx.arg.packageMetadata.data(), n);
-  memset(buf + 16 + n, 0, size - 16 - n);
+// The string of --package-metadata, with a NUL and padding.
+static SyntheticSection *makePackageMetadata(Ctx &ctx) {
+  std::string desc(ctx.arg.packageMetadata.begin(),
+                   ctx.arg.packageMetadata.end());
+  SyntheticSection *sec = makeNote(ctx, ".note.package", 4, "FDO",
+                                   FDO_PACKAGING_METADATA, desc.size() + 1);
+  desc.resize(alignTo(desc.size() + 1, 4));
+  sec->append(desc);
+  return sec;
 }
 
 PaddingSection::PaddingSection(Ctx &ctx, uint64_t amount, OutputSection *parent)
@@ -1918,7 +1912,7 @@ void elf::createSyntheticSections(Ctx &ctx) {
   const char *relaDynName = ctx.arg.isRela ? ".rela.dyn" : ".rel.dyn";
 
   if (ctx.arg.buildId != BuildIdKind::None) {
-    ctx.in.buildId = add(make<BuildIdSection>(ctx));
+    ctx.in.buildId = add(makeBuildId(ctx));
   }
 
   // dynSymTab is always present to simplify several finalizeSections
@@ -1931,9 +1925,8 @@ void elf::createSyntheticSections(Ctx &ctx) {
   const bool relocatable = ctx.arg.relocatable;
 
   if (!relocatable && hasMemtag(ctx)) {
-    if (ctx.arg.memtagAndroidNote) {
-      ctx.in.memtagAndroidNote = add(make<MemtagAndroidNote>(ctx));
-    }
+    if (ctx.arg.memtagAndroidNote)
+      add(makeMemtagAndroidNote(ctx));
     if (canHaveMemtagGlobals(ctx)) {
       ctx.in.memtagGlobalDescriptors = add(make<MemtagGlobalDescriptors>(ctx));
     }
@@ -1987,7 +1980,7 @@ void elf::createSyntheticSections(Ctx &ctx) {
   }
 
   if (!ctx.arg.packageMetadata.empty() && !relocatable)
-    add(make<PackageMetadataNote>(ctx));
+    add(makePackageMetadata(ctx));
 
   ctx.in.got = add(make<GotSection>(ctx));
   ctx.in.gotPlt = add(make<GotPltSection>(ctx));
@@ -2019,7 +2012,7 @@ void elf::createSyntheticSections(Ctx &ctx) {
   ctx.in.iplt = add(make<IpltSection>(ctx));
 
   if (ctx.arg.andFeatures || ctx.aarch64PauthAbiCoreInfo)
-    add(make<GnuPropertySection>(ctx));
+    add(makeGnuProperty(ctx));
 
   // Made by the driver, before --gc-sections drops the dead sections.
   if (ctx.in.debugNames)

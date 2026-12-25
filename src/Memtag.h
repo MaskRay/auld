@@ -17,11 +17,7 @@ void createTaggedSymbols(Ctx &);
 
 // .note.android.memtag: the MTE mode and the heap and stack flags, for the
 // Android loader.
-class MemtagAndroidNote final : public SyntheticSection {
-public:
-  MemtagAndroidNote(Ctx &ctx);
-  void writeTo(uint8_t *buf, size_t) override;
-};
+SyntheticSection *makeMemtagAndroidNote(Ctx &);
 
 // .memtag.globals.dynamic: the tagged symbols sorted by address, as
 // ULEB128-encoded (distance from the previous one, size) pairs.

@@ -40,6 +40,13 @@ static unsigned getVerDefNum(Ctx &ctx) {
   return namedVersionDefs(ctx).size() + 1;
 }
 
+// The number of Elf_Verneeds: one per shared library with a needed version.
+static unsigned getVerNeedNum(Ctx &ctx) {
+  return std::count_if(
+      ctx.sharedFiles.begin(), ctx.sharedFiles.end(),
+      [](const SharedFile *f) { return !f->verneedInfo.empty(); });
+}
+
 //===--- .dynsym ---===//
 
 DynSymbolTableSection::DynSymbolTableSection(Ctx &ctx,
@@ -558,11 +565,7 @@ std::vector<std::pair<int32_t, uint64_t>> DynamicSection::computeContents() {
   }
   if (ctx.in.verNeed && ctx.in.verNeed->isNeeded()) {
     addInSec(DT_VERNEED, *ctx.in.verNeed);
-    unsigned needNum = 0;
-    for (SharedFile *f : ctx.sharedFiles)
-      if (!f->verneedInfo.empty())
-        ++needNum;
-    addInt(DT_VERNEEDNUM, needNum);
+    addInt(DT_VERNEEDNUM, getVerNeedNum(ctx));
   }
 
   // DT_PPC_GOT indicates to glibc Secure PLT is used. If DT_PPC_GOT is absent,
@@ -605,20 +608,24 @@ void DynamicSection::writeTo(uint8_t *buf, size_t) {
 
 VersionDefinitionSection::VersionDefinitionSection(Ctx &ctx)
     : SyntheticSection(ctx, ".gnu.version_d", SHT_GNU_verdef, SHF_ALLOC,
-                       sizeof(uint32_t)) {
-  size = EntrySize * getVerDefNum(ctx);
-}
-
-StringRef VersionDefinitionSection::getFileDefName() {
-  if (!ctx.arg.soName.empty())
-    return ctx.arg.soName;
-  return ctx.arg.outputFile;
-}
+                       sizeof(uint32_t)) {}
 
 void VersionDefinitionSection::finalizeContents() {
-  fileDefNameOff = ctx.in.dynStrTab->addString(getFileDefName());
-  for (const VersionDefinition &v : namedVersionDefs(ctx))
-    verDefNameOffs.push_back(ctx.in.dynStrTab->addString(v.name));
+  ArrayRef<VersionDefinition> defs = namedVersionDefs(ctx);
+  auto add = [&](uint16_t index, StringRef name) {
+    append16(1);                                 // vd_version
+    append16(index == 1 ? VER_FLG_BASE : 0);     // vd_flags
+    append16(index);                             // vd_ndx
+    append16(1);                                 // vd_cnt
+    append32(hashSysV(name));                    // vd_hash
+    append32(20);                                // vd_aux
+    append32(index == defs.back().id ? 0 : 28);  // vd_next
+    append32(ctx.in.dynStrTab->addString(name)); // vda_name
+    append32(0);                                 // vda_next
+  };
+  add(1, ctx.arg.soName.empty() ? ctx.arg.outputFile : ctx.arg.soName);
+  for (const VersionDefinition &v : defs)
+    add(v.id, v.name);
 
   if (OutputSection *sec = ctx.in.dynStrTab->parent)
     parent->link = sec->sectionIndex;
@@ -627,37 +634,6 @@ void VersionDefinitionSection::finalizeContents() {
   // documentation, but confirmed by binutils community:
   // https://sourceware.org/ml/binutils/2014-11/msg00355.html
   parent->info = getVerDefNum(ctx);
-}
-
-void VersionDefinitionSection::writeOne(uint8_t *buf, uint32_t index,
-                                        StringRef name, size_t nameOff) {
-  uint16_t flags = index == 1 ? VER_FLG_BASE : 0;
-
-  // Write a verdef.
-  write16(ctx, buf, 1);                  // vd_version
-  write16(ctx, buf + 2, flags);          // vd_flags
-  write16(ctx, buf + 4, index);          // vd_ndx
-  write16(ctx, buf + 6, 1);              // vd_cnt
-  write32(ctx, buf + 8, hashSysV(name)); // vd_hash
-  write32(ctx, buf + 12, 20);            // vd_aux
-  write32(ctx, buf + 16, 28);            // vd_next
-
-  // Write a veraux.
-  write32(ctx, buf + 20, nameOff); // vda_name
-  write32(ctx, buf + 24, 0);       // vda_next
-}
-
-void VersionDefinitionSection::writeTo(uint8_t *buf, size_t) {
-  writeOne(buf, 1, getFileDefName(), fileDefNameOff);
-
-  auto nameOffIt = verDefNameOffs.begin();
-  for (const VersionDefinition &v : namedVersionDefs(ctx)) {
-    buf += EntrySize;
-    writeOne(buf, v.id, v.name, *nameOffIt++);
-  }
-
-  // Need to terminate the last version definition.
-  write32(ctx, buf + 16, 0); // vd_next
 }
 
 // .gnu.version is a table where each entry is 2 byte long.
@@ -711,12 +687,23 @@ VersionNeedSection::VersionNeedSection(Ctx &ctx)
                        sizeof(uint32_t)) {}
 
 void VersionNeedSection::finalizeContents() {
+  // The Elf_Verneeds come first, then the Elf_Vernauxs.
+  const size_t numVerneeds = getVerNeedNum(ctx);
+  contents.resize(numVerneeds * sizeof(Elf_Verneed));
+  size_t verneedOff = 0;
   for (SharedFile *f : ctx.sharedFiles) {
     if (f->verneedInfo.empty())
       continue;
-    verneeds.emplace_back();
-    Verneed &vn = verneeds.back();
-    vn.nameStrTab = ctx.in.dynStrTab->addString(f->soName);
+    const unsigned fileName = ctx.in.dynStrTab->addString(f->soName);
+    const size_t auxOff = contents.size();
+    auto addVernaux = [&](uint32_t hash, bool weak, uint16_t id,
+                          StringRef name) {
+      append32(hash);                              // vna_hash
+      append16(weak ? VER_FLG_WEAK : 0);           // vna_flags
+      append16(id);                                // vna_other
+      append32(ctx.in.dynStrTab->addString(name)); // vna_name
+      append32(sizeof(Elf_Vernaux));               // vna_next
+    };
     bool isLibc = ctx.arg.relrGlibc && f->soName.starts_with("libc.so.");
     bool isGlibc2 = false;
     for (unsigned i = 0; i != f->verneedInfo.size(); ++i) {
@@ -730,51 +717,29 @@ void VersionNeedSection::finalizeContents() {
       StringRef ver(f->getStringTable().data() + verdef.name);
       if (isLibc && ver.starts_with("GLIBC_2."))
         isGlibc2 = true;
-      vn.vernauxs.push_back({verdef.hash, f->verneedInfo[i].id,
-                             f->verneedInfo[i].weak,
-                             ctx.in.dynStrTab->addString(ver)});
+      addVernaux(verdef.hash, f->verneedInfo[i].weak, f->verneedInfo[i].id,
+                 ver);
     }
     if (isGlibc2) {
       const char *ver = "GLIBC_ABI_DT_RELR";
-      vn.vernauxs.push_back({hashSysV(ver),
-                             uint16_t(++ctx.vernauxNum + getVerDefNum(ctx)),
-                             false, ctx.in.dynStrTab->addString(ver)});
+      addVernaux(hashSysV(ver), false, ++ctx.vernauxNum + getVerDefNum(ctx),
+                 ver);
     }
+    write32(ctx, &contents[contents.size() - 4], 0); // The last vna_next
+
+    uint8_t *p = contents.data() + verneedOff;
+    write16(ctx, p, 1); // vn_version
+    write16(ctx, p + 2, (contents.size() - auxOff) / sizeof(Elf_Vernaux));
+    write32(ctx, p + 4, fileName);             // vn_file
+    write32(ctx, p + 8, auxOff - verneedOff);  // vn_aux
+    write32(ctx, p + 12, sizeof(Elf_Verneed)); // vn_next
+    verneedOff += sizeof(Elf_Verneed);
   }
+  write32(ctx, &contents[verneedOff - 4], 0); // The last vn_next
 
   if (OutputSection *sec = ctx.in.dynStrTab->parent)
     parent->link = sec->sectionIndex;
-  parent->info = verneeds.size();
-  size = verneeds.size() * sizeof(Elf_Verneed) +
-         ctx.vernauxNum * sizeof(Elf_Vernaux);
-}
-
-void VersionNeedSection::writeTo(uint8_t *buf, size_t) {
-  // The Elf_Verneeds need to appear first, followed by the Elf_Vernauxs.
-  uint8_t *verneed = buf;
-  uint8_t *vernaux = buf + verneeds.size() * sizeof(Elf_Verneed);
-
-  for (auto &vn : verneeds) {
-    // Create an Elf_Verneed for this DSO.
-    write16(ctx, verneed, 1);                        // vn_version
-    write16(ctx, verneed + 2, vn.vernauxs.size());   // vn_cnt
-    write32(ctx, verneed + 4, vn.nameStrTab);        // vn_file
-    write32(ctx, verneed + 8, vernaux - verneed);    // vn_aux
-    write32(ctx, verneed + 12, sizeof(Elf_Verneed)); // vn_next
-    verneed += sizeof(Elf_Verneed);
-
-    // Create the Elf_Vernauxs for this Elf_Verneed.
-    for (auto &vna : vn.vernauxs) {
-      write32(ctx, vernaux, vna.hash);                        // vna_hash
-      write16(ctx, vernaux + 4, vna.weak ? VER_FLG_WEAK : 0); // vna_flags
-      write16(ctx, vernaux + 6, vna.id);                      // vna_other
-      write32(ctx, vernaux + 8, vna.nameStrTab);              // vna_name
-      write32(ctx, vernaux + 12, sizeof(Elf_Vernaux));        // vna_next
-      vernaux += sizeof(Elf_Vernaux);
-    }
-    write32(ctx, vernaux - sizeof(Elf_Vernaux) + 12, 0);
-  }
-  write32(ctx, verneed - sizeof(Elf_Verneed) + 12, 0);
+  parent->info = numVerneeds;
 }
 
 bool VersionNeedSection::isNeeded() const {

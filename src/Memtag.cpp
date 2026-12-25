@@ -99,37 +99,19 @@ void elf::createTaggedSymbols(Ctx &ctx) {
     sym->setFlags(TAGGED);
 }
 
-constexpr char kMemtagAndroidNoteName[] = "Android";
-
-MemtagAndroidNote::MemtagAndroidNote(Ctx &ctx)
-    : SyntheticSection(ctx, ".note.android.memtag", SHT_NOTE, SHF_ALLOC,
-                       /*addralign=*/4) {
-  size = sizeof(Elf64_Nhdr) +
-         /*namesz=*/alignTo(sizeof(kMemtagAndroidNoteName), 4) +
-         /*descsz=*/sizeof(uint32_t);
-}
-
-void MemtagAndroidNote::writeTo(uint8_t *buf, size_t) {
-  static_assert(
-      sizeof(kMemtagAndroidNoteName) == 8,
-      "Android 11 & 12 have an ABI that the note name is 8 bytes long. Keep it "
-      "that way for backwards compatibility.");
-
-  write32(ctx, buf, sizeof(kMemtagAndroidNoteName));
-  write32(ctx, buf + 4, sizeof(uint32_t));
-  write32(ctx, buf + 8, NT_ANDROID_TYPE_MEMTAG);
-  memcpy(buf + 12, kMemtagAndroidNoteName, sizeof(kMemtagAndroidNoteName));
-  buf += 12 + alignTo(sizeof(kMemtagAndroidNoteName), 4);
-
-  uint32_t value = 0;
-  value |= ctx.arg.memtagMode;
+SyntheticSection *elf::makeMemtagAndroidNote(Ctx &ctx) {
+  // Android 11 and 12 require that the note name is 8 bytes long.
+  SyntheticSection *sec = makeNote(ctx, ".note.android.memtag", 4, "Android",
+                                   NT_ANDROID_TYPE_MEMTAG, sizeof(uint32_t));
+  uint32_t value = ctx.arg.memtagMode;
   if (ctx.arg.memtagHeap)
     value |= NT_MEMTAG_HEAP;
   // Note, MTE stack is an ABI break. Attempting to run an MTE stack-enabled
   // binary on Android 11 or 12 will result in a checkfail in the loader.
   if (ctx.arg.memtagStack)
     value |= NT_MEMTAG_STACK;
-  write32(ctx, buf, value); // note value
+  sec->append32(value);
+  return sec;
 }
 
 // https://github.com/ARM-software/abi-aa/blob/main/memtagabielf64/memtagabielf64.rst#83encoding-of-sht_aarch64_memtag_globals_dynamic
