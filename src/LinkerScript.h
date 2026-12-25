@@ -130,6 +130,19 @@ struct ExprNode {
   OutputSectionDesc *osd = nullptr;
 };
 
+inline ExprNode *makeExpr(ExprNode::Kind kind, Expr l = {}, Expr r = {}) {
+  auto *n = make<ExprNode>(kind);
+  n->l = l;
+  n->r = r;
+  return n;
+}
+
+inline Expr constant(uint64_t val) {
+  ExprNode *n = makeExpr(ExprNode::Constant);
+  n->val = val;
+  return n;
+}
+
 // This enum is used to implement linker script SECTIONS command.
 // https://sourceware.org/binutils/docs/ld/SECTIONS.html#SECTIONS
 enum SectionsCommandKind {

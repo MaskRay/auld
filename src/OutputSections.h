@@ -152,17 +152,11 @@ public:
 
   // Layout.
   bool relro = false;
-  // What fixSectionAlignments decided for the first section of a segment.
-  enum SegmentStart : uint8_t {
-    Inline,
-    NewPage,
-    SamePageOffset,
-    TlsPageOffset
-  } segmentStart = Inline;
   uint32_t sortRank = 0;
   PhdrEntry *ptLoad = nullptr;
-  // --section-start, or a script's address expression.
-  std::optional<uint64_t> addrExpr;
+  // --section-start, the script's address expression, or what
+  // fixSectionAlignments gives the first section of a segment.
+  Expr addrExpr;
 
   // Script; desc is null for an orphan.
   const OutputSectionDesc *desc = nullptr;

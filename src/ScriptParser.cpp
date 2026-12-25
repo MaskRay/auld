@@ -113,9 +113,6 @@ private:
   readSymbols();
 
   StringRef getLocation() { return ctx.saver.save(getCurrentLocation()); }
-  ExprNode *makeExpr(ExprNode::Kind kind, Expr l = {}, Expr r = {});
-  ExprNode *makeExpr(ExprNode::Kind kind, OutputSectionDesc *osd);
-  Expr constant(uint64_t val);
   Expr checkAlignment(Expr e, StringRef loc);
 
   Ctx &ctx;
@@ -132,22 +129,9 @@ static StringRef unquote(StringRef s) {
   return s;
 }
 
-ExprNode *ScriptParser::makeExpr(ExprNode::Kind kind, Expr l, Expr r) {
-  auto *n = make<ExprNode>(kind);
-  n->l = l;
-  n->r = r;
-  return n;
-}
-
-ExprNode *ScriptParser::makeExpr(ExprNode::Kind kind, OutputSectionDesc *osd) {
+static ExprNode *makeExpr(ExprNode::Kind kind, OutputSectionDesc *osd) {
   ExprNode *n = makeExpr(kind);
   n->osd = osd;
-  return n;
-}
-
-Expr ScriptParser::constant(uint64_t val) {
-  ExprNode *n = makeExpr(ExprNode::Constant);
-  n->val = val;
   return n;
 }
 

@@ -477,11 +477,6 @@ bool LinkerScript::assignOffsets(OutputSection *sec) {
   const bool sameMemRegion = state->memRegion == sec->memRegion;
   const bool prevLMARegionIsDefault = state->lmaRegion == nullptr;
   const uint64_t savedDot = dot;
-  // lld's sec->addrExpr: --section-start, what fixSectionAlignments decided,
-  // or the script's address.
-  const bool hasAddrExpr = sec->addrExpr ||
-                           sec->segmentStart != OutputSection::Inline ||
-                           (desc && desc->addrExpr);
   bool addressChanged = false;
   state->memRegion = sec->memRegion;
   state->lmaRegion = sec->lmaRegion;
@@ -489,7 +484,7 @@ bool LinkerScript::assignOffsets(OutputSection *sec) {
   if (!(sec->flags & SHF_ALLOC)) {
     // Non-SHF_ALLOC sections have zero addresses.
     dot = 0;
-  } else if (isTbss && !hasAddrExpr) {
+  } else if (isTbss && !sec->addrExpr) {
     // Allow consecutive SHF_TLS SHT_NOBITS output sections. The address range
     // starts from the end address of the previous tbss section.
     if (state->tbssAddr == 0)
@@ -499,32 +494,10 @@ bool LinkerScript::assignOffsets(OutputSection *sec) {
   } else {
     // If there is an explicit address expression this takes precedence over
     // the memory region address.
-    if (state->memRegion && !(hasSectionsCommand && hasAddrExpr))
+    if (state->memRegion && !(hasSectionsCommand && sec->addrExpr))
       dot = state->memRegion->curPos;
-    if (hasAddrExpr) {
-      const uint64_t page = ctx.arg.maxPageSize;
-      uint64_t val;
-      if (sec->addrExpr) {
-        val = *sec->addrExpr;
-      } else {
-        switch (sec->segmentStart) {
-        case OutputSection::Inline:
-          val = desc->addrExpr(ctx).getValue();
-          break;
-        case OutputSection::NewPage:
-          val = alignToPowerOf2(dot, page);
-          break;
-        case OutputSection::SamePageOffset:
-          val = alignToPowerOf2(dot, page) + dot % page;
-          break;
-        case OutputSection::TlsPageOffset:
-          val = alignToPowerOf2(dot, page) +
-                alignToPowerOf2(dot % page, ctx.tlsPhdr->p_align);
-          break;
-        }
-      }
-      setDot(val, "", false);
-    }
+    if (sec->addrExpr)
+      setDot(sec->addrExpr(ctx).getValue(), "", false);
 
     // If the address of the section has been moved forward by an explicit
     // expression so that it now starts past the current curPos of the enclosing
@@ -535,7 +508,7 @@ bool LinkerScript::assignOffsets(OutputSection *sec) {
   }
 
   state->outSec = sec;
-  if (!(hasAddrExpr && hasSectionsCommand)) {
+  if (!(sec->addrExpr && hasSectionsCommand)) {
     // ALIGN is respected. sec->alignment is the max of ALIGN and the maximum of
     // input section alignments.
     const uint64_t pos = dot;

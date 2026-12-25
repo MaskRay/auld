@@ -265,8 +265,7 @@ static void diagnoseMissingSGSectionAddress(Ctx &ctx) {
   if (!ctx.in.armCmseSGSection->isNeeded())
     return;
   OutputSection *sec = findSection(ctx, ".gnu.sgstubs");
-  if (sec && !sec->addrExpr && !(sec->desc && sec->desc->addrExpr) &&
-      !ctx.arg.sectionStartMap.count(".gnu.sgstubs"))
+  if (sec && !sec->addrExpr && !ctx.arg.sectionStartMap.count(".gnu.sgstubs"))
     ErrAlways(ctx) << "no address assigned to the veneers output section "
                    << sec->name;
 }
@@ -1595,7 +1594,7 @@ void Writer::finalizeSections() {
   for (OutputSection *sec : ctx.outputSections) {
     auto i = ctx.arg.sectionStartMap.find(sec->name);
     if (i != ctx.arg.sectionStartMap.end())
-      sec->addrExpr = i->second;
+      sec->addrExpr = constant(i->second);
   }
 
   // This is a bit of a hack. A value of 0 means undef, so we set it
@@ -2001,14 +2000,19 @@ SmallVector<PhdrEntry *, 0> Writer::createPhdrs() {
 
 // The first section of each PT_LOAD, the first section in PT_GNU_RELRO and the
 // first section after PT_GNU_RELRO have to be page aligned so that the dynamic
-// linker can set the permissions.
+// linker can set the permissions. This is achieved by assigning an address
+// expression to them.
 void Writer::fixSectionAlignments() {
+  const Expr page = makeExpr(ExprNode::MaxPageSize);
+  const Expr nextPage = makeExpr(ExprNode::AlignDot, page);
+  const Expr pageOffset =
+      makeExpr(ExprNode::Mod, makeExpr(ExprNode::Dot), page);
   const PhdrEntry *prev = nullptr;
   for (const PhdrEntry *p : ctx.phdrs) {
     if (p->p_type != PT_LOAD || !p->firstSec)
       continue;
     OutputSection *cmd = p->firstSec;
-    if (!cmd->addrExpr && !(cmd->desc && cmd->desc->addrExpr)) {
+    if (!cmd->addrExpr) {
       // Prefer advancing to align(dot, maxPageSize) + dot%maxPageSize to avoid
       // padding in the file contents.
       //
@@ -2025,13 +2029,15 @@ void Writer::fixSectionAlignments() {
       if (ctx.arg.zSeparate == SeparateSegmentKind::Loadable ||
           (ctx.arg.zSeparate == SeparateSegmentKind::Code && prev &&
            (prev->p_flags & PF_X) != (p->p_flags & PF_X)))
-        cmd->segmentStart = OutputSection::NewPage;
+        cmd->addrExpr = nextPage;
       // A PT_TLS segment's first section: the page offset is also a multiple
       // of the TLS alignment, so that the TLS block is aligned.
       else if (ctx.tlsPhdr && ctx.tlsPhdr->firstSec == p->firstSec)
-        cmd->segmentStart = OutputSection::TlsPageOffset;
+        cmd->addrExpr = makeExpr(ExprNode::Add, nextPage,
+                                 makeExpr(ExprNode::AlignExpr, pageOffset,
+                                          constant(ctx.tlsPhdr->p_align)));
       else
-        cmd->segmentStart = OutputSection::SamePageOffset;
+        cmd->addrExpr = makeExpr(ExprNode::Add, nextPage, pageOffset);
     }
     prev = p;
   }

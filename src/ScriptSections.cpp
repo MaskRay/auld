@@ -235,6 +235,7 @@ void LinkerScript::processSectionCommands() {
   auto createOsec = [&](OutputSectionDesc *osd) {
     auto *os = osd->osec = make<OutputSection>(ctx, osd->name, osd->type, 0);
     os->desc = osd;
+    os->addrExpr = osd->addrExpr;
     os->typeIsSet = osd->typeIsSet;
     os->nonAlloc = osd->nonAlloc;
     os->relro = osd->relro;
