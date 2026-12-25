@@ -1,0 +1,281 @@
+# TRIPLE: x86_64
+# PRE: $LD -shared so.o -o so.so -soname so.so
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=aarch64 a64.asm -o a64.o
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=aarch64 a64non.asm -o a64non.o
+# LINK: split.o non.o more.o -o %o
+# LINK: split.o non.o more.o -o %o -M
+# LINK: split.o non.o more.o -o %o -pie
+# LINK: split.o non.o more.o -o %o -pie --emit-relocs
+# LINK: split.o non.o more.o -o %o -O2 --emit-relocs
+# LINK: split.o non.o more.o -o %o -O2 --optimize-bb-jumps
+# LINK: split.o non.o more.o so.so -o %o
+# LINK: split.o non.o more.o so.so -o %o -shared
+# LINK: split.o non.o more.o so.so -o %o -shared -Bsymbolic
+# LINK: non.o split.o more.o -o %o --gc-sections -e caller1
+# LINK: split.o non.o more.o -o %o --defsym absfn=0x1234
+## No __morestack_non_split: an error for every executable section.
+# LINK: split.o non.o -o %o --defsym __morestack=0x100
+# LINK: split.o non.o -o %o --defsym __morestack=0x100 --noinhibit-exec
+# LINK: split.o non.o -o %o --defsym __morestack=0x100 --error-limit=2
+## The prologue is not one that can be adjusted.
+# LINK: bad.o non.o more.o -o %o
+# LINK: bad.o non.o more.o -o %o --noinhibit-exec
+# LINK: badsome.o non.o more.o -o %o
+## -r refuses split-stack objects.
+# LINK: split.o non.o more.o -o %o -r
+# LINK: split.o -o %o -r
+# LINK: non.o more.o -o %o -r
+## A split-stack file alone needs nothing.
+# LINK: split2.o more.o -o %o
+# LINK: a64.o a64non.o -o %o
+# LINK: a64.o -o %o
+# LINK: a64.o a64non.o -o %o --defsym __morestack_non_split=0x200
+## __morestack is called through the PLT and __morestack_non_split has no
+## PLT entry: lld takes the address of entry -1, a range error.
+# PRE: $LD -shared pre.o -o pre.so
+# LINK: split.o non.o pre.o -o %o -shared -z notext
+# LINK: split.o non.o pre.o -o %o -shared -z notext --noinhibit-exec
+# LINK: split.o non.o pre.so -o %o
+# LINK: split.o non.o pre.so -o %o -pie
+# LINK: split.o non.o pre.so -o %o -pie --noinhibit-exec
+# LINK: split.o non.o pre.o -o %o -pie --export-dynamic
+# LINK: split.o non.o pre.o prenon.o -o %o -shared
+## -fno-plt: the call of __morestack loads the GOT. lld applies the record as
+## the scan left it: relaxed, a direct call of __morestack_non_split.
+# LINK: gotcall.o non.o more.o -o %o
+# LINK: gotcall.o non.o more.o -o %o -pie -O2 --emit-relocs
+# LINK: gotcall.o non.o more.o -o %o -shared -z pack-relative-relocs
+## Not relaxed: the GOT entry of __morestack_non_split, which the call does
+## not make: without one lld takes entry -1, a range error.
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=x86_64 -x86-relax-relocations=false gotcall.s -o gotcallnox.o
+# LINK: gotcall.o non.o more.o -o %o --no-relax
+# LINK: gotcall.o non.o more.o -o %o --no-relax --noinhibit-exec
+# LINK: gotcall.o non.o pre.o -o %o -shared
+# LINK: gotcallnox.o non.o more.o -o %o
+# LINK: gotcall.o non.o more.o gotnon.o -o %o --no-relax
+# LINK: gotcall.o non.o more.o gotnon.o -o %o --no-relax -pie
+# LINK: gotnon.o gotcall.o non.o more.o -o %o --no-relax --emit-relocs
+# LINK: gotcall.o non.o pre.o gotnon.o -o %o -shared
+# LINK: gotcall.o non.o pre.o gotnon.o -o %o -shared -z notext --emit-relocs
+# LINK: gotcallnox.o non.o more.o gotnon.o -o %o
+# LINK: gotcallnox.o non.o more.o gotnon.o -o %o --no-relax -pie -O2 --emit-relocs
+
+#--- split.s
+.macro prologue1 name callee
+  .type \name, @function
+\name:
+  cmp %fs:0x70, %rsp
+  jae 1f
+  callq __morestack
+  retq
+1:
+  callq \callee
+  callq \callee
+  callq __morestack
+  retq
+  .size \name, . - \name
+.endm
+.macro prologue2 name callee reg
+  .type \name, @function
+\name:
+  lea -0x200(%rsp), %\reg
+  cmp %fs:0x70, %\reg
+  jae 1f
+  callq __morestack
+  retq
+1:
+  callq \callee
+  retq
+  .size \name, . - \name
+.endm
+.globl _start, caller1, caller2, caller3, tosplit, viajmp, splitjmp
+.weak weakfn, ext, absfn
+.type weakfn, @function
+.section .text.a,"ax"
+_start:
+prologue1 caller1 nonsplit
+prologue2 caller2 nonsplit r10
+prologue2 caller3 hidnonsplit r11
+prologue1 tosplit splitfn
+prologue1 toshared ext
+prologue1 toweak weakfn
+prologue1 toobject nonfunc
+prologue1 toabs absfn
+prologue1 tolocal localnon
+.section .text.b,"ax"
+## Reached through a jump of a split-stack file: --branch-to-branch makes
+## the callee one without split stack.
+prologue1 viajmp splitjmp
+prologue1 viajmp2 splitjmp2
+splitjmp:
+  jmp nonsplit
+.section .text.b2,"ax"
+.type splitjmp2, @function
+splitjmp2:
+  jmp nonsplit
+.type splitfn, @function
+splitfn:
+  retq
+.size splitfn, . - splitfn
+.section .text.c,"ax"
+  nop
+.section .data.x,"awx"
+prologue1 inwritable nonsplit
+.section .note.GNU-split-stack,"",@progbits
+.section .note.GNU-stack,"",@progbits
+
+#--- non.s
+.globl nonsplit, hidnonsplit, nonfunc, absfn
+.hidden hidnonsplit
+.weak absfn
+.type absfn, @function
+.type nonsplit, @function
+nonsplit:
+  retq
+.size nonsplit, . - nonsplit
+.type hidnonsplit, @function
+hidnonsplit:
+  retq
+.size hidnonsplit, . - hidnonsplit
+.type localnon2, @function
+localnon2:
+  retq
+nonfunc:
+  .byte 1
+.type nonfunc, @object
+.size nonfunc, 1
+.globl localnon
+.type localnon, @function
+localnon:
+  retq
+.size localnon, . - localnon
+
+#--- more.s
+## As in libgcc.
+.globl __morestack, __morestack_non_split
+.hidden __morestack, __morestack_non_split
+.type __morestack, @function
+__morestack:
+  retq
+.type __morestack_non_split, @function
+__morestack_non_split:
+  retq
+
+#--- pre.s
+.globl __morestack, __morestack_non_split
+__morestack:
+  retq
+__morestack_non_split:
+  retq
+
+#--- prenon.s
+## Gives __morestack_non_split a PLT entry.
+  callq __morestack_non_split@PLT
+
+#--- so.s
+.globl ext
+.type ext, @function
+ext:
+  retq
+
+#--- bad.s
+.globl _start, unknown, unknown2
+.type unknown, @function
+_start:
+unknown:
+  push %rbp
+  mov %rsp, %rbp
+  callq nonsplit
+  callq hidnonsplit
+  callq __morestack
+  retq
+.size unknown, . - unknown
+.type unknown2, @function
+unknown2:
+  push %rbp
+  callq hidnonsplit
+  retq
+.size unknown2, . - unknown2
+.type short, @function
+short:
+  callq nonsplit
+.size short, . - short
+.section .note.GNU-split-stack,"",@progbits
+
+#--- badsome.s
+.globl _start, unknown
+.type unknown, @function
+_start:
+unknown:
+  push %rbp
+  callq nonsplit
+  callq __morestack
+  retq
+.size unknown, . - unknown
+.section .note.GNU-split-stack,"",@progbits
+.section .note.GNU-no-split-stack,"",@progbits
+
+#--- split2.s
+.globl _start, s1, s2
+.type s1, @function
+_start:
+s1:
+  cmp %fs:0x70, %rsp
+  jae 1f
+  callq __morestack
+  retq
+1:
+  callq s2
+  retq
+.size s1, . - s1
+.type s2, @function
+s2:
+  retq
+.size s2, . - s2
+.section .note.GNU-split-stack,"",@progbits
+
+#--- a64.asm
+.globl _start, a1, __morestack
+.type a1, @function
+_start:
+a1:
+  bl __morestack
+  bl a64nonsplit
+  ret
+.size a1, . - a1
+__morestack:
+  ret
+.section .note.GNU-split-stack,"",@progbits
+
+#--- a64non.asm
+.globl a64nonsplit
+.type a64nonsplit, @function
+a64nonsplit:
+  ret
+.size a64nonsplit, . - a64nonsplit
+#--- gotcall.s
+.globl _start, gotcaller
+.section .text.a,"ax"
+_start:
+.type gotcaller, @function
+gotcaller:
+  cmp %fs:0x70, %rsp
+  jae 1f
+  callq *__morestack@GOTPCREL(%rip)
+  retq
+1:
+  callq nonsplit
+  callq *__morestack@GOTPCREL(%rip)
+  retq
+.size gotcaller, . - gotcaller
+.section .note.GNU-split-stack,"",@progbits
+.section .note.GNU-stack,"",@progbits
+
+#--- gotnon.s
+## Another GOT reference to __morestack_non_split.
+.section .text.g,"ax"
+.globl gotuser
+gotuser:
+  movq __morestack_non_split@GOTPCREL(%rip), %rax
+  retq
+.section .note.GNU-stack,"",@progbits

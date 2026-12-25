@@ -1,0 +1,172 @@
+## --branch-to-branch (on at -O2): lld sorts the relocations it recorded for a
+## section by offset; auld keeps the table's order (niche option), which gives
+## lld's output where the order does not show. Tables not sorted by offset.
+# TRIPLE: x86_64
+# PRE: $LD -shared so.o -o so.so -soname so.so
+## Two range errors, and relocations whose bytes overlap.
+# LINK: over.o -o %o
+# LINK: errs.o -o %o
+## Dynamic relocations keep the order of the scan.
+# LINK: dyn.o so.so -o %o --branch-to-branch -pie
+# LINK: dyn.o so.so -o %o --branch-to-branch -pie -z nocombreloc
+# LINK: dyn.o so.so -o %o --branch-to-branch -pie --pack-dyn-relocs=android
+# LINK: dyn.o so.so -o %o --branch-to-branch -pie -z pack-relative-relocs
+# LINK: dyn.o so.so -o %o --branch-to-branch -shared -z nocombreloc
+# LINK: dyn.o so.so -o %o --branch-to-branch -pie --emit-relocs
+# LINK: dyn.o so.so -o %o --no-branch-to-branch -pie -z nocombreloc
+## More records than an insertion sort takes, with equal (symbol, offset).
+# LINK: dyn2.o so.so -o %o --branch-to-branch -pie
+# LINK: dyn2.o so.so -o %o --branch-to-branch -shared --pack-dyn-relocs=android
+# LINK: dyn2.o so.so -o %o --branch-to-branch -shared -z rel --apply-dynamic-relocs
+## A TLSGD that is optimized takes its call along, wherever the call sorts.
+# LINK: tls.o -o %o --branch-to-branch
+# LINK: tls.o so.so -o %o --branch-to-branch
+# LINK: tls.o so.so -o %o --branch-to-branch -pie
+# LINK: tls.o so.so -o %o --branch-to-branch -shared
+# LINK: tls.o -o %o
+## Redirected jumps in a section with an unsorted table.
+# LINK: jmp.o -o %o --branch-to-branch
+# LINK: jmp.o -o %o --branch-to-branch --emit-relocs
+# LINK: jmp.o -o %o --branch-to-branch -pie
+# LINK: jmp.o -o %o --no-branch-to-branch
+## A GOT load that stays (its symbol is out of reach) is found by its index.
+# LINK: got.o -o %o --branch-to-branch -T far.lds
+# LINK: got.o -o %o --no-branch-to-branch -T far.lds
+
+#--- so.s
+.globl ext, extv, __tls_get_addr
+ext: ret
+__tls_get_addr: ret
+.data
+extv: .quad 0
+
+#--- over.s
+.globl _start
+_start: ret
+.section .data.x,"aw"
+x: .quad 0
+   .quad 0
+   .quad 0
+.reloc x+4, R_X86_64_32, abs1
+.reloc x+0, R_X86_64_64, abs2
+.reloc x+18, R_X86_64_16, abs3
+.reloc x+16, R_X86_64_32, abs1
+.reloc x+16, R_X86_64_8, abs3
+abs1 = 0x33333333
+abs2 = 0x1111111122222222
+abs3 = 0x44
+
+#--- errs.s
+.globl _start
+_start: ret
+.section .data.x,"aw"
+x: .quad 0
+   .quad 0
+.reloc x+8, R_X86_64_32, abs1
+.reloc x+0, R_X86_64_32, abs2
+.reloc x+4, R_X86_64_8, abs1
+abs1 = 0x333333333
+abs2 = 0x1111111122222222
+
+#--- dyn.s
+.globl _start, g1, g2
+_start: ret
+.data
+.p2align 3
+g1: .quad 0
+g2: .quad 0
+x:
+.rept 8
+  .quad 0
+.endr
+.reloc x+56, R_X86_64_64, g1
+.reloc x+8, R_X86_64_64, ext
+.reloc x+48, R_X86_64_64, extv
+.reloc x+0, R_X86_64_64, g2+8
+.reloc x+16, R_X86_64_64, ext+4
+.reloc x+16, R_X86_64_64, ext
+.reloc x+40, R_X86_64_64, x
+.reloc x+24, R_X86_64_64, g1
+.reloc x+24, R_X86_64_64, g2
+.reloc x+33, R_X86_64_64, x
+
+#--- dyn2.s
+.globl _start, g1
+_start: ret
+.data
+.p2align 3
+g1: .quad 0
+y:
+.rept 48
+  .quad 0
+.endr
+.reloc y+80, R_X86_64_64, ext+1
+.reloc y+160, R_X86_64_64, g1+1
+.irp i,47,46,45,44,43,42,41,40,39,38,37,36,35,34,33,32,31,30,29,28,27,26,25,24,23,22,21,20,19,18,17,16,15,14,13,12,11,10,9,8,7,6,5,4,3,2,1,0
+  .reloc y+8*\i, R_X86_64_64, ext
+  .reloc y+8*\i, R_X86_64_64, g1
+.endr
+.reloc y+80, R_X86_64_64, ext+2
+.reloc y+160, R_X86_64_64, g1+2
+.reloc y+240, R_X86_64_64, ext+3
+.reloc y+240, R_X86_64_64, g1+3
+
+#--- tls.s
+.globl _start
+.text
+_start:
+  .byte 0x66
+  leaq tv@tlsgd(%rip), %rdi
+1:
+  .word 0x6666
+  rex64
+  call __tls_get_addr@PLT
+  leaq tv@tlsld(%rip), %rdi
+  call __tls_get_addr@PLT
+2:
+  .long 0
+  ret
+.reloc 2b, R_X86_64_32, abs3
+.reloc 1b+1, R_X86_64_8, abs3
+abs3 = 0x44
+.section .tbss,"awT",@nobits
+.globl tv
+tv: .quad 0
+
+#--- jmp.s
+.globl _start, dest, dest2
+.text
+_start:
+  .byte 0xe9
+  .long 0
+  .byte 0xe9
+  .long 0
+  .byte 0xe8
+  .long 0
+  ret
+.reloc _start+11, R_X86_64_PLT32, tramp2-4
+.reloc _start+6, R_X86_64_PLT32, tramp-4
+.reloc _start+1, R_X86_64_PLT32, tramp2-4
+.reloc _start+6, R_X86_64_NONE, tramp
+.section .text.t,"ax"
+tramp: jmp dest
+tramp2: jmp dest2
+.section .text.d,"ax"
+dest: ret
+dest2: ret
+
+#--- got.s
+.globl _start, far
+.text
+_start:
+  movq 0(%rip), %rax
+  movq 0(%rip), %rcx
+  ret
+.reloc _start+10, R_X86_64_REX_GOTPCRELX, far-4
+.reloc _start+3, R_X86_64_REX_GOTPCRELX, near-4
+near: .quad 0
+.section .far,"aw"
+far: .quad 0
+
+#--- far.lds
+SECTIONS { .text 0x10000 : { *(.text) } .got : { *(.got) } .far 0x200000000 : { *(.far) } }

@@ -1,0 +1,79 @@
+# Fix list 1, item 7: output sections that overlap in the file. lld at
+# --threads=1 writes them one after another (relocation sections first, BYTE()
+# and .eh_frame_hdr in their section's turn): the later bytes stay.
+# TRIPLE: x86_64
+# LINK: a.o -T both.lds -o %o
+# LINK: a.o -T both.lds -o %o --no-check-sections
+# LINK: a.o -T both.lds -o %o --noinhibit-exec
+# LINK: a.o -T both.lds -o %o --no-check-sections -pie
+# LINK: a.o -T both.lds -o %o --no-check-sections -shared -z notext
+# LINK: a.o -T both.lds -o %o --no-check-sections --emit-relocs
+# LINK: a.o -T both.lds -o %o --no-check-sections --eh-frame-hdr --build-id
+# LINK: a.o -T both.lds -o %o --no-check-sections --oformat binary
+# LINK: a.o -T both.lds -o %o --no-check-sections --compress-sections .sec3=zlib
+# LINK: a.o -T eh.lds -o %o --no-check-sections --eh-frame-hdr
+# LINK: a.o -T eh.lds -o %o --no-check-sections --eh-frame-hdr -pie -z notext
+# LINK: a.o -T lma.lds -o %o --no-check-sections
+# LINK: a.o -T order.lds -o %o --no-check-sections
+# XFAIL-LINK: a.o -T rela.lds -o %o --no-check-sections -pie -z notext
+#--- a.s
+.globl _start
+.text
+_start:
+  .cfi_startproc
+  movq tls1@GOTTPOFF(%rip), %rax
+  leaq d1(%rip), %rbx
+  .fill 64, 1, 0x90
+  .cfi_endproc
+.section .first_sec,"awx"
+d1:
+  .fill 32, 1, 0x11
+  movq tls1@GOTTPOFF(%rip), %rcx
+  .quad d2 + 5
+  .fill 64, 1, 0x12
+.section .second_sec,"awx"
+d2:
+  .fill 16, 1, 0x21
+  movq tls1@GOTTPOFF(%rip), %rdx
+  .quad d1 + 7
+  .fill 64, 1, 0x22
+.section .third_sec,"aw"
+  .quad _start
+  .fill 16, 1, 0x33
+.section .ro_sec,"a"
+  .quad d1 + 3
+  .fill 0x30, 1, 0x44
+.section .tbss,"awT",@nobits
+tls1: .quad 0
+#--- both.lds
+SECTIONS {
+  .text 0x1000 : { *(.text) }
+  .sec1 0x8000 : { sec1_start = .; *(.first_sec) BYTE(0x55) sec1_end = .; }
+  .sec2 0x8040 : { sec2_start = .; *(.second_sec) BYTE(0x77) sec2_end = .; }
+  .sec3 0x8030 : { *(.third_sec) }
+}
+#--- eh.lds
+SECTIONS {
+  .text 0x1000 : { *(.text) }
+  .eh_frame 0x2000 : { *(.eh_frame) }
+  .eh_frame_hdr 0x2100 : { *(.eh_frame_hdr) }
+  .ro 0x2104 : { *(.ro_sec) }
+}
+#--- lma.lds
+SECTIONS {
+  .text 0x1000 : { *(.text) }
+  .sec1 0x8000 : AT(0x8000) { *(.first_sec) }
+  .sec2 0x8800 : AT(0x8080) { *(.second_sec) }
+}
+#--- order.lds
+SECTIONS {
+  .sec2 0x8040 : { *(.second_sec) }
+  .sec1 0x8000 : { *(.first_sec) }
+  .text 0x8068 : { *(.text) }
+}
+#--- rela.lds
+SECTIONS {
+  .text 0x1000 : { *(.text) }
+  .rela.dyn 0x8010 : { *(.rela.dyn) }
+  .ro 0x8000 : { *(.ro_sec) }
+}

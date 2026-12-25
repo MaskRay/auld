@@ -1,0 +1,83 @@
+## A failed link (undefined symbol) with --pack-dyn-relocs=android: the scan
+## records no relocation against the reported symbol, and the packing pass,
+## which applies the relocations again to size .rela.dyn, must not either.
+## -M shows the sizes; lld writes the map of a failed link.
+# PRE: $LD -shared so.o -o so.so
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=x86_64 m6.s -o xm6.o
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=x86_64 so.s -o xso.o
+# PRE: $LD -shared xso.o -o xso.so
+# LINK: -pie m6.o so.so -o %o --pack-dyn-relocs=android
+# LINK: -pie m6.o so.so -o %o --pack-dyn-relocs=android -M
+# LINK: -pie m6.o so.so -o %o --pack-dyn-relocs=android+relr -M
+# LINK: -pie m2.o so.so -o %o --pack-dyn-relocs=android -M
+# LINK: -pie m2.o so.so -o %o --pack-dyn-relocs=android+relr -M
+# LINK: -pie min.o so.so -o %o --pack-dyn-relocs=android -M
+# LINK: -pie min.o so.so -o %o --pack-dyn-relocs=android+relr -M
+# LINK: -shared min.o so.so -o %o --pack-dyn-relocs=android+relr -M -z defs
+# LINK: -pie ver.o so.so -o %o --pack-dyn-relocs=android -M --noinhibit-exec
+# LINK: -pie ver.o so.so -o %o --noinhibit-exec
+# LINK: -pie m6.o so.so -o %o --pack-dyn-relocs=android -M --noinhibit-exec
+# LINK: -pie xm6.o xso.so -o %o --pack-dyn-relocs=android -M
+# LINK: -pie xm6.o xso.so -o %o --pack-dyn-relocs=android+relr -M
+
+#--- so.s
+.globl zed, zed2
+zed: ret
+zed2: ret
+
+#--- m6.s
+.globl _start, g1
+_start: ret
+.data
+.p2align 3
+g1: .quad bar
+ .quad g1
+
+#--- m2.s
+.globl _start, g1, g2
+_start: ret
+.data
+.p2align 3
+g1: .quad _start@AUTH(da,42)
+ .quad g2@AUTH(ia,1,addr)
+ .quad g1
+ .quad g2 + 8
+ .quad bar@AUTH(ia,7)
+ .quad zed@AUTH(da,3)
+g2: .quad 0
+
+#--- min.s
+.globl _start, g1, g2
+.text
+_start:
+ adrp x0, :got_auth:g1
+ ldr x0, [x0, :got_auth_lo12:g1]
+ adrp x1, :got:g2
+ ldr x1, [x1, :got_lo12:g2]
+ adrp x2, :got:bar
+ ldr x2, [x2, :got_lo12:bar]
+ bl bar
+ ret
+.data
+.p2align 3
+g1: .quad _start@AUTH(da,42)
+ .quad bar@AUTH(ia,7)
+ .quad zed2@AUTH(da,3)
+g2: .quad 0
+.section .odd,"aw"
+.byte 1
+ .quad g1@AUTH(da,5)
+ .quad g2
+ .quad bar
+
+#--- ver.s
+## An undefined versioned symbol is an error under --noinhibit-exec too.
+.globl _start, g1
+_start: ret
+.data
+.p2align 3
+g1: .quad bar
+ .quad g1
+ .quad zed
+ .quad bar
+.symver bar, bar@VER

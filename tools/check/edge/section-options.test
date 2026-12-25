@@ -1,0 +1,160 @@
+# TRIPLE: x86_64
+# PRE: for i in 1 2; do python3 gen.py $i > g$i.s && $TOOLS/llvm-mc -filetype=obj -triple=x86_64 g$i.s -o g$i.o; done
+# --unique: every orphan section gets an output section of its own.
+# LINK: a.o b.o -o %o --unique
+# LINK: a.o b.o -o %o --unique -M
+# LINK: a.o b.o -o %o --unique -pie
+# LINK: a.o b.o -o %o --unique -shared -Bsymbolic
+# LINK: a.o b.o -o %o --unique --gc-sections
+# LINK: a.o b.o -o %o --unique -T s.lds
+# LINK: a.o b.o -o %o --unique -T s.lds --orphan-handling=warn
+# LINK: a.o b.o -o %o --unique -r
+# LINK: a.o b.o -o %o --unique --emit-relocs
+# LINK: a.o b.o -o %o --unique --emit-relocs -T s.lds
+# LINK: a.o b.o -o %o --unique -r --gc-sections -e _start
+# LINK: a.o b.o -o %o --unique -s
+# LINK: a.o b.o -o %o --unique --symbol-ordering-file ord.txt
+# LINK: a.o b.o g1.o -o %o --unique --shuffle-sections '*=3'
+# --package-metadata: the .note.package section.
+# LINK: a.o b.o -o %o --package-metadata='{}'
+# LINK: a.o b.o -o %o --package-metadata='{"a":1}' -M
+# LINK: a.o b.o -o %o --package-metadata='%7b%22abc%22:123%7D' --package-metadata=xy
+# LINK: a.o b.o -o %o --package-metadata=abc
+# LINK: a.o b.o -o %o --package-metadata=abcd -pie
+# LINK: a.o b.o -o %o --package-metadata=%00%ff -shared -Bsymbolic -z nosectionheader
+# LINK: a.o b.o -o %o --package-metadata=abcde -r
+# LINK: a.o b.o -o %o --package-metadata=abcdef --emit-relocs
+# LINK: a.o b.o -o %o --package-metadata=abcdefg -T s.lds
+# LINK: a.o b.o -o %o --package-metadata=abcdefg -T note.lds
+# LINK: a.o b.o -o %o --package-metadata=abc --compress-sections '.note.package=zlib'
+# LINK: a.o b.o -o %o --package-metadata=abc --unique --build-id=sha1
+# LINK: a.o b.o -o %o --package-metadata=
+# LINK: a.o b.o -o %o --package-metadata=%
+# LINK: a.o b.o -o %o --package-metadata=a%4
+# LINK: a.o b.o -o %o --package-metadata=a%4g --package-metadata=%g1
+# --randomize-section-padding: padding sections before input sections.
+# LINK: a.o b.o g1.o g2.o -o %o --randomize-section-padding=1
+# LINK: a.o b.o g1.o g2.o -o %o --randomize-section-padding=2 -M
+# LINK: a.o b.o g1.o g2.o -o %o --randomize-section-padding=3 -pie
+# LINK: a.o b.o g1.o g2.o -o %o --randomize-section-padding=4 -shared -Bsymbolic
+# LINK: a.o b.o g1.o g2.o -o %o --randomize-section-padding=5 --gc-sections
+# LINK: a.o b.o g1.o g2.o -o %o --randomize-section-padding=6 -T s.lds
+# LINK: a.o b.o g1.o g2.o -o %o --randomize-section-padding=7 -T s.lds -M
+# LINK: a.o b.o g1.o g2.o -o %o --randomize-section-padding=8 -r
+# LINK: a.o b.o g1.o g2.o -o %o --randomize-section-padding=9 --emit-relocs
+# LINK: a.o b.o g1.o g2.o -o %o --randomize-section-padding=10 -z separate-code
+# LINK: a.o b.o g1.o g2.o -o %o --randomize-section-padding=11 -z max-page-size=0x10000
+# LINK: a.o b.o g1.o g2.o -o %o --randomize-section-padding=12 --shuffle-sections '*=4' --symbol-ordering-file ord.txt
+# LINK: a.o b.o g1.o g2.o -o %o --randomize-section-padding=13 --unique
+# LINK: a.o b.o g1.o g2.o -o %o --randomize-section-padding=0x1ffffffff
+# LINK: a.o b.o g1.o g2.o -o %o --randomize-section-padding=4294967297 -z nosectionheader -s
+# LINK: a.o b.o g1.o g2.o -o %o --randomize-section-padding=14 --compress-sections '.rodata=zlib' --compress-sections '.debug_x=zstd'
+# LINK: a.o b.o g1.o g2.o -o %o --randomize-section-padding=15 -N
+# LINK: a.o b.o g1.o g2.o -o %o --randomize-section-padding=16 --build-id=sha1 --package-metadata=x
+# LINK: a.o b.o g1.o g2.o -o %o --randomize-section-padding=17 -T fill.lds
+# LINK: a.o b.o g1.o g2.o -o %o --randomize-section-padding=abc
+# LINK: a.o b.o g1.o g2.o -o %o --randomize-section-padding=-1
+#--- gen.py
+import sys
+x = 99 + int(sys.argv[1])
+def rnd(n):
+    global x
+    x = (x * 6364136223846793005 + 1442695040888963407) & (2**64 - 1)
+    return (x >> 33) % n
+f = sys.argv[1]
+for i in range(80):
+    print(f'.section .text.g{f}_{i},"ax",@progbits\n.p2align {rnd(5)}\n.globl g{f}_{i}\ng{f}_{i}:\n.fill {1 + rnd(40)},1,0x90\ncall g{f}_{rnd(80)}')
+    print(f'.section .data.g{f}_{i},"aw",@progbits\n.p2align {rnd(4)}\n.quad g{f}_{rnd(80)}')
+    print(f'.section .rodata.g{f}_{i},"a",@progbits\n.p2align {rnd(4)}\n.byte {i}')
+    print(f'.section .bss.g{f}_{i},"aw",@nobits\n.p2align {rnd(4)}\n.space {1 + rnd(9)}')
+    if i % 9 == 0:
+        print(f'.section .ltext.g{f}_{i},"axl",@progbits\nret')
+        print(f'.section .ldata.g{f}_{i},"awl",@progbits\n.byte 1')
+        print(f'.section .lrodata.g{f}_{i},"al",@progbits\n.byte 2')
+        print(f'.section .lbss.g{f}_{i},"awl",@nobits\n.space 3')
+        print(f'.section .data.rel.ro.g{f}_{i},"aw",@progbits\n.quad g{f}_{i}')
+        print(f'.section .rodata.str.g{f}_{i},"aMS",@progbits,1\n.asciz "s{f}_{i % 18}"')
+#--- a.s
+.globl _start, f1, f2, d1, str
+.comm com1,8,8
+.section .text.f1,"ax",@progbits
+f1: call f2; ret
+.section .text.f2,"ax",@progbits
+f2: ret; nop
+.section .text._start,"ax",@progbits
+_start: call f1; call grp; lea str(%rip), %rax; lea com1(%rip), %rax; lea d1(%rip), %rax; mov gotsym@GOTPCREL(%rip), %rax
+.section .text.dead,"ax",@progbits
+dead: ret
+.section .text.grp,"axG",@progbits,grp,comdat
+.weak grp
+grp: ret
+.section .rodata.str,"aMS",@progbits,1
+str: .asciz "hello"
+.section .rodata.str,"aMS",@progbits,1
+.asciz "world"
+.section .rodata.cst,"aM",@progbits,8
+.quad 7
+.section .data.d1,"aw",@progbits
+d1: .quad f2
+.globl gotsym
+gotsym: .quad 1
+.section .data.d2,"aw",@progbits
+.quad d1
+.section .foo,"a",@progbits,unique,1
+.byte 1
+.section .foo,"a",@progbits,unique,2
+.byte 2
+.section .init_array,"aw",@init_array
+.quad f1
+.section .init_array.5,"aw",@init_array
+.quad f2
+.section .bss.b1,"aw",@nobits
+.space 8
+.section .tdata,"awT",@progbits
+.quad 1
+.section .tbss,"awT",@nobits
+.space 8
+.section .eh_frame,"a",@unwind
+.long 0
+.section .debug_x,"",@progbits
+.quad f1
+.section .lo,"ao",@progbits,.text.f1
+.byte 9
+.section .lo,"ao",@progbits,.text.f2
+.byte 8
+#--- b.s
+.globl b1
+.section .text.b1,"ax",@progbits
+b1: .cfi_startproc; call f1; ret; .cfi_endproc
+.section .text.grp,"axG",@progbits,grp,comdat
+.weak grp
+grp: ret
+.section .foo,"a",@progbits
+.byte 3
+.section .data.e1,"aw",@progbits
+.quad b1
+.section .rodata.str,"aMS",@progbits,1
+.asciz "hello"
+.section .note.x,"a",@note
+.long 0
+#--- ord.txt
+f2
+b1
+g1_7
+d1
+#--- s.lds
+SECTIONS {
+  .foo : { *(.foo) }
+  .text : { *(.text._start) . = . + 5; *(.text.f*) }
+  .data : { *(.data.d*) BYTE(1) *(.data.g1*) }
+}
+#--- fill.lds
+SECTIONS {
+  .text : { *(.text .text.*) } =0x11223344
+  .data : { *(.data .data.*) FILL(0xa1b2c3d4) *(.rodata.g1*) }
+}
+#--- note.lds
+SECTIONS {
+  .text : { *(.text .text.*) }
+  .note : { *(.note.x) *(.note.package) }
+}

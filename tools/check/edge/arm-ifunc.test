@@ -1,0 +1,78 @@
+## BLX from ARM code to a non-preemptible ifunc whose address is also taken:
+## lld turns the symbol into STT_FUNC (its IPLT entry), so R_ARM_CALL writes
+## BL; for a local ifunc auld reads st_type from the object file.
+# TRIPLE: armv7a-linux-gnueabi
+# PRE: $LD -shared so.o -o so.so
+# LINK: a.o -o %o
+# LINK: a.o -o %o -pie
+# LINK: g.o -o %o
+# LINK: n.o -o %o
+## Thumb-only (Thumb PLT entries): the STT_FUNC .iplt entry has bit 0 clear, so
+## lld sends B.W through an interworking thunk; BL goes direct.
+# LINK: t.o -o %o
+# LINK: t.o -o %o -pie
+## R_ARM_NONE to an ifunc is ignored: it takes no place in .rel.dyn.
+
+#--- a.s
+.syntax unified
+.eabi_attribute 6, 10
+.globl _start
+.type _start,%function
+_start:
+  blx lif
+  bx lr
+.type lif,%gnu_indirect_function
+lif: bx lr
+.data
+  .word lif
+
+#--- g.s
+.syntax unified
+.eabi_attribute 6, 10
+.globl _start, gif
+.type _start,%function
+_start:
+  blx gif
+  bx lr
+.type gif,%gnu_indirect_function
+gif: bx lr
+.data
+  .word gif
+
+#--- n.s
+## No direct reference: the symbol stays STT_GNU_IFUNC in lld too.
+.syntax unified
+.eabi_attribute 6, 10
+.globl _start
+.type _start,%function
+_start:
+  blx lif
+  bx lr
+.type lif,%gnu_indirect_function
+lif: bx lr
+
+#--- t.s
+.syntax unified
+.eabi_attribute 6, 10
+.eabi_attribute 7, 77
+.eabi_attribute 8, 0
+.eabi_attribute 9, 2
+.thumb
+.globl _start
+.type _start,%function
+.thumb_func
+_start:
+  b.w lif
+  bl lif
+  bx lr
+.type lif,%gnu_indirect_function
+.thumb_func
+lif: bx lr
+.data
+  .word lif
+
+#--- so.s
+.globl ext, ext2
+.data
+ext: .word 1
+ext2: .word 2

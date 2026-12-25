@@ -1,0 +1,193 @@
+# PRE: $LD -shared so.o -o so.so
+# LINK: range.o -o %o --defsym big=0x1234567890ab --defsym neg=-0x100000000 --defsym odd=0x200003 --section-start=.far=0x8000000 -Ttext=0x210000
+# LINK: range.o -o %o --defsym big=0x1234567890ab --defsym neg=-0x100000000 --defsym odd=0x200003 --section-start=.far=0x8000000 -Ttext=0x210000 --noinhibit-exec
+# LINK: range.o -o %o --defsym big=0x1234567890ab --defsym neg=-0x100000000 --defsym odd=0x200003 --section-start=.far=0x8000000 -Ttext=0x210000 --error-limit=3
+# LINK: unk.o -o %o
+# LINK: unk.o -o %o -shared
+# LINK: unk2.o -o %o
+# LINK: nonalloc.o -o %o
+# LINK: nonalloc.o -o %o -shared
+# LINK: nonalloc.o -o %o --fatal-warnings
+# LINK: nonalloc.o -o %o -z dead-reloc-in-nonalloc=.debug_info=0xaaaaaaaa -z dead-reloc-in-nonalloc=.foo=7
+# LINK: patch.o -o %o --defsym inst=0xd503201f --defsym bigv=0x1d503201f
+# LINK: patch.o -o %o --defsym inst=0xd503201f
+# LINK: patch2.o -o %o
+# LINK: pltfar.o so.so -o %o -Ttext=0x210000 --section-start=.plt=0x200000000
+# LINK: gotfar.o so.so -o %o -Ttext=0x210000 --section-start=.got=0x200000000
+# LINK: undef.o -o %o
+# LINK: undef.o -o %o -shared
+# LINK: undef.o -o %o -shared -z defs
+# LINK: undef.o -o %o --unresolved-symbols=ignore-all
+# LINK: undef.o -o %o --noinhibit-exec
+# LINK: undef.o -o %o --warn-unresolved-symbols -pie
+# LINK: abspic.o -o %o -pie --defsym a1=0x1000
+# LINK: abspic.o -o %o -shared --defsym a1=0x1000
+# LINK: abspic.o -o %o --defsym a1=0x1000
+# LINK: thunk.o -o %o --section-start=.far=0x10000000 -Ttext=0x210000
+# LINK: thunk.o -o %o --section-start=.far=0x8210000 -Ttext=0x210000
+# LINK: thunk.o -o %o --section-start=.far=0x820fffc -Ttext=0x210000
+# LINK: thunk.o -o %o --section-start=.far=0x8000000 -Ttext=0x210000
+# LINK: thunk2.o so.so -o %o --section-start=.plt=0x10000000 -Ttext=0x210000
+# LINK: thunk3.o -o %o --section-start=.far=0x10000000 -Ttext=0x210000
+# LINK: thunk4.o -o %o --section-start=.far=0x90000000 -Ttext=0x210000 -Tdata=0x220000
+# LINK: thunk.o -o %o --fix-cortex-a53-843419
+#--- range.s
+.globl _start
+_start:
+  .hword big
+  .hword big - .
+  .word big
+  .word big - .
+  .word neg
+  movz x0, #:abs_g0:big
+  movz x0, #:abs_g1:big
+  movz x0, #:abs_g2:big+0x1000000000000
+  movz x0, #:abs_g0_s:neg
+  movz x0, #:abs_g1_s:big
+  movz x0, #:abs_g2_s:big+0x1000000000000
+  movz x0, #:prel_g0:big
+  movz x0, #:prel_g1:big
+  adr x0, far
+  adrp x0, big
+  adrp x0, :got:far
+  ldr x0, far
+  ldr x0, odd
+  b.eq far
+  b.eq odd
+  tbz x0, #1, far
+  cbz x1, far
+  ldrh w0, [x0, :lo12:odd]
+  ldr w0, [x0, :lo12:odd]
+  ldr x0, [x0, :lo12:odd]
+  ldr q0, [x0, :lo12:odd]
+  ldr x0, [x0, :got_lo12:far]
+  ldr x2, [x1, :gotpage_lo15:far]
+  .word %gotpcrel(far)
+.data
+  .word %pltpcrel(big)
+.section .far,"ax"
+far: ret
+#--- unk.s
+.globl _start
+_start:
+  .reloc ., R_AARCH64_TLSGD_ADR_PAGE21, v
+  .reloc ., R_AARCH64_TLSLD_ADR_PAGE21, v
+  .reloc ., R_AARCH64_TLS_DTPREL64, v
+  .reloc ., R_AARCH64_RELATIVE, v
+  nop
+.section .tdata,"awT"
+v: .xword 0
+.section .debug_foo,"",@progbits
+  .reloc ., R_AARCH64_CALL26, _start
+  .reloc ., R_AARCH64_ABS16, _start
+  .xword 0
+#--- unk2.s
+.globl _start
+_start:
+  .cfi_startproc
+  ret
+  .cfi_endproc
+.section .eh_frame,"a",@progbits
+  .reloc ., R_AARCH64_ABS16, _start
+  .reloc ., R_AARCH64_NONE, _start
+#--- nonalloc.s
+.globl _start
+_start: ret
+.section .text.dead,"axG",@progbits,grp,comdat
+dead: ret
+.section .tdata,"awT"
+tv: .xword 0
+.section .debug_info,"",@progbits
+  .xword _start
+  .word _start
+  .xword %dtprel(tv+8)
+  .word _start - .
+  .xword _start - .
+.section .debug_loc,"",@progbits
+  .xword _start
+.section .debug_names,"",@progbits
+  .word _start
+.section .foo,"",@progbits
+  .xword _start + 4
+  .word _start - . + 4
+#--- patch.s
+.globl _start
+.weak w
+_start:
+  .reloc ., R_AARCH64_PATCHINST, inst
+  .reloc . + 4, R_AARCH64_PATCHINST, w
+  .reloc . + 8, R_AARCH64_PATCHINST, bigv
+  ret
+  ret
+  ret
+#--- patch2.s
+.globl _start
+_start:
+  .reloc ., R_AARCH64_PATCHINST, _start
+  ret
+#--- pltfar.s
+.globl _start
+_start:
+  adrp x0, extfn
+  add x0, x0, :lo12:extfn
+#--- gotfar.s
+.globl _start
+_start:
+  adrp x0, :got:ext
+  ldr x0, [x0, :got_lo12:ext]
+#--- undef.s
+.globl _start
+_start:
+  bl u1
+  adrp x0, u2
+  adrp x0, :got:u3
+  bl u1
+.data
+  .xword u4
+.section .debug_info,"",@progbits
+  .xword u5
+#--- abspic.s
+.globl _start
+_start:
+  bl a1
+  adr x0, a1
+  adrp x0, a1
+  add x0, x0, :lo12:a1
+  ldr x1, a1
+.data
+  .xword a1
+  .word a1 - .
+#--- thunk.s
+.globl _start
+_start:
+  bl far
+  b far
+.section .far,"ax"
+far: ret
+#--- thunk2.s
+.globl _start
+_start:
+  bl extfn
+#--- thunk3.s
+.globl _start
+.weak wu
+_start:
+  bl wu
+  b.eq _start
+.section .far,"ax"
+far: ret
+#--- thunk4.s
+.globl _start
+_start: ret
+.data
+  .word %pltpcrel(far)
+.section .far,"ax"
+far: ret
+#--- so.s
+.globl ext, extfn
+.type extfn, @function
+extfn: ret
+.data
+.type ext, @object
+ext: .xword 0
+.size ext, 8

@@ -1,0 +1,79 @@
+# Debug strings, which the merge splits itself: a symbol and relocations into
+# them, a section that --gc-sections drops with its group, a missing
+# terminator, and more strings in 1 MiB than the table first has room for.
+# TRIPLE: x86_64
+# PRE: python3 many.py a > ma.s && python3 many.py b > mb.s && for f in ma mb; do $TOOLS/llvm-mc -filetype=obj -triple=x86_64 $f.s -o $f.o || exit 1; done
+# LINK: a.o b.o -o %o
+# LINK: a.o b.o -o %o -O2
+# LINK: a.o b.o -o %o --gc-sections
+# LINK: a.o b.o -o %o --gc-sections --emit-relocs
+# LINK: a.o b.o -o %o --strip-debug
+# LINK: a.o b.o -o %o -r
+# LINK: a.o b.o -o %o -T t.lds
+# LINK: a.o b.o -o %o -T discard.lds
+# LINK: a.o b.o -o %o -T discard.lds --noinhibit-exec --emit-relocs
+# LINK: a.o b.o -o %o -T discard.lds --noinhibit-exec --gc-sections
+# LINK: a.o group.o group.o -o %o
+# LINK: a.o group.o group.o -o %o --gc-sections
+# LINK: a.o group.o group.o -o %o --gc-sections --emit-relocs
+# LINK: a.o bad.o b.o badeh.o -o %o
+# LINK: a.o empty.o -o %o
+# LINK: a.o ma.o mb.o -o %o
+# LINK: a.o ma.o mb.o -o %o -O2
+# LINK: a.o mb.o ma.o b.o -o %o --compress-debug-sections=zlib
+#--- a.s
+.globl _start, str
+_start:
+  .quad str
+.section .debug_str,"MS",@progbits,1
+.asciz "one"
+str: .asciz "two"
+.Lthree: .asciz "three"
+.asciz ""
+.asciz "one"
+.section .debug_info,"",@progbits
+.quad .debug_str, .debug_str + 6, .Lthree, str + 1
+#--- b.s
+.section .debug_str,"MS",@progbits,1
+.asciz "hree"
+.asciz "three"
+.Lb: .asciz "four"
+.asciz "one"
+.section .debug_info,"",@progbits
+.quad .debug_str, .Lb
+#--- group.s
+.section .debug_str,"GMS",@progbits,1,g,comdat
+.Lg: .asciz "group"
+.globl gnamed
+gnamed: .asciz "glob"
+named: .asciz "one"
+.section .debug_info,"",@progbits
+.quad .Lg + 1, named, named + 1, gnamed
+#--- bad.s
+.section .debug_str,"MS",@progbits,1
+.asciz "one"
+.ascii "bad"
+#--- empty.s
+.section .debug_str,"MS",@progbits,1
+.zero 100
+.section .debug_info,"",@progbits
+.quad .debug_str, .debug_str + 50, .debug_str + 99
+#--- t.lds
+SECTIONS { .text : { *(.text) } .debug_info : { *(.debug_info) }
+  .debug_str 0 : { *(.debug_str) } }
+#--- discard.lds
+SECTIONS { .text : { *(.text) } /DISCARD/ : { *(.debug_str) } }
+#--- badeh.s
+.section .eh_frame,"a",@unwind
+.long 0x100
+.zero 8
+#--- many.py
+import sys
+n = range(9000)
+print('.section .debug_str,"MS",@progbits,1')
+print(".fill 600000, 1, 'f'\n.byte 0")
+for i in n if sys.argv[1] == 'a' else reversed(n):
+    print(f'.asciz "s{i % 7000}"')
+print('.section .debug_info,"",@progbits')
+for i in range(0, 50000, 1000):
+    print(f'.quad .debug_str + {600001 + i}')

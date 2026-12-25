@@ -1,0 +1,346 @@
+## PowerPC64: values at the limits of each field and one past (range and
+## alignment errors), the --toc-optimize forms, unsorted relocation tables,
+## --noinhibit-exec after errors, symbols in discarded sections, -r,
+## --emit-relocs, --gc-sections, --icf=all, .eh_frame and debug sections, ABI
+## versions, unknown relocation types, an R2 save stub and a long branch.
+# TRIPLE: powerpc64le-linux-gnu
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=powerpc64-linux-gnu lim.s -o lim.be.o
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=powerpc64-linux-gnu gc.s -o gc.be.o
+# PRE: $LD -shared gc.o -o gc.so -soname gc.so
+# LINK: lim.o -o %o -T lim.lds
+# LINK: lim.be.o -o %o -T lim.lds
+# LINK: lim.o -o %o -T lim.lds --no-toc-optimize
+# LINK: lim.o -o %o -r
+# LINK: lim.o -o %o -T lim.lds --emit-relocs
+# LINK: err.o errdef.o -o %o -T lim.lds
+# LINK: err.o errdef.o -o %o -T lim.lds --noinhibit-exec
+# LINK: gc.o -o %o --gc-sections --icf=all --print-icf-sections --print-gc-sections
+# LINK: gc.o -o %o --gc-sections --emit-relocs --icf=all
+# LINK: gc.o -o %o -shared --eh-frame-hdr --icf=all -Bsymbolic
+# LINK: gc.o -o %o -r
+# LINK: gc.be.o -o %o --gc-sections --eh-frame-hdr
+# LINK: gc.o -o %o --gc-sections -z dead-reloc-in-nonalloc=.debug_info=0xaaaaaaaa
+# LINK: unsorted.o -o %o
+# LINK: unsorted.o gc.so -o %o -pie
+# LINK: unsorted.o gc.so -o %o -shared --emit-relocs
+# LINK: comdat.o comdat.o -o %o
+# LINK: comdat.o comdat.o -o %o -r
+# LINK: undef.o -o %o --noinhibit-exec
+# LINK: undef.o -o %o -shared --noinhibit-exec -z defs
+# LINK: abi1.o -o %o
+# LINK: abi1.o -o %o --noinhibit-exec
+# LINK: ifp.o -o %o -shared
+## An ifunc reached only through the GOT has its slot in .igot.plt: lld's
+## R_GOT_OFF is then (uint32_t)-1 * 8.
+# LINK: igot.o -o %o
+# LINK: igot.o -o %o --noinhibit-exec
+# LINK: ifp.o -o %o -pie
+# LINK: r2save.o -o %o
+# LINK: far.o -o %o -T far.lds
+## R_PPC64_PCREL_OPT whose access instruction is outside the section (lld
+## crashes): not relaxed. A recursive call without a nop ends the section.
+# SELF-LINK: pcopt.o -o %o
+# SELF-LINK: pcopt.o -o %o -pie
+# LINK: recur.o -o %o -shared
+
+#--- lim.lds
+SECTIONS {
+  .neg 0x0fff8004 : { *(.neg) }
+  .text 0x10000000 : { *(.text) }
+  .near 0x10007ffc : { *(.near) }
+  .got 0x10100000 : { *(.got) }
+  .toc : { *(.toc) }
+  .data 0x10200000 : { *(.data) }
+  .tdata : { *(.tdata) }
+}
+
+#--- lim.s
+.abiversion 2
+.globl _start
+.text
+_start:
+  beq 0, near
+  beq 0, neg
+  bl near
+  bl neg
+  addis 3, 2, tv@toc@ha
+  addi 3, 3, tv@toc@l
+  addis 3, 2, tv@toc@ha
+  ld 3, tv@toc@l(3)
+  addis 3, 2, .LC0@toc@ha
+  ld 3, .LC0@toc@l(3)
+  addis 3, 2, .LC1@toc@ha
+  ld 3, .LC1@toc@l(3)
+  addi 3, 2, .LC1@toc@l
+  addis 3, 2, tv@toc@ha
+  lxv 3, tv@toc@l(3)
+  addis 3, 2, tv@toc@ha
+  lq 4, tv@toc@l(3)
+  addis 3, 2, tv@toc@ha
+  lfs 1, tv@toc@l(3)
+  li 3, .LC0@toc
+  li 3, near@l
+  lis 3, near@ha
+  lis 3, near@h
+  lis 3, near@high
+  lis 3, near@higher
+  lis 3, near@highera
+  lis 3, near@highest
+  lis 3, near@highesta
+  ld 3, near@l(3)
+  bca 12, 2, 0x7ffc
+  .reloc ., R_PPC64_PCREL34, far34
+  .long 0x06100000, 0x38600000
+  paddi 3, 0, near@pcrel, 1
+  addis 3, 2, td@dtprel@ha
+  addi 3, 3, td@dtprel@l
+  ld 3, td@dtprel@l(3)
+  addi 3, 3, td@dtprel
+  lis 3, td@dtprel@highesta
+  lis 3, td@dtprel@highest
+  lis 3, td@dtprel@highera
+  lis 3, td@dtprel@higher
+  lis 3, td@dtprel@h
+  paddi 3, 3, td@dtprel, 0
+  blr
+.section .near,"ax",@progbits
+near: blr
+.section .neg,"ax",@progbits
+neg: blr
+.section .toc,"aw",@progbits
+.LC0: .tc tv[TC], tv
+.LC1: .tc tv2[TC], tv2
+.quad 7
+.data
+.p2align 4
+tv: .quad 0, 0
+tv2: .quad 0
+.quad near - .
+.long near - .
+.quad .TOC.@tocbase
+.quad td@dtprel
+.short (near - 0x10000000)
+.globl far34
+far34 = 0x1ffffffff + 0x10000040
+.section .tdata,"awT",@progbits
+td: .quad 0
+
+## One past each limit, misaligned DS and DQ forms, an update form that
+## --toc-optimize cannot rewrite, an unknown type.
+#--- err.s
+.abiversion 2
+.globl _start
+.text
+_start:
+  addis 3, 2, tv@toc@ha
+  ld 3, tv+2@toc@l(3)
+  addis 3, 2, tv@toc@ha
+  lxv 3, tv+8@toc@l(3)
+  addis 3, 2, .Ltc@toc@ha
+  lbzu 3, .Ltc@toc@l(3)
+  li 3, big@l
+  .reloc ., R_PPC64_ADDR16, big
+  .short 0, 0
+  .reloc ., R_PPC64_ADDR32, big64
+  .long 0
+  .reloc ., R_PPC64_ADDR24, _start
+  .long 0x48000002
+  .reloc ., R_PPC64_PCREL34, far35
+  .long 0x06100000, 0x38600000
+  addis 3, 2, faraway@toc@ha
+  blr
+.data
+.p2align 4
+tv: .quad 0, 0
+.section .toc,"aw",@progbits
+.Ltc: .quad 0
+
+#--- errdef.s
+.globl big, big64, far35, faraway
+big = 0x10000
+big64 = 0x100000000
+far35 = 0x200000000 + 0x10000040
+faraway = 0x91000000
+
+#--- gc.s
+.abiversion 2
+.globl _start, f1, f2, dead
+.section .text._start,"ax",@progbits
+_start:
+  .cfi_startproc
+  bl f1
+  bl f2
+  addis 3, 2, .LC0@toc@ha
+  ld 3, .LC0@toc@l(3)
+  blr
+  .cfi_endproc
+.section .text.f1,"ax",@progbits
+.type f1,@function
+f1:
+  .cfi_startproc
+  addi 3, 3, 1
+  blr
+  .cfi_endproc
+.section .text.f2,"ax",@progbits
+.type f2,@function
+f2:
+  .cfi_startproc
+  addi 3, 3, 1
+  blr
+  .cfi_endproc
+.section .text.dead,"ax",@progbits
+dead:
+  .cfi_startproc
+  blr
+  .cfi_endproc
+.section .toc,"aw",@progbits
+.LC0: .tc f2[TC], f2
+.section .debug_info,"",@progbits
+.quad dead
+.long dead
+.quad f2
+.quad f1 + 4
+.section .debug_ranges,"",@progbits
+.quad dead
+
+## The table out of offset order: TOC16_HA after its TOC16_LO_DS, a TLSGD
+## marker after the call it marks.
+#--- unsorted.s
+.abiversion 2
+.globl _start
+_start:
+  nop
+  nop
+  nop
+  nop
+  bl __tls_get_addr
+  nop
+  blr
+.reloc _start+4, R_PPC64_TOC16_LO_DS, .LC0
+.reloc _start+0, R_PPC64_TOC16_HA, .LC0
+.reloc _start+12, R_PPC64_TOC16_LO, tv
+.reloc _start+8, R_PPC64_TOC16_HA, tv
+.reloc _start+16, R_PPC64_TLSGD, tx
+.reloc _start+16, R_PPC64_REL24, __tls_get_addr
+.globl __tls_get_addr
+__tls_get_addr: blr
+.section .toc,"aw",@progbits
+.LC0: .tc tv[TC], tv
+.data
+tv: .quad 0
+.section .tbss,"awT",@nobits
+tx: .quad 0
+
+## A .toc that refers to a section of a discarded group, as clang and gcc emit.
+#--- comdat.s
+.abiversion 2
+.weak _start
+_start:
+  addis 3, 2, .LC0@toc@ha
+  ld 3, .LC0@toc@l(3)
+  blr
+.section .rodata.g,"aG",@progbits,grp,comdat
+.Ltab: .quad 1
+.section .toc,"aw",@progbits
+.LC0: .tc .Ltab[TC], .Ltab
+
+#--- undef.s
+.abiversion 2
+.globl _start
+_start:
+  bl undef
+  nop
+  addis 3, 2, undef2@got@ha
+  ld 3, undef2@got@l(3)
+  addis 3, 2, undef3@toc@ha
+  addi 3, 3, undef3@toc@l
+  pld 3, undef4@got@pcrel(0), 1
+  addis 9, 2, undeft@got@tprel@ha
+  ld 9, undeft@got@tprel@l(9)
+  add 9, 9, undeft@tls
+  blr
+
+#--- abi1.s
+.abiversion 1
+.globl _start
+_start: blr
+
+#--- r2save.s
+.abiversion 2
+.globl _start
+_start:
+  bl callee
+  nop
+  blr
+callee:
+  .localentry callee, 1
+  blr
+
+#--- far.lds
+SECTIONS {
+  .text 0x10000000 : { *(.text) }
+  .far 0x12000000 : { *(.far) }
+}
+
+#--- far.s
+.abiversion 2
+.globl _start
+_start:
+  bl farfn
+  nop
+  blr
+.section .far,"ax",@progbits
+farfn: blr
+
+#--- ifp.s
+.abiversion 2
+.globl _start, gif
+.type gif,@gnu_indirect_function
+gif: blr
+_start:
+  bl gif
+  nop
+  pld 3, gif@got@pcrel(0), 1
+  addis 3, 2, gif@got@ha
+  ld 3, gif@got@l(3)
+  blr
+.data
+.quad gif
+
+#--- igot.s
+.abiversion 2
+.globl _start
+.type gif,@gnu_indirect_function
+gif: blr
+.type lif,@gnu_indirect_function
+lif: blr
+_start:
+  addis 3, 2, gif@got@ha
+  ld 3, gif@got@l(3)
+  pld 3, lif@got@pcrel(0), 1
+  addis 3, 2, lif@got@ha
+  ld 3, lif@got@l(3)
+  blr
+
+#--- pcopt.s
+.abiversion 2
+.globl _start
+_start:
+  pld 3, ldat@got@pcrel(0), 1
+.Lp:
+  .reloc .Lp-8, R_PPC64_PCREL_OPT, 0x40000000
+  lwz 3, 0(3)
+  pld 3, ldat@got@pcrel(0), 1
+.Lq:
+  .reloc .Lq-8, R_PPC64_PCREL_OPT, -0x100
+  lwz 3, 0(3)
+  blr
+.data
+ldat: .quad 0
+
+#--- recur.s
+.abiversion 2
+.text
+.globl _start
+_start:
+  bl _start

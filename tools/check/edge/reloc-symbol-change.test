@@ -1,0 +1,74 @@
+# TRIPLE: x86_64
+# Symbols that become absolute or TLS, or stop being so, after the relocation
+# scan: the apply writes the dynamic relocations that the scan counted.
+# LINK: -pie --defsym foo=__bss_start abs.o -o %o
+# LINK: -pie -z rel --defsym foo=__bss_start abs.o -o %o
+# LINK: -pie -z pack-relative-relocs --defsym foo=__bss_start abs.o -o %o
+# LINK: -pie -T sec.lds sec.o -o %o
+# LINK: -pie -z rel -T sec.lds sec.o -o %o
+# LINK: -pie -z pack-relative-relocs -T sec.lds sec.o -o %o
+# LINK: -pie --pack-dyn-relocs=android --defsym foo=__bss_start abs.o -o %o
+# LINK: -pie --pack-dyn-relocs=android -T sec.lds sec.o -o %o
+# LINK: -pie -T eh.lds eh.o -o %o
+# LINK: -pie -T tls.lds type.o -o %o
+# LINK: -pie -T data.lds type.o -o %o
+# LINK: -shared -T sec.lds sec.o -o %o
+#--- abs.s
+.globl _start
+_start:
+.data
+  .quad __bss_start
+  .quad foo
+  .quad _start
+#--- sec.s
+.globl _start
+_start:
+  movq foo@GOTPCREL(%rip), %rax
+.data
+  .quad foo
+  .quad bar
+  .quad baz
+#--- eh.s
+.globl _start
+_start: ret
+.data
+.quad baz
+.section .eh_frame,"a",@unwind
+  .long 20, 0
+  .byte 1
+  .asciz ""
+  .byte 1, 1, 1
+  .space 11
+  .long 28, 28
+  .long _start-., 1
+  .quad foo
+  .quad 0
+#--- type.s
+.globl _start, dv, tv
+_start:
+  ret
+.data
+  .space 8
+dv:
+  .quad foo
+  .quad _start
+.section .tbss,"awT",@nobits
+tv:
+  .space 8
+#--- sec.lds
+SECTIONS {
+  .text : ONLY_IF_RO { foo = baz; *(.text) }
+  .data : { baz = .; *(.data) }
+  bar = .;
+}
+#--- eh.lds
+foo = baz;
+SECTIONS {
+  .text : { *(.text) }
+  .eh_frame : { *(.eh_frame) }
+  .data : { baz = .; *(.data) }
+}
+#--- tls.lds
+foo = SIZEOF(.data) > 8 ? tv : dv;
+#--- data.lds
+foo = SIZEOF(.data) > 8 ? dv : tv;

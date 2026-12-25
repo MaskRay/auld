@@ -1,0 +1,238 @@
+## PowerPC64 TLS: general and local dynamic with their markers (TOC and
+## PC-relative forms) relaxed to initial and local exec, initial exec relaxed
+## to local exec (every X-form of R_PPC64_TLS), local exec, DTPREL and
+## GOT_DTPREL, sections without markers, -shared, big-endian.
+# TRIPLE: powerpc64le-linux-gnu
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=powerpc64-linux-gnu a.s -o a.be.o
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=powerpc64-linux-gnu def.s -o def.be.o
+# PRE: $LD -shared def.o -o def.so -soname def.so
+# PRE: $LD -shared def.be.o -o def.be.so -soname def.be.so
+# LINK: a.o def.o -o %o
+# LINK: a.o def.so -o %o
+# LINK: a.o def.so -o %o -pie
+# LINK: a.o def.o -o %o -pie --emit-relocs
+# LINK: a.o def.o -o %o -r
+# LINK: a.be.o def.be.o -o %o
+# LINK: a.be.o def.be.so -o %o
+# LINK: sh.o def.so -o %o -shared
+# LINK: sh.o def.so -o %o -shared -z now
+# LINK: sh.o def.o -o %o
+# LINK: sh.o def.so -o %o
+# LINK: nomark.o def.o -o %o
+# LINK: nomark.o def.so -o %o -shared
+# LINK: le.o def.o -o %o
+# LINK: le.o def.o -o %o -pie
+## Local exec in -shared, and a marker at the end of the table.
+# LINK: le.o def.o -o %o -shared
+# LINK: last.o def.o -o %o
+## Relaxations lld does not have (its llvm_unreachable, undefined behaviour in
+## a release build): auld reports them.
+# SELF-LINK: nolax.o def.o -o %o => unsupported relocation for TLS LD to LE relaxation => unsupported relocation for TLS GD to LE relaxation => unknown relocation for IE to LE
+# SELF-LINK: nolax.o def.so -o %o => unsupported relocation for TLS GD to IE relaxation
+# SELF-LINK: nolax.o def.o -o %o --noinhibit-exec => warning: nolax.o:(.text+0x4): unsupported relocation for TLS LD to LE relaxation
+# LINK: nolax.o def.o -o %o -shared
+## A marker whose relaxed nop/addi pair passes the end of its section.
+# SELF-LINK: end.o def.o -o %o => relocation R_PPC64_TLSGD relaxes an instruction outside its section
+# SELF-LINK: end.o def.so -o %o => relocation R_PPC64_TLSGD relaxes an instruction outside its section
+# SELF-LINK: end2.o def.o -o %o => end2.o:(.text+0x8): relocation R_PPC64_TLSGD relaxes
+# SELF-LINK: endld.o def.o -o %o => relocation R_PPC64_TLSLD relaxes an instruction outside its section
+# SELF-LINK: endie.o def.o -o %o --noinhibit-exec => relocation R_PPC64_TLS relaxes an instruction outside its section
+
+#--- def.s
+.section .tbss,"awT",@nobits
+.globl x, y, z
+.p2align 3
+x: .quad 0
+y: .quad 0
+z: .zero 0x9000
+
+#--- a.s
+.abiversion 2
+.globl _start
+.text
+_start:
+  addis 3, 2, x@got@tlsgd@ha
+  addi 3, 3, x@got@tlsgd@l
+  bl __tls_get_addr(x@tlsgd)
+  nop
+  addis 3, 2, lx@got@tlsgd@ha
+  addi 3, 3, lx@got@tlsgd@l
+  bl __tls_get_addr(lx@tlsgd)
+  nop
+  addis 3, 2, lx@got@tlsld@ha
+  addi 3, 3, lx@got@tlsld@l
+  bl __tls_get_addr(lx@tlsld)
+  nop
+  addis 4, 3, lx@dtprel@ha
+  addi 4, 4, lx@dtprel@l
+  ld 4, lx@dtprel(3)
+  paddi 3, 0, y@got@tlsgd@pcrel, 1
+  bl __tls_get_addr@notoc(y@tlsgd)
+  paddi 3, 0, lx@got@tlsld@pcrel, 1
+  bl __tls_get_addr@notoc(lx@tlsld)
+  paddi 3, 3, lx@dtprel, 0
+  addis 9, 2, y@got@tprel@ha
+  ld 9, y@got@tprel@l(9)
+  add 9, 9, y@tls
+  addis 9, 2, x@got@tprel@ha
+  ld 9, x@got@tprel@l(9)
+  lbzx 10, 9, x@tls
+  lhzx 10, 9, x@tls
+  lwzx 10, 9, x@tls
+  ldx 10, 9, x@tls
+  stbx 10, 9, x@tls
+  sthx 10, 9, x@tls
+  stwx 10, 9, x@tls
+  stdx 10, 9, x@tls
+  lhax 10, 9, x@tls
+  lwax 10, 9, x@tls
+  lfsx 1, 9, x@tls
+  lfdx 1, 9, x@tls
+  stfsx 1, 9, x@tls
+  stfdx 1, 9, x@tls
+  pld 9, z@got@tprel@pcrel(0), 1
+  add 9, 9, z@tls@pcrel
+  pld 9, z@got@tprel@pcrel(0), 1
+  add 8, 9, z@tls@pcrel
+  pld 9, z@got@tprel@pcrel(0), 1
+  lwzx 8, 9, z@tls@pcrel
+  addis 5, 2, lx@got@dtprel@ha
+  ld 5, lx@got@dtprel@l(5)
+  addis 5, 2, y@got@dtprel@ha
+  ld 5, y@got@dtprel@l(5)
+  blr
+.section .tbss,"awT",@nobits
+.p2align 4
+lx: .quad 0
+.section .debug_info,"",@progbits
+.quad lx@dtprel+1
+
+#--- sh.s
+.abiversion 2
+.globl _start
+_start:
+  addis 3, 2, x@got@tlsgd@ha
+  addi 3, 3, x@got@tlsgd@l
+  bl __tls_get_addr(x@tlsgd)
+  nop
+  addis 3, 2, lsh@got@tlsld@ha
+  addi 3, 3, lsh@got@tlsld@l
+  bl __tls_get_addr(lsh@tlsld)
+  nop
+  addis 3, 2, lsh@got@tlsgd@ha
+  addi 3, 3, lsh@got@tlsgd@l
+  bl __tls_get_addr(lsh@tlsgd)
+  nop
+  addis 9, 2, y@got@tprel@ha
+  ld 9, y@got@tprel@l(9)
+  add 9, 9, y@tls
+  addis 9, 2, lsh@got@tprel@ha
+  ld 9, lsh@got@tprel@l(9)
+  add 9, 9, lsh@tls
+  addis 5, 2, lsh@got@dtprel@ha
+  ld 5, lsh@got@dtprel@l(5)
+  blr
+.section .tbss,"awT",@nobits
+lsh: .quad 0
+
+## GD and LD code without R_PPC64_TLSGD/R_PPC64_TLSLD: not relaxed, a warning.
+#--- nomark.s
+.abiversion 2
+.globl _start
+_start:
+  addis 3, 2, x@got@tlsgd@ha
+  addi 3, 3, x@got@tlsgd@l
+  bl __tls_get_addr
+  nop
+  addis 3, 2, x@got@tlsld@ha
+  addi 3, 3, x@got@tlsld@l
+  bl __tls_get_addr
+  nop
+  paddi 3, 0, y@got@tlsgd@pcrel, 1
+  blr
+.globl __tls_get_addr
+__tls_get_addr: blr
+
+#--- le.s
+.abiversion 2
+.globl _start
+_start:
+  addis 3, 13, x@tprel@ha
+  addi 3, 3, x@tprel@l
+  addi 3, 13, x@tprel
+  ld 3, x@tprel@l(13)
+  lis 3, z@tprel@highesta
+  ori 3, 3, z@tprel@highera
+  lis 4, z@tprel@higher
+  ori 4, 4, z@tprel@highest
+  addis 4, 4, z@tprel@h
+  paddi 3, 13, z@tprel, 0
+  blr
+
+#--- last.s
+.abiversion 2
+.globl _start
+_start:
+  bl __tls_get_addr
+  nop
+.reloc _start, R_PPC64_TLSGD, x
+
+#--- nolax.s
+.abiversion 2
+.globl _start
+_start:
+  addi 3, 2, x@got@tlsgd
+  addi 3, 2, lx@got@tlsld
+  bl __tls_get_addr(lx@tlsld)
+  nop
+  addis 3, 2, x@got@tlsgd@h
+  addi 3, 3, x@got@tlsgd@l
+  bl __tls_get_addr(x@tlsgd)
+  nop
+  addis 9, 2, y@got@tprel@h
+  addis 3, 2, lx@got@tlsld@h
+  blr
+.section .tbss,"awT",@nobits
+lx: .quad 0
+
+#--- end.s
+.abiversion 2
+.globl _start
+_start:
+  addis 3, 2, x@got@tlsgd@ha
+  addi 3, 3, x@got@tlsgd@l
+  .reloc .+4, R_PPC64_TLSGD, x
+  .reloc .+4, R_PPC64_REL24, __tls_get_addr
+  nop
+
+#--- endld.s
+.abiversion 2
+.globl _start
+_start:
+  addis 3, 2, lx@got@tlsld@ha
+  addi 3, 3, lx@got@tlsld@l
+  .reloc .+4, R_PPC64_TLSLD, lx
+  .reloc .+4, R_PPC64_REL24, __tls_get_addr
+  nop
+.section .tbss,"awT",@nobits
+lx: .quad 0
+
+#--- endie.s
+.abiversion 2
+.globl _start
+_start:
+  addis 9, 2, y@got@tprel@ha
+  ld 9, y@got@tprel@l(9)
+  .reloc .+4, R_PPC64_TLS, y
+  .long 0
+  .short 0
+
+#--- end2.s
+.abiversion 2
+.globl _start
+_start:
+  addis 3, 2, x@got@tlsgd@ha
+  addi 3, 3, x@got@tlsgd@l
+  .reloc ., R_PPC64_TLSGD, x
+  .reloc ., R_PPC64_REL24, __tls_get_addr
+  nop

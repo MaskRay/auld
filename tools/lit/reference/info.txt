@@ -1,0 +1,8 @@
+linker: /tmp/out/custom1/bin/ld.lld
+mode: plain
+llvm_tools_dir: /data/code/auld/build-llvm-tools/bin
+selection: ELF
+pass: 1806
+fail: 12
+unsupported: 240
+xfail: 1

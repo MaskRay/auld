@@ -1,0 +1,266 @@
+# PRE: $LD -shared so.o -o so.so
+# PRE: printf 'SECTIONS { . = 0x210000; .text : { *(.text) } .far ADDR(.text) + 0x7fffffc + SIZEOF(.last) : { *(.far) } .last : { *(.last) } }' > fwd.lds
+# PRE: printf 'SECTIONS { . = 0x210000; .text : { *(.text.a) . += 0x100; *(.text.b) *(.text.c) } . = 0x20000000; .far : { *(.far) } }' > isd.lds
+## The range limits, against absolute symbols: CALL26 and JUMP26 reach
+## [-128MiB, 128MiB-4], PLT32 [-2GiB, 2GiB-4].
+# LINK: lim.o -o %o -Ttext=0x90000000 --defsym f1=0x97fffffc --defsym f2=0x98000004 --defsym k1=0x88000008 --defsym k2=0x88000008 --defsym p1=0x110000018 --defsym p2=0x110000020 --defsym q1=0x10000024 --defsym q2=0x10000024
+# LINK: lim.o -o %o -Ttext=0x90000000 --defsym f1=0x98000000 --defsym f2=0x98000000 --defsym k1=0x88000004 --defsym k2=0x88000004 --defsym p1=0x11000001c --defsym p2=0x11000001c --defsym q1=0x10000020 --defsym q2=0x10000020
+## Reuse: aliases share a thunk, addends do not; across sections and files.
+# LINK: reuse.o reuse2.o -o %o -Ttext=0x210000 --section-start=.far=0x20000000
+# LINK: reuse.o reuse2.o -o %o -Ttext=0x210000 --section-start=.far=0x20000000 -pie
+# LINK: reuse.o reuse2.o -o %o -Ttext=0x210000 --section-start=.far=0x20000000 -shared
+# LINK: reuse.o reuse2.o -o %o -Ttext=0x210000 --section-start=.far=0x20000000 -shared -Bsymbolic
+# LINK: reuse.o reuse2.o -o %o -Ttext=0x210000 --section-start=.far=0x20000000 --icf=all --print-icf-sections
+# LINK: reuse.o reuse2.o -o %o -Ttext=0x210000 --section-start=.far=0x20000000 --icf=all -pie --emit-relocs
+# LINK: reuse.o reuse2.o -o %o -Ttext=0x210000 --section-start=.far=0x20000000 -z force-bti
+# LINK: reuse.o reuse2.o -o %o -Ttext=0x210000 --section-start=.far=0x20000000 -z force-bti -pie
+# LINK: reuse.o reuse2.o -o %o -Ttext=0x210000 --section-start=.far=0x20000000 --build-id -z pac-plt
+# LINK: reuse.o reuse2.o -o %o -Ttext=0x210000 --section-start=.far=0x20000000 --strip-all
+# LINK: reuse.o reuse2.o -o %o -Ttext=0x210000 --section-start=.far=0x20000000 --discard-all -pie
+# LINK: reuse2.o reuse.o -o %o -Ttext=0x210000 --section-start=.far=0x1000
+# LINK: reuse.o reuse2.o -o %o -Ttext=0x210000 --section-start=.far=0x200000000 -pie
+# LINK: reuse.o reuse2.o -o %o -Ttext=0x210000 --section-start=.far=0x20000000 --emit-relocs
+# LINK: reuse.o reuse2.o -o %o -Ttext=0x210000 --section-start=.far=0x20000000 --gc-sections -pie --emit-relocs -z force-bti
+# LINK: reuse.o reuse2.o -o %o -T isd.lds
+# LINK: reuse.o reuse2.o -o %o -T isd.lds -z force-bti -pie
+## .symtab: thunk symbols behind the synthetic STT_FILE symbol, or grouped.
+# LINK: stt.o stt2.o -o %o -Ttext=0x210000 --section-start=.far=0x20000000
+# LINK: stt2.o stt.o -o %o -Ttext=0x210000 --section-start=.far=0x20000000
+# LINK: stt2.o reuse.o -o %o -Ttext=0x210000 --section-start=.far=0x20000000 --defsym hid=far
+# LINK: stt.o stt2.o -o %o -Ttext=0x210000 --section-start=.far=0x20000000 -pie --discard-locals
+# LINK: stt.o stt2.o -o %o -Ttext=0x210000 --section-start=.far=0x20000000 -shared --retain-symbols-file=/dev/null
+## A thunk that pushes a branch at the limit out of range: a second pass.
+# LINK: push.o -o %o -Ttext=0x210000 --defsym far=0x30000000
+# LINK: push.o -o %o -Ttext=0x210000 --defsym far=0x30000000 -z separate-code
+## Nothing is out of range in pass 0: the script's forward reference moves
+## .far afterwards.
+# LINK: fwd.o -o %o -T fwd.lds
+# LINK: fwd.o -o %o -T fwd.lds -pie
+## PLT and ifunc destinations.
+# LINK: plt.o so.so -o %o --section-start=.plt=0x10000000 -Ttext=0x210000
+# LINK: plt.o so.so -o %o --section-start=.plt=0x10000000 -Ttext=0x210000 -pie
+# LINK: plt.o so.so -o %o --section-start=.plt=0x10000000 -Ttext=0x210000 -z force-bti
+# LINK: plt.o so.so -o %o --section-start=.plt=0x10000000 -Ttext=0x210000 -z force-bti -pie -z now
+# LINK: ifn.o -o %o --section-start=.iplt=0x10000000 -Ttext=0x210000
+# LINK: ifn.o -o %o --section-start=.iplt=0x10000000 -Ttext=0x210000 -pie
+# LINK: ifn.o -o %o --section-start=.iplt=0x10000000 -Ttext=0x210000 -z force-bti
+# LINK: ifn2.o -o %o --section-start=.iplt=0x10000000 -Ttext=0x210000
+# LINK: ifn2.o -o %o --section-start=.iplt=0x10000000 -Ttext=0x210000 -z force-bti
+## Undefined weak and undefined symbols take no thunk.
+# LINK: weak.o -o %o --section-start=.far=0x20000000 -Ttext=0x210000
+# LINK: weak.o -o %o --section-start=.far=0x20000000 -Ttext=0x210000 -pie
+# LINK: weak.o -o %o --section-start=.far=0x20000000 -Ttext=0x210000 --unresolved-symbols=ignore-all
+# LINK: undef.o -o %o --section-start=.far=0x20000000 -Ttext=0x210000
+## 2100 sections: offsets are assigned in parallel, around a ThunkSection that
+## is aligned more than .text.
+# LINK: many.o many2.o -o %o -Ttext=0x210004 --section-start=.far=0x20000000
+# LINK: many.o many2.o -o %o -Ttext=0x210004 --section-start=.far=0x20000000 -pie
+# LINK: many.o many2.o -o %o --section-start=.text=0x1000000 --section-start=.far=0x8ff9000
+# LINK: many.o many2.o -o %o -pie --section-start=.text=0x1000000 --section-start=.far=0x8ff9000
+# LINK: many.o many2.o -o %o --fix-cortex-a53-843419 --section-start=.text=0x1000000 --section-start=.far=0x8ff9000
+#--- lim.s
+.globl _start
+_start:
+  bl f1
+  bl f2
+  bl k1
+  bl k2
+  b f1
+  b f2
+  b.eq _start
+  .word %pltpcrel(p1)
+  .word %pltpcrel(p2)
+  .word %pltpcrel(q1)
+  .word %pltpcrel(q2)
+#--- reuse.s
+.globl _start, far, far_alias, far_bti
+.section .text.a,"ax"
+_start:
+  bl far
+  bl far_alias
+  bl far+4
+  b far
+  bl far_bti
+  bl lfar
+  bl .Lsec
+  bl .Lsec+4
+.section .text.b,"ax"
+fb:
+  bl far
+  bl far_alias
+  b far+4
+  bl far+8
+  bl lfar
+  bl .Lsec+4
+.section .far,"awx"
+far:
+far_alias:
+  ret
+  nop
+  nop
+far_bti:
+  bti c
+lfar:
+  ret
+.Lsec:
+  ret
+  ret
+#--- reuse2.s
+.globl g2
+.section .text.c,"ax"
+g2:
+  bl far
+  bl far_alias
+  bl far+4
+  bl far_bti
+  bl g2
+#--- stt.s
+.file "stt.c"
+.globl _start, far, hid
+.hidden hid
+.text
+_start:
+  bl far
+  bl hid
+  bl loc
+loc:
+  ret
+.section .far,"awx"
+far:
+  ret
+hid:
+  ret
+#--- stt2.s
+.globl g2
+.hidden g2
+.section .text.c,"ax"
+g2:
+  bl far
+  bl hid
+  ret
+#--- push.s
+.globl _start
+.text
+_start:
+  bl far
+  bl edge
+  bl edge2
+  ret
+.section .gap,"ax",@nobits
+  .p2align 2
+  .space 0x7fffff0
+.section .tgt,"ax",@nobits
+edge:
+  .space 4
+  .space 8
+edge2:
+  .space 4
+#--- fwd.s
+.globl _start
+.text
+_start:
+  bl far
+  ret
+.section .far,"awx"
+far:
+  ret
+.section .last,"a"
+  .word 0
+#--- plt.s
+.globl _start
+_start:
+  bl extfn
+  b extfn
+  bl extfn+4
+  .word %pltpcrel(extfn)
+#--- ifn.s
+.globl _start, ifn
+.type ifn, @gnu_indirect_function
+ifn:
+  ret
+.type lifn, @gnu_indirect_function
+lifn:
+  ret
+_start:
+  bl ifn
+  bl lifn
+  b ifn
+#--- ifn2.s
+.globl _start, ifn
+.type ifn, @gnu_indirect_function
+ifn:
+  ret
+.type lifn, @gnu_indirect_function
+lifn:
+  ret
+_start:
+  bl ifn
+  bl lifn
+  adrp x0, ifn
+  add x0, x0, :lo12:ifn
+  adrp x0, lifn
+  add x0, x0, :lo12:lifn
+#--- weak.s
+.globl _start
+.weak wu
+_start:
+  bl wu
+  b wu
+  bl far
+.section .far,"awx"
+far:
+  ret
+#--- undef.s
+.globl _start
+_start:
+  bl nowhere
+  bl far
+.section .far,"awx"
+far:
+  ret
+#--- many.s
+.macro gen
+.section .text.f\@,"ax"
+  bl far
+  nop
+.endm
+.globl _start
+.text
+_start:
+  nop
+.rept 2100
+gen
+.endr
+.section .far,"awx"
+far:
+  ret
+#--- so.s
+.globl extfn
+.type extfn, @function
+extfn:
+  ret
+#--- many.s
+# 6000 branches of .far to 3000 destinations; their thunks move .far2 out of
+# the reach of _start.
+.text
+.globl _start
+_start:
+    bl far2
+    b far2
+.set n, 0
+.macro sec
+.section .far,"ax",%progbits,unique,\@
+.rept 60
+.set n, (n + 1753) % 3000
+    bl big + n * 4
+.endr
+.endm
+.rept 100
+sec
+.endr
+.section .far2,"ax"
+far2:
+    b _start
+#--- many2.s
+.globl big
+big = 0x1000000000

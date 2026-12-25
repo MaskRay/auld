@@ -1,0 +1,25 @@
+# TRIPLE: x86_64
+## An optimized TLSDESC does not take the relocation after it, unlike TLSGD;
+## PLTOFF64 to a non-preemptible ifunc is its PLT entry.
+# LINK: a.o -o %o
+# LINK: a.o -o %o -pie
+# LINK: a.o -o %o -shared
+#--- a.s
+.globl _start, var, tls
+_start:
+  leaq tls@tlsdesc(%rip), %rax
+  pushq var@GOTPCREL(%rip)
+  call *tls@tlscall(%rax)
+  movabsq $ifunc@PLTOFF, %rax
+
+.type ifunc, @gnu_indirect_function
+ifunc:
+  ret
+
+.data
+var:
+  .quad 1
+
+.section .tdata,"awT",@progbits
+tls:
+  .quad 1

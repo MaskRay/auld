@@ -1,0 +1,12 @@
+ELF/common-archive-lookup.s
+ELF/deplibs-lto.s
+ELF/lto/aarch64-pac-got-func.ll
+ELF/lto/aarch64.ll
+ELF/lto/arm-rtlibcall.ll
+ELF/lto/arm-wrap-personality.ll
+ELF/lto/arm.ll
+ELF/lto/lazy-debug.ll
+ELF/lto/ppc.ll
+ELF/lto/riscv-attributes.ll
+ELF/lto/riscv-target-abi.ll
+ELF/lto/riscv.ll

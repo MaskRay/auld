@@ -1,0 +1,131 @@
+# PRE: $LD -shared so.o -o so.so
+# LINK: a.o so.so -o %o
+# LINK: a.o so.so -o %o -pie
+# LINK: a.o so.so -o %o -shared
+# LINK: a.o so.so -o %o -pie -z pack-relative-relocs
+# LINK: a.o so.so -o %o -shared --pack-dyn-relocs=android
+# LINK: a.o so.so -o %o -pie --apply-dynamic-relocs
+# LINK: a.o so.so -o %o -pie -z nocombreloc
+# LINK: a.o so.so -o %o -z nocopyreloc
+# LINK: a.o so.so -o %o -shared -Bsymbolic
+# LINK: copy.o so.so -o %o
+# LINK: copy.o so.so -o %o -pie
+# LINK: copy.o so.so -o %o -shared
+# LINK: copy.o so.so -o %o -z nocopyreloc
+# LINK: abs.o so.so -o %o -pie
+# LINK: abs.o so.so -o %o -pie -z notext
+# LINK: abs.o so.so -o %o
+# LINK: abs.o so.so -o %o -shared
+# LINK: eh.o so.so -o %o
+# LINK: eh.o so.so -o %o -pie
+# LINK: eh.o so.so -o %o -shared
+# LINK: eh.o so.so -o %o -shared -z notext
+# LINK: eh.o so.so -o %o -shared --eh-frame-hdr
+# LINK: fi.o -o %o
+# LINK: fi.o -o %o -pie
+# LINK: fi.o -o %o -pie -z nocombreloc
+# LINK: fi.o -o %o -shared
+# LINK: fi.o -o %o -z notext
+# LINK: fi2.o -o %o -z notext
+# LINK: fi2.o so.so -o %o -z notext
+# LINK: fi2.o so.so -o %o
+#--- a.s
+.globl _start, gdef, gdata
+_start:
+  bl gdef
+  ret
+gdef: ret
+.data
+gdata: .xword 0
+  .xword gdef
+  .xword gdata + 8
+  .xword ext
+  .xword extfn + 4
+  .xword .Lloc
+  .byte 0
+  .xword gdata      // odd offset
+  .p2align 3
+.Lloc:
+  .word gdef - .
+  .xword gdata - .
+.section .rodata.cst8,"aM",@progbits,8
+  .xword 0x1234
+.section .data.rel.ro,"aw"
+  .xword gdef
+  .xword ext
+#--- copy.s
+.globl _start
+_start:
+  adrp x0, ext
+  add x0, x0, :lo12:ext
+  ldr x0, [x0, :lo12:ext]
+  adrp x1, extfn
+  add x1, x1, :lo12:extfn
+  movz x2, #:abs_g0_nc:ext
+  ldr x3, ext
+  adr x4, ext
+.data
+  .word ext - .
+  .xword extfn - .
+#--- abs.s
+.globl _start
+_start:
+  movz x0, #:abs_g0_nc:_start
+  movk x0, #:abs_g1_nc:_start
+.data
+  .word _start
+  .hword _start
+  .word ext
+#--- eh.s
+.globl _start, pers
+.weak wpers
+_start:
+  .cfi_startproc
+  .cfi_personality 0x9b, pers
+  .cfi_lsda 0x1b, .Llsda
+  ret
+  .cfi_endproc
+f2:
+  .cfi_startproc
+  .cfi_personality 0x00, extfn
+  ret
+  .cfi_endproc
+f3:
+  .cfi_startproc
+  .cfi_personality 0x1b, extfn
+  ret
+  .cfi_endproc
+pers: ret
+.section .gcc_except_table,"a"
+.Llsda: .xword 0
+.data
+.hidden DW.ref.pers
+DW.ref.pers: .xword pers
+#--- fi.s
+.globl _start, foo
+_start: ret
+foo: ret
+lf: ret
+.data
+  .xword %funcinit(lf)
+  .xword %funcinit(foo + 4)
+  .xword foo
+.type ifn, @gnu_indirect_function
+.text
+ifn: ret
+.data
+  .xword ifn
+#--- fi2.s
+.globl _start
+_start: ret
+.section .rodata,"a"
+  .xword %funcinit(_start)
+  .xword %funcinit(extfn)
+#--- so.s
+.globl ext, extfn
+.type extfn, @function
+extfn: ret
+.data
+.type ext, @object
+ext: .xword 0
+.size ext, 8

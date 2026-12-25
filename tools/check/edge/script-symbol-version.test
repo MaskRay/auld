@@ -1,0 +1,57 @@
+# A quoted "name@version" or "name@@version" in a linker script: the name ends
+# at the quote, not at a NUL. Found by ASan (lit's linkerscript.s reads past
+# the script). lld's getVersionSuffix reads on into the script, so foo@v1 and
+# foo@@v1 are combined only if the same text follows both (d1.lds and d2.lds),
+# and a diagnostic prints that text.
+# TRIPLE: x86_64
+# LINK: a.o -shared --version-script v.ver -T def.lds -o %o
+# LINK: a.o -shared --version-script v.ver -T undef.lds -o %o
+# LINK: a.o -shared --version-script v.ver extern.lds -o %o
+# LINK: a.o -shared --version-script v.ver -T nondef.lds -o %o
+# LINK: ref.o -shared --version-script v.ver -T nondef.lds -o %o
+# LINK: symver.o -shared --version-script v.ver -T nondef.lds -o %o
+# LINK: a.o -shared --version-script v.ver -T both.lds -o %o
+# LINK: ref.o -shared --version-script v.ver -T both.lds -o %o
+# LINK: symver.o -shared --version-script v.ver -T both2.lds -o %o
+# LINK: a.o -shared --version-script v.ver both3.lds -o %o
+# LINK: a.o -shared --version-script v.ver d1.lds d2.lds -o %o
+# LINK: ref.o -shared --version-script v.ver d2.lds d1.lds -o %o
+# LINK: symver.o -shared --version-script v.ver d1.lds d2.lds -o %o
+# LINK: a.o -shared --version-script v.ver d1.lds d3.lds -o %o
+#--- a.s
+.globl bar
+bar: ret
+#--- ref.s
+.globl bar, ref
+bar: ret
+ref: call foo@plt
+.symver foo, foo@v1
+#--- symver.s
+.globl bar, foo_impl
+bar: ret
+foo_impl: ret
+.symver foo_impl, foo@v1
+#--- v.ver
+v1 {};
+#--- def.lds
+SECTIONS { .text : { *(.text) } "foo@@v1" = bar; }
+#--- undef.lds
+SECTIONS { .text : { *(.text) } "foo@@v2" = bar; }
+#--- extern.lds
+EXTERN("undef4@@other" "u5@v1")
+"z@v9" = bar;
+#--- nondef.lds
+SECTIONS { .text : { *(.text) } "foo@v1" = bar; }
+#--- both.lds
+SECTIONS { .text : { *(.text) } "foo@v1" = bar; "foo@@v1" = bar; }
+#--- both2.lds
+SECTIONS { .text : { *(.text) } "foo@@v1" = bar; "foo@v1" = bar; }
+#--- both3.lds
+"foo@v1" = bar;
+"foo@@v1" = bar + 1;
+#--- d1.lds
+"foo@v1" = bar;
+#--- d2.lds
+"foo@@v1" = bar;
+#--- d3.lds
+"foo@@v1" = bar + 1;

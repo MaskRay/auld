@@ -1,0 +1,99 @@
+## PPC32 TLS: GD, LD, IE and LE against local, global, hidden, preemptible and
+## undefined weak symbols with their relaxations (R_PPC_TLS on each X-form
+## instruction), in executables, PIEs, shared objects and static links, big-
+## and little-endian; DTPREL in code and debug sections; the errors.
+# TRIPLE: powerpc
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=powerpcle a.s -o a.le.o
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=powerpcle so.s -o so.le.o
+# PRE: $LD -shared so.o -o so.so -soname so.so
+# PRE: $LD -shared so.le.o -o so.le.so -soname so.le.so
+# LINK: a.o so.so -o %o
+# LINK: a.o so.so -o %o -pie
+# LINK: a.o so.so -o %o -shared
+# LINK: a.o so.so -o %o -shared -z rel --emit-relocs
+# LINK: a.o so.o -o %o -static
+# LINK: a.o so.o -o %o -static -pie --gc-sections
+# LINK: a.o so.o -o %o -r
+# LINK: a.le.o so.le.so -o %o -pie
+# LINK: a.le.o so.le.o -o %o -static
+# LINK: le.o -o %o
+# LINK: le.o -o %o -shared
+# LINK: le.o -o %o -shared --noinhibit-exec
+# LINK: badtls.o -o %o
+
+#--- so.s
+.globl ext
+.section .tbss,"awT",@nobits
+.p2align 2
+ext: .space 4
+
+#--- a.s
+.globl _start, gv, hv
+.hidden hv
+.weak uw
+.text
+_start:
+  addi 3, 31, ext@got@tlsgd
+  bl __tls_get_addr(ext@tlsgd)
+  addi 3, 31, gv@got@tlsgd
+  bl __tls_get_addr(gv@tlsgd)
+  addi 3, 31, lv@got@tlsgd
+  bl __tls_get_addr(lv@tlsgd)
+  addi 3, 31, hv@got@tlsgd
+  bl __tls_get_addr(hv@tlsgd)
+  addi 3, 31, uw@got@tlsgd
+  bl __tls_get_addr(uw@tlsgd)
+  addi 3, 31, lv@got@tlsld
+  bl __tls_get_addr(lv@tlsld)
+  addi 4, 3, lv@dtprel
+  addis 4, 3, hv@dtprel@ha
+  addi 4, 4, hv@dtprel@l
+  addis 4, 3, gv@dtprel@h
+  lwz 4, ext@got@tprel(31)
+  lwz 4, gv@got@tprel(31)
+  lwz 4, lv@got@tprel(31)
+  lwz 4, uw@got@tprel(31)
+  lbzx 5, 4, gv@tls
+  lhzx 5, 4, gv@tls
+  lwzx 5, 4, lv@tls
+  stbx 5, 4, gv@tls
+  sthx 5, 4, gv@tls
+  stwx 5, 4, gv@tls
+  lhax 5, 4, gv@tls
+  lfsx 5, 4, gv@tls
+  lfdx 5, 4, gv@tls
+  stfsx 5, 4, gv@tls
+  stfdx 5, 4, gv@tls
+  add 5, 4, ext@tls
+  add 5, 4, uw@tls
+  blr
+.section .tdata,"awT",@progbits
+.p2align 3
+lv: .long 1
+gv: .long 2
+.section .tbss,"awT",@nobits
+.p2align 4
+hv: .space 8
+.section .debug_info,"",@progbits
+.long lv@dtprel+32768
+.long hv@dtprel
+
+#--- le.s
+.globl tv
+lis 3, tv@tprel@ha
+addi 3, 3, tv@tprel@l
+addi 3, 3, tv@tprel
+addis 3, 3, tv@tprel@h
+.section .tbss,"awT",@nobits
+tv: .space 4
+
+#--- badtls.s
+## IE to LE needs an X-form instruction that has a D-form counterpart.
+lwz 4, tv@got@tprel(31)
+.reloc ., R_PPC_TLS, tv
+addi 5, 4, 0
+.reloc ., R_PPC_TLS, tv
+mulhw 5, 4, 5
+lwax 5, 4, tv@tls
+.section .tbss,"awT",@nobits
+tv: .space 4

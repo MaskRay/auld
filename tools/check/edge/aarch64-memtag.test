@@ -1,0 +1,362 @@
+# TRIPLE: aarch64-linux-android
+# PRE: $LD -shared so.o -o so.so
+# LINK: a.o b.o -o %o -shared -z memtag-mode=sync
+# LINK: a.o b.o -o %o -shared -z memtag-mode=async -z memtag-heap -z memtag-stack --android-memtag-note
+# LINK: a.o b.o -o %o -shared -z memtag-mode=none -z memtag-heap --android-memtag-note
+# LINK: a.o b.o -o %o -shared -z memtag-heap -z memtag-stack
+# LINK: b.o a.o -o %o -shared -z memtag-mode=sync
+# LINK: a.o b.o -o %o -shared -z memtag-mode=sync -z pack-relative-relocs
+# LINK: a.o b.o -o %o -shared -z memtag-mode=sync -z pack-relative-relocs -Bsymbolic
+# LINK: a.o b.o -o %o -shared -z memtag-mode=sync -Bsymbolic -z nocombreloc
+# LINK: a.o b.o -o %o -shared -z memtag-mode=sync --pack-dyn-relocs=android+relr
+# LINK: a.o b.o -o %o -shared -z memtag-mode=sync --apply-dynamic-relocs
+# LINK: a.o b.o so.so -o %o -pie -z memtag-mode=sync --dynamic-linker=/ld
+# LINK: a.o b.o so.so -o %o -pie -z memtag-mode=sync --dynamic-linker=/ld -z pack-relative-relocs
+# LINK: a.o b.o so.so -o %o -z memtag-mode=sync --dynamic-linker=/ld
+# LINK: a.o b.o -o %o -z memtag-mode=sync --dynamic-linker=/ld --unresolved-symbols=ignore-all
+# LINK: a.o b.o -o %o -static -z memtag-mode=sync --android-memtag-note --unresolved-symbols=ignore-all
+# XFAIL-LINK: a.o b.o so.so -o %o -z memtag-mode=sync
+# LINK: a.o b.o -o %o -shared -z memtag-mode=sync --gc-sections
+# XFAIL-LINK: a.o b.o -o %o -shared -z memtag-mode=sync --emit-relocs
+# XFAIL-LINK: a.o b.o -o %o -r -z memtag-mode=sync
+# LINK: nomem.o -o %o -shared -z memtag-mode=sync --emit-relocs
+# LINK: nomem.o -o %o -r -z memtag-mode=sync
+# LINK: a.o b.o -o %o -r
+# LINK: a.o b.o -o %o -shared -z memtag-mode=sync -Map=%o.map
+# LINK: a.o b.o -o %o -shared -z memtag-mode=sync -T data-first.lds
+# LINK: a.o b.o -o %o -shared -z memtag-mode=sync -T data-last.lds
+# LINK: a.o b.o -o %o -shared -z memtag-mode=sync -z separate-code -z max-page-size=4096
+# LINK: a.o b.o -o %o -shared -z memtag-mode=sync --fix-cortex-a53-843419
+# LINK: auth.o -o %o -shared -z memtag-mode=sync
+# LINK: auth.o -o %o -shared -z memtag-mode=sync -z pack-relative-relocs
+# LINK: auth.o -o %o -shared -z memtag-mode=sync --apply-dynamic-relocs
+# LINK: autherr.o -o %o -shared -z memtag-mode=sync
+# LINK: got.o -o %o -shared -z memtag-mode=sync
+# LINK: got.o -o %o -shared -z memtag-mode=sync -z pack-relative-relocs
+# LINK: got.o -o %o -shared -z memtag-mode=sync --apply-dynamic-relocs
+# LINK: got.o -o %o -shared
+# LINK: got.o -o %o -z memtag-mode=sync --dynamic-linker=/ld
+# LINK: bad.o -o %o -shared -z memtag-mode=sync
+# LINK: bad.o -o %o -shared -z memtag-mode=sync --error-limit=0
+# LINK: bad.o -o %o -shared -z memtag-mode=sync --noinhibit-exec
+# LINK: bad.o -o %o -shared -z memtag-mode=sync -Map=%o.map
+# LINK: bad.o -o %o -shared -z memtag-mode=sync --noinhibit-exec -Map=%o.map -z pack-relative-relocs
+# LINK: bad.o -o %o -shared -z memtag-mode=sync --noinhibit-exec -T data-first.lds
+# LINK: low.o -o %o -shared -z memtag-mode=sync -T low.lds
+# LINK: many.o -o %o -shared -z memtag-mode=sync
+# LINK: many.o b.o -o %o -shared -z memtag-mode=sync -z pack-relative-relocs
+# LINK: a.o b.o -o %o -pie -z memtag-mode=sync --dynamic-linker=/ld -T nointerp.lds --unresolved-symbols=ignore-all
+# XFAIL-LINK: a.o b.o -o %o -pie -z memtag-mode=sync --unresolved-symbols=ignore-all
+## Tagged data in front of .memtag.globals.dynamic in one output section
+## (NOLOAD only): lld sizes the descriptors when the layout reaches them, the
+## globals in front at their new addresses and those behind at their old.
+# LINK: noload.o -o %o -shared -z memtag-mode=sync --android-memtag-note -T noload.lds -M
+# LINK: noload.o -o %o -shared -z memtag-mode=sync --android-memtag-note -T noload2.lds -M
+#--- nomem.s
+.globl _start
+_start: ret
+.data
+.xword _start
+#--- so.s
+.globl outside, extfn
+.type outside,@object
+.type extfn,@function
+.text
+extfn: ret
+.data
+.p2align 4
+outside: .zero 16
+.size outside, 16
+#--- a.s
+.text
+.globl _start, get
+.type get,@function
+_start:
+get:
+  adrp x0, :got:global
+  ldr x0, [x0, :got_lo12:global]
+  adrp x1, :got:global_untagged
+  ldr x1, [x1, :got_lo12:global_untagged]
+  adrp x2, :got:hidden_attr
+  ldr x2, [x2, :got_lo12:hidden_attr]
+  adrp x3, :got:local
+  ldr x3, [x3, :got_lo12:local]
+  adrp x4, :got:local_untagged
+  ldr x4, [x4, :got_lo12:local_untagged]
+  adrp x5, :got:extern_tagged
+  ldr x5, [x5, :got_lo12:extern_tagged]
+  ret
+.memtag global
+.type global,@object
+.bss
+.globl global
+.p2align 4
+global: .zero 32
+.size global, 32
+.type global_untagged,@object
+.globl global_untagged
+.p2align 2
+global_untagged: .word 0
+.size global_untagged, 4
+.memtag const_global
+.type const_global,@object
+.section .rodata,"a",@progbits
+.globl const_global
+.p2align 4
+const_global: .zero 16
+.size const_global, 16
+.hidden hidden_attr
+.memtag hidden_attr
+.type hidden_attr,@object
+.bss
+.globl hidden_attr
+.p2align 4
+hidden_attr: .zero 16
+.size hidden_attr, 16
+.memtag local
+.type local,@object
+.p2align 4
+local: .zero 16
+.size local, 16
+.type local_untagged,@object
+.p2align 4
+local_untagged: .zero 16
+.size local_untagged, 16
+.memtag big
+.type big,@object
+.p2align 4
+big: .zero 256
+.size big, 256
+.memtag extern_tagged
+.memtag outside
+.memtag extern_untagged_def
+.memtag notype
+.memtag get
+.data
+.p2align 4
+ptrs:
+  .xword global
+  .xword global + 17
+  .xword global + 32
+  .xword global + 48
+  .xword global - 1
+  .xword global_untagged
+  .xword const_global
+  .xword hidden_attr
+  .xword hidden_attr + 15
+  .xword hidden_attr + 16
+  .xword hidden_attr - 8
+  .xword local
+  .xword local + 16
+  .xword local + 0x100000000
+  .xword local_untagged + 16
+  .xword big + 255
+  .xword big + 256
+  .xword extern_tagged
+  .xword extern_tagged + 16
+  .xword outside
+  .xword outside + 32
+  .xword extern_untagged_def
+  .xword extern_untagged_def + 64
+  .xword notype
+  .xword get
+  .byte 0
+  .xword local + 16
+  .xword local
+#--- b.s
+.memtag extern_tagged
+.type extern_tagged,@object
+.bss
+.globl extern_tagged
+.p2align 4
+extern_tagged: .zero 16
+.size extern_tagged, 16
+.type extern_untagged_def,@object
+.globl extern_untagged_def
+.p2align 4
+extern_untagged_def: .zero 16
+.size extern_untagged_def, 16
+.globl notype
+notype: .zero 16
+.data
+.xword global
+.xword extern_tagged + 16
+.xword extern_untagged_def + 16
+#--- data-first.lds
+SECTIONS {
+  . = 0x10000;
+  .data : { *(.data) }
+  .bss : { *(.bss) }
+  .rodata : { *(.rodata) }
+  .memtag.globals.dynamic : { *(.memtag.globals.dynamic) }
+  .text : { *(.text) }
+}
+#--- data-last.lds
+SECTIONS {
+  . = 0x10000;
+  .memtag.globals.dynamic : { *(.memtag.globals.dynamic) }
+  .text : { *(.text) }
+  . = 0x100000000;
+  .rodata : { *(.rodata) }
+  .data : { *(.data) }
+  .bss : { *(.bss) }
+}
+#--- nointerp.lds
+SECTIONS {
+  . = 0x10000;
+  .text : { *(.text) }
+  .data : { *(.data) }
+}
+#--- auth.s
+.globl _start
+_start: ret
+.memtag g
+.type g,@object
+.bss
+.globl g
+.hidden g
+.p2align 4
+g: .zero 16
+.size g, 16
+.memtag l
+.type l,@object
+.p2align 4
+l: .zero 16
+.size l, 16
+.data
+.p2align 3
+  .xword g@AUTH(da,42)
+  .xword (g + 15)@AUTH(da,42)
+  .xword (g + 16)@AUTH(da,42)
+  .xword (g - 16)@AUTH(da,42)
+  .xword l@AUTH(da,42)
+  .xword (l + 16)@AUTH(da,42)
+  .xword _start@AUTH(ia,42)
+#--- autherr.s
+.globl _start
+_start: ret
+.memtag l
+.type l,@object
+.bss
+.p2align 4
+l: .zero 16
+.size l, 16
+.data
+.p2align 3
+  .xword (l + 0x80000001)@AUTH(da,42)
+  .xword (l - 0x80000000)@AUTH(da,42)
+  .xword (l - 0x80000001)@AUTH(da,42)
+#--- got.s
+.globl _start
+_start:
+  adrp x0, :got:g
+  ldr x0, [x0, :got_lo12:g]
+  adrp x0, :got:u
+  ldr x0, [x0, :got_lo12:u]
+  adrp x1, :got:l
+  ldr x1, [x1, :got_lo12:l]
+  adrp x1, :got:z
+  ldr x1, [x1, :got_lo12:z]
+  adrp x0, :got:g
+  ldr x0, [x0, :got_lo12:g]
+  ret
+.memtag g
+.type g,@object
+.bss
+.globl g, u
+.hidden g, u
+.p2align 4
+g: .zero 16
+.size g, 16
+.type u,@object
+u: .zero 16
+.size u, 16
+.memtag l
+.type l,@object
+.p2align 4
+l: .zero 16
+.size l, 16
+.memtag z
+.type z,@object
+.p2align 4
+z: .zero 16
+#--- bad.s
+.globl _start, g1, g2
+_start: ret
+.memtag g1
+.memtag g2
+.memtag l1
+.type g1,@object
+.type g2,@object
+.type l1,@object
+.data
+.p2align 4
+.byte 0
+g1: .zero 16
+.size g1, 16
+.p2align 4
+g2: .zero 12
+.size g2, 12
+.p2align 4
+l1: .zero 0
+.size l1, 0
+.xword g1
+.xword l1
+#--- low.s
+.globl _start
+_start: ret
+.memtag g
+.type g,@object
+.data
+.globl g
+.p2align 4
+g: .zero 16
+.size g, 16
+#--- low.lds
+SECTIONS {
+  .data 0 : { *(.data) }
+  .text 0x10000 : { *(.text) }
+}
+#--- many.s
+.globl _start
+_start: ret
+.bss
+.p2align 4
+.irp i,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19
+.memtag m\i
+.type m\i,@object
+m\i: .zero 16 * (1 + \i)
+.size m\i, 16 * (1 + \i)
+.zero 0x1000 * \i
+.endr
+.data
+.irp i,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19
+.xword m\i + \i
+.endr
+
+#--- noload.s
+.text
+ret
+.macro tagged name
+  .globl \name
+  .memtag \name
+  .type \name, @object
+  .p2align 4
+\name:
+  .zero 16
+  .size \name, 16
+.endm
+.section .data.a,"aw"
+.irp i,0,1,2,3,4,5,6,7,8,9,10,11,12,13
+  tagged a\i
+.endr
+.section .data.pad,"aw"
+.zero 0xD8
+.section .data.b,"aw"
+tagged b
+
+#--- noload.lds
+SECTIONS { . = 0x10000; .text : { *(.text) } . = 0x20000; .data (NOLOAD) : { *(.data.a) *(.memtag.globals.dynamic) *(.data.pad) *(.data.b) } }
+
+#--- noload2.lds
+SECTIONS { . = 0x10000; .text : { *(.text) } . = 0x20000; .data (NOLOAD) : { *(.data.b) *(.data.pad) *(.memtag.globals.dynamic) *(.data.a) } }

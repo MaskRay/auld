@@ -1,0 +1,210 @@
+## Dynamic linking of ARM and Thumb code: PLT (ARM and Thumb entries), GOT,
+## copy relocations, canonical PLT entries, R_ARM_TARGET1/TARGET2, undefined
+## weak references of each branch and PC-relative type, ifuncs, big-endian.
+# TRIPLE: armv7a-linux-gnueabi
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=armv7aeb-linux-gnueabi a.s -o a.be.o
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=armv7aeb-linux-gnueabi so.s -o so.be.o
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=thumbv7m-none-eabi --arm-add-build-attributes tm.s -o tm.o
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=thumbv7m-none-eabi --arm-add-build-attributes so.s -o sotm.o
+# PRE: $LD -shared so.o -o so.so -soname so.so
+# PRE: $LD -shared so.be.o -o so.be.so -soname so.be.so
+# PRE: $LD -shared sotm.o -o sotm.so -soname sotm.so
+# LINK: a.o so.so -o %o
+# LINK: a.o so.so -o %o -pie
+# LINK: a.o so.so -o %o -pie -z pack-relative-relocs
+# LINK: a.o so.so -o %o -pie --pack-dyn-relocs=android
+# LINK: a.o so.so -o %o -shared
+# LINK: a.o so.so -o %o -shared -Bsymbolic -z notext --emit-relocs
+# LINK: a.o so.so -o %o -shared -z rela
+# LINK: a.o so.so -o %o --target1-rel --target2=abs
+# LINK: a.o so.so -o %o -pie --target2=rel -z notext
+# LINK: a.o so.o -o %o -static
+# LINK: a.o so.o -o %o -static -pie
+# LINK: a.be.o so.be.so -o %o -pie --emit-relocs
+# LINK: a.be.o so.be.so -o %o --be8
+# LINK: a.be.o so.be.so -o %o -shared --be8 --strip-all
+# LINK: t.o so.so -o %o -shared
+# LINK: t.o so.so -o %o
+# LINK: tm.o sotm.so -o %o
+# LINK: tm.o sotm.so -o %o -shared
+# LINK: tm.o sotm.o -o %o -static
+# LINK: abs.o so.so -o %o
+# LINK: abs.o so.so -o %o -pie
+# LINK: if.o -o %o
+# LINK: if.o -o %o -pie
+# LINK: if.o so.so -o %o -shared
+# LINK: if.o -o %o --emit-relocs
+## Without build attributes a Thumb BL to ARM code needs a thunk (v4T).
+# XFAIL-LINK: noattr.o so.so -o %o
+
+#--- so.s
+.syntax unified
+.globl extfn, extdata, extthumb
+.type extfn,%function
+extfn: bx lr
+.thumb
+.type extthumb,%function
+extthumb: bx lr
+.data
+.type extdata,%object
+extdata: .word 1
+.size extdata, 4
+
+#--- a.s
+.syntax unified
+.eabi_attribute 6, 10
+.globl _start, def, hid, prot
+.hidden hid
+.protected prot
+.weak uw, uwh
+.hidden uwh
+.arm
+.type _start,%function
+_start:
+  bl extfn
+  bl extthumb
+  b extfn
+  bleq extfn
+  bl def
+  bl tdef
+  blx tdef
+  bl uw
+  bl uwh
+  beq uwh
+  b uw
+  movw r1, :lower16:uwh - .
+  movt r1, :upper16:uwh - .
+  movw r2, :lower16:hid - .
+  movt r2, :upper16:hid - .
+  ldr r0, .Lpool
+  bx lr
+.Lpool:
+  .word extdata(GOT)
+  .word extdata(GOT_PREL)
+  .word def(GOT)
+  .word uw(GOT_PREL)
+  .word hid(GOTOFF)
+  .word _GLOBAL_OFFSET_TABLE_ - .
+  .word data(TARGET2)
+.type def,%function
+def: bx lr
+.type hid,%function
+hid: bx lr
+.type prot,%function
+prot: bx lr
+.thumb
+.type tdef,%function
+tdef:
+  bl extfn
+  blx extfn
+  bl extthumb
+  bl def
+  bl tdef
+  bl uw
+  bl uwh
+  beq.w uwh
+  b.w uwh
+  cbz r0, uwh
+  b uwh
+  movw r0, :lower16:uwh - .
+  movt r0, :upper16:uwh - .
+  bx lr
+.data
+data:
+  .word extdata
+  .word extfn
+  .word def
+  .word tdef
+  .word uw
+  .word uwh
+  .word extdata + 4
+  .word hid - .
+  .word uwh - .
+  .word tdef(TARGET2)
+  .word extthumb
+  .word extfn(TARGET1)
+  .word def(TARGET1)
+  .word hid(TARGET1)
+
+#--- t.s
+.syntax unified
+.eabi_attribute 6, 10
+.thumb
+.globl _start
+.type _start,%function
+_start:
+  bl extfn
+  bl extthumb
+  blx extfn
+  bx lr
+.data
+  .word extfn
+  .word extthumb
+  .word extdata
+
+#--- tm.s
+.syntax unified
+.thumb
+.globl _start
+.type _start,%function
+_start:
+  bl extfn
+  bl extthumb
+  bl lfn
+  bx lr
+.type lfn,%gnu_indirect_function
+lfn: bx lr
+.data
+  .word extfn
+
+#--- if.s
+.syntax unified
+.eabi_attribute 6, 10
+.globl _start, gfn
+.type gfn,%gnu_indirect_function
+gfn: bx lr
+.type lfn,%gnu_indirect_function
+lfn: bx lr
+.type _start,%function
+_start:
+  bl gfn
+  bl lfn
+  b lfn
+  ldr r0, .L
+  bx lr
+.L:
+  .word gfn(GOT_PREL)
+  .word lfn(GOT_PREL)
+.thumb
+.type tfn,%function
+tfn:
+  bl gfn
+  blx lfn
+  bx lr
+.data
+  .word gfn
+  .word lfn
+
+#--- noattr.s
+.syntax unified
+.thumb
+.globl _start
+_start:
+  bl extfn
+  bx lr
+
+#--- abs.s
+.syntax unified
+.eabi_attribute 6, 10
+.globl _start
+_start:
+  movw r0, :lower16:extdata
+  movt r0, :upper16:extdata
+  movw r1, :lower16:extfn
+  movt r1, :upper16:extfn
+  ldr r2, =extdata
+  bx lr
+.thumb
+  movw r0, :lower16:extdata
+  movt r0, :upper16:extdata
+  bx lr

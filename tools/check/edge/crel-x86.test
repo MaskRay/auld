@@ -1,0 +1,421 @@
+# TRIPLE: x86_64
+## SHT_CREL input (llvm-mc -crel) in every output kind, alone and mixed with
+## SHT_RELA; ac.o/bc.o are the CREL builds of a.o/b.o.
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=x86_64 -crel a.s -o ac.o
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=x86_64 -crel b.s -o bc.o
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=x86_64 -crel big.s -o bigc.o
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=x86_64 -crel undefc.s -o undefc.o
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=x86_64 -crel abs.s -o absc.o
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=x86_64 -crel cg.s -o cgc.o
+# PRE: python3 corrupt.py cgc.o bad1.o 80 && python3 corrupt.py cgc.o bad2.o 08 && python3 corrupt.py cgc.o bad3.o 0881
+# PRE: $LD -shared so.o -o so.so
+# PRE: $LD -r ac.o bc.o -o rc.o
+# PRE: $LD -r ac.o b.o -o rmixed.o
+# LINK: ac.o bc.o -o %o
+# LINK: ac.o bc.o absc.o -o %o
+# LINK: ac.o bc.o absc.o -o %o -pie
+# LINK: ac.o bc.o absc.o -o %o --gc-sections --emit-relocs
+# LINK: ac.o bc.o absc.o -o %o -r
+# LINK: ac.o bc.o absc.o -o %o --image-base=0x100000000
+# LINK: ac.o bc.o -o %o --no-relax
+# LINK: ac.o bc.o -o %o -pie
+# LINK: ac.o bc.o -o %o -pie -z pack-relative-relocs
+# LINK: ac.o bc.o -o %o -shared
+# LINK: ac.o bc.o -o %o -shared -Bsymbolic -z now
+# LINK: ac.o bc.o so.so -o %o
+# LINK: ac.o bc.o so.so -o %o -pie
+# LINK: ac.o bc.o -o %o --gc-sections
+# LINK: ac.o bc.o -o %o --gc-sections --print-gc-sections
+# LINK: ac.o bc.o -o %o --gc-sections -pie
+# LINK: ac.o bc.o so.so -o %o --gc-sections -shared
+# LINK: ac.o bc.o -o %o --gc-sections --why-live=kept --why-live=str --why-live=lsda
+# LINK: ac.o bc.o -o %o -e unused --gc-sections --print-gc-sections
+# LINK: ac.o bc.o -o %o -r
+# LINK: bc.o ac.o -o %o -r
+# LINK: ac.o b.o -o %o -r
+# LINK: a.o bc.o -o %o -r
+# LINK: b.o ac.o -o %o -r
+# LINK: ac.o bc.o -o %o -r --gc-sections -e _start
+# LINK: ac.o bc.o -o %o -r -S
+# LINK: ac.o bc.o -o %o -r --discard-all
+# LINK: ac.o bc.o -o %o --emit-relocs
+# LINK: ac.o bc.o -o %o --emit-relocs -pie
+# LINK: ac.o bc.o -o %o --emit-relocs -shared
+# LINK: ac.o bc.o -o %o --emit-relocs --gc-sections
+# LINK: ac.o b.o -o %o --emit-relocs
+# LINK: a.o bc.o -o %o --emit-relocs
+# LINK: a.o bc.o -o %o --emit-relocs --gc-sections -M
+# LINK: ac.o bc.o -o %o --emit-relocs --discard-locals
+# LINK: ac.o bc.o -o %o --emit-relocs -S
+# LINK: ac.o bc.o -o %o --emit-relocs -T emit.lds
+# LINK: ac.o bc.o -o %o -r -T rel.lds
+# LINK: rc.o -o %o
+# LINK: rc.o -o %o -pie --gc-sections
+# LINK: rc.o -o %o --emit-relocs
+# LINK: rmixed.o -o %o -shared
+# LINK: rc.o rmixed.o -o %o -r
+# LINK: ac.o bc.o -o %o -T xref.lds
+# LINK: ac.o bc.o -o %o --image-base=0x100000000
+# LINK: ac.o bc.o -o %o --image-base=0x100000000 -pie
+# LINK: ac.o bc.o -o %o -Ttext=0x90000000 --emit-relocs
+# LINK: ac.o bc.o -o %o -z ifunc-noplt -z notext -pie
+# LINK: ac.o bc.o -o %o -z ifunc-noplt -z notext --emit-relocs
+# LINK: ac.o bc.o -o %o -Map=-
+# LINK: ac.o bc.o -o %o -O2
+# LINK: ac.o bc.o -o %o -O2 --emit-relocs -pie
+# LINK: ac.o b.o -o %o -O2 --emit-relocs
+# LINK: ac.o bc.o -o %o -O2 --gc-sections -shared
+# LINK: bigc.o -o %o
+# LINK: bigc.o -o %o -r
+# LINK: bigc.o -o %o --emit-relocs -pie
+# LINK: bigc.o -o %o --emit-relocs --gc-sections -z nosectionheader
+# LINK: undefc.o -o %o
+# LINK: ac.o bc.o -o %o --icf=none --no-gc-sections -z nosectionheader
+# LINK: cg.o -o %o
+# LINK: cgc.o -o %o
+# LINK: cgc.o -o %o --call-graph-profile-sort=cdsort -M
+# LINK: cg.o -o %o -r
+# LINK: cgc.o -o %o -r
+# LINK: cg.o -o %o --emit-relocs
+# LINK: cgc.o -o %o --emit-relocs --gc-sections
+# LINK: bad1.o -o %o
+# LINK: bad2.o -o %o
+# LINK: bad3.o -o %o
+#--- a.s
+.globl _start, kept, shared_var, ext, weakundef, tls_g, ifn, data
+.weak weakundef
+.text
+_start:
+  .cfi_startproc
+  .cfi_personality 0x9b, DW.ref.personality
+  .cfi_lsda 0x1b, lsda
+  call kept
+  call ext@PLT
+  call local
+  call *ext@GOTPCREL(%rip)
+  jmp *kept@GOTPCREL(%rip)
+  movq kept@GOTPCREL(%rip), %rax
+  movq ext@GOTPCREL(%rip), %rax
+  movq weakundef@GOTPCREL(%rip), %rax
+  movl kept@GOTPCREL+4(%rip), %eax
+  addq kept@GOTPCREL(%rip), %rbx
+  test %rax, kept@GOTPCREL(%rip)
+  cmpq data@GOTPCREL(%rip), %rcx
+  leaq .Lstr+3(%rip), %rdi
+  leaq str2(%rip), %rsi
+  leaq data(%rip), %rdx
+  call ifn
+  movq ifn@GOTPCREL(%rip), %rax
+  # TLS: general dynamic, local dynamic, initial exec, local exec.
+  .byte 0x66
+  leaq tls_g@tlsgd(%rip), %rdi
+  .byte 0x66, 0x66, 0x48
+  call __tls_get_addr@PLT
+  leaq tls_l@tlsld(%rip), %rdi
+  call __tls_get_addr@PLT
+  leaq tls_l@dtpoff(%rax), %rax
+  movq tls_g@gottpoff(%rip), %rax
+  addq tls_l@gottpoff(%rip), %r12
+  movq %fs:0, %rax
+  leaq tls_l@tpoff(%rax), %rax
+  leaq tls_g@tlsdesc(%rip), %rax
+  call *tls_g@tlscall(%rax)
+  ret
+  .cfi_endproc
+
+.section .text.kept,"ax",@progbits
+kept:
+  .cfi_startproc
+  leaq shared_var(%rip), %rax
+  call tramp
+  jmp local
+  .cfi_endproc
+
+.section .text.tramp,"ax",@progbits
+tramp:
+  jmp personality
+
+.section .text.local,"ax",@progbits
+local:
+  .cfi_startproc
+  movq .Ldata8+8(%rip), %rax
+  ret
+  .cfi_endproc
+
+.section .text.unused,"ax",@progbits
+.globl unused
+unused:
+  .cfi_startproc
+  leaq unused_data(%rip), %rax
+  leaq .Lstr_unused(%rip), %rax
+  call ext2@PLT
+  ret
+  .cfi_endproc
+
+.section .text.ifn,"ax",@progbits
+.type ifn, @gnu_indirect_function
+ifn:
+  leaq kept(%rip), %rax
+  ret
+
+.section .gcc_except_table,"a",@progbits
+lsda:
+  .quad kept - .
+  .long local - .
+
+.data
+data:
+  .quad kept
+  .quad data + 16
+  .quad ext
+  .quad weakundef
+  .long .Lstr - .
+  .long 0
+  .quad ifn
+  .quad .Lstr + 5
+  .quad tls_g@dtpoff
+  .quad size_sym@SIZE + 3
+shared_var:
+  .quad shared_var
+.Ldata8:
+  .quad 1, 2, 3
+size_sym:
+  .quad 0
+.size size_sym, 8
+
+.section .data.unused,"aw",@progbits
+unused_data:
+  .quad unused
+  .quad .Lstr_unused + 2
+
+.section .rodata.str1.1,"aMS",@progbits,1
+.Lstr:
+  .asciz "hello world"
+str2:
+  .asciz "world"
+.Lstr_unused:
+  .asciz "never referenced by a live section"
+
+.section .rodata.cst8,"aM",@progbits,8
+  .quad 0x1122334455667788
+
+.section .tdata,"awT",@progbits
+tls_g:
+  .quad 1
+tls_l:
+  .quad 2
+
+.section .init_array,"aw",@init_array
+  .quad kept
+
+.section .data.DW.ref.personality,"awG",@progbits,DW.ref.personality,comdat
+.weak DW.ref.personality
+.hidden DW.ref.personality
+DW.ref.personality:
+  .quad personality
+
+.section .text.personality,"ax",@progbits
+.globl personality
+personality:
+  ret
+
+.section .text.comdat,"axG",@progbits,inl,comdat
+.weak inl
+inl:
+  .cfi_startproc
+  call kept
+  ret
+  .cfi_endproc
+
+.section .debug_info,"",@progbits
+  .quad _start
+  .quad unused
+  .quad inl
+  .long .Ldbgstr
+  .long .debug_abbrev
+  .quad tls_g@dtpoff
+  .quad .text.local + 2
+.section .debug_abbrev,"",@progbits
+  .byte 0
+.section .debug_str,"MS",@progbits,1
+.Ldbgstr:
+  .asciz "dbg"
+.section .debug_ranges,"",@progbits
+  .quad unused
+  .quad inl
+.section .debug_line,"",@progbits
+  .quad unused
+.section .debug_names,"",@progbits
+  .long .debug_info
+  .quad unused
+.section nonalloc,"",@progbits
+  .quad kept + 1
+  .quad unused
+  .long 0
+  .quad .text.kept
+  .quad .text.unused + 4
+
+#--- abs.s
+## What only a position-dependent link accepts.
+.text
+absfn:
+  movq $data, %rax
+  movl $.Labsstr, %eax
+  movabsq $kept+7, %rax
+  ret
+.section .rodata.abs,"a",@progbits
+  .quad kept
+  .long kept
+.section .rodata.str1.1,"aMS",@progbits,1
+  .asciz "world"
+.Labsstr:
+  .asciz "d"
+.section nonalloc,"",@progbits
+  .long data - .
+  .long kept - .
+
+#--- b.s
+.globl ext, ext2, bglob
+.text
+ext:
+  .cfi_startproc
+  call inl
+  call kept@PLT
+  movq bglob@GOTPCREL(%rip), %rax
+  ret
+  .cfi_endproc
+ext2:
+  ret
+
+.section .text.comdat,"axG",@progbits,inl,comdat
+.weak inl
+inl:
+  .cfi_startproc
+  call kept
+  ret
+  .cfi_endproc
+
+.section .data.DW.ref.personality,"awG",@progbits,DW.ref.personality,comdat
+.weak DW.ref.personality
+.hidden DW.ref.personality
+DW.ref.personality:
+  .quad personality
+
+.data
+bglob:
+  .quad ext
+  .quad .Lbstr
+  .quad inl
+
+.section .rodata.str1.1,"aMS",@progbits,1
+  .asciz "world"
+.Lbstr:
+  .asciz "hello world"
+
+.section .debug_info,"",@progbits
+  .quad inl
+  .quad .text.comdat
+  .quad ext
+.section .debug_loc,"",@progbits
+  .quad inl
+.section .debug_line,"",@progbits
+  .quad inl
+
+#--- cg.s
+## .llvm.call-graph-profile: its relocation section is SHT_REL without -crel.
+.globl _start
+.section .text.a,"ax",@progbits
+_start:
+  call fb
+  ret
+.section .text.b,"ax",@progbits
+fb:
+  call fc
+  ret
+.section .text.c,"ax",@progbits
+fc:
+  ret
+.cg_profile _start, fb, 10
+.cg_profile fb, fc, 1000
+.cg_profile fc, _start, 5
+
+#--- corrupt.py
+# corrupt.py IN OUT HEX: the last SHT_CREL section of IN gets the content HEX.
+import struct, sys
+d = bytearray(open(sys.argv[1], "rb").read())
+new = bytes.fromhex(sys.argv[3])
+shoff, = struct.unpack_from("<Q", d, 0x28)
+shnum, = struct.unpack_from("<H", d, 0x3c)
+for i in range(shnum):
+    if struct.unpack_from("<I", d, shoff + 64 * i + 4)[0] == 0x40000014:
+        hdr = shoff + 64 * i
+off, = struct.unpack_from("<Q", d, hdr + 0x18)
+d[off:off + len(new)] = new
+struct.pack_into("<Q", d, hdr + 0x20, len(new))
+open(sys.argv[2], "wb").write(d)
+
+#--- so.s
+.globl __tls_get_addr, soext
+__tls_get_addr:
+soext:
+  ret
+
+#--- big.s
+## More than 256 relocations with large offset, symbol, type and addend
+## deltas: multi-byte CREL fields.
+.globl _start
+_start:
+.rept 300
+  call far
+  movq far@GOTPCREL(%rip), %rax
+  leaq bdata+0x12345678(%rip), %rcx
+.endr
+.section .text.far,"ax",@progbits
+.space 0x30000
+far:
+  ret
+.data
+bdata:
+.rept 300
+  .quad far + 0x7fffffff
+  .quad _start - 0x80000000
+  .long bdata - .
+  .long 0
+  .quad bdata + 0x123456789abcd
+.endr
+.section .debug_info,"",@progbits
+.rept 300
+  .quad far
+  .long .debug_info + 0x100
+.endr
+
+#--- undefc.s
+.globl _start
+_start:
+  call undef1
+  movq undef2@GOTPCREL(%rip), %rax
+  .quad undef3
+.section .debug_info,"",@progbits
+  .quad undef4
+
+#--- emit.lds
+SECTIONS {
+  .text : { *(.text .text.*) }
+  .rodata : { *(.rodata*) }
+  .data : { *(.data .data.*) }
+}
+
+#--- rel.lds
+SECTIONS {
+  .text : { *(.text .text.*) }
+  /DISCARD/ : { *(.debug_ranges) *(.data.unused) }
+}
+
+#--- xref.lds
+SECTIONS {
+  .text : { *(.text .text.*) }
+  .data : { *(.data .data.*) }
+  .rodata : { *(.rodata*) }
+}
+NOCROSSREFS(.text .data)
+NOCROSSREFS_TO(.rodata .text)

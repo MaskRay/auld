@@ -1,0 +1,49 @@
+## A shared object's version errors come after the soname dedupe, among the
+## resolution diagnostics (here --trace lines): a later copy reports nothing.
+# TRIPLE: x86_64
+# PRE: $TOOLS/yaml2obj -DINFO=0 -DVERNEED= -DV1=1 -DV2=1 so.yaml -o good.so
+# PRE: $TOOLS/yaml2obj -DINFO=1 -DVERNEED=0100010001000000040200000000000000000000 -DV1=1 -DV2=1 so.yaml -o badaux.so
+# PRE: $TOOLS/yaml2obj -DINFO=0 -DVERNEED= -DV1=7 -DV2=5 so.yaml -o badidx.so
+# LINK: a.o good.so badaux.so badidx.so -o %o -t
+# LINK: a.o badaux.so good.so b.o -o %o -t
+# LINK: a.o badidx.so b.o good.so -o %o -t
+
+#--- a.s
+.globl _start
+_start:
+  call foo
+
+#--- b.s
+.globl bar
+bar:
+  ret
+
+#--- so.yaml
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2LSB
+  Type:    ET_DYN
+  Machine: EM_X86_64
+Sections:
+  - Name:    .gnu.version
+    Type:    SHT_GNU_versym
+    Flags:   [ SHF_ALLOC ]
+    Entries: [ 0, [[V1]], [[V2]] ]
+  - Name:    .gnu.version_r
+    Type:    SHT_GNU_verneed
+    Flags:   [ SHF_ALLOC ]
+    Info:    [[INFO]]
+    Content: "[[VERNEED]]"
+  - Name:    .dynamic
+    Type:    SHT_DYNAMIC
+    Flags:   [ SHF_ALLOC ]
+    Entries:
+      - Tag:   DT_SONAME
+        Value: 1
+DynamicSymbols:
+  - Name:    foo
+    Binding: STB_GLOBAL
+    Index:   SHN_ABS
+  - Name:    bar
+    Binding: STB_GLOBAL

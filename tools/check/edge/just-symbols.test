@@ -1,0 +1,203 @@
+# A --just-symbols file is created in lld's option loop, so it precedes every
+# queued input in the file list, with group 0: symbol resolution, .symtab
+# order, the inferred machine and the position of its errors follow from that.
+# TRIPLE: x86_64
+# PRE: $LD j1.o -o j1.exe -e a1 && $LD j2.o -o j2.exe -e a1 && $LD jref.o -o jref.exe -e d2 --noinhibit-exec 2>/dev/null
+# PRE: $LD jdyn.o lib.so -o jdyn.exe -e d3 2>/dev/null || $LD -shared lib.o -o lib.so -soname lib.so && $LD jdyn.o lib.so -o jdyn.exe -e d3
+# PRE: $TOOLS/llvm-ar rc lib.a lib.o lib2.o && $TOOLS/llvm-ar rc j.a j1.o
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=aarch64 j1.s -o arm.o && $LD arm.o -o arm.exe -e a1
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=i386 j1.s -o i386.o && $LD i386.o -o i386.exe -e a1
+# PRE: printf 'not an object\n' > junk.txt && head -c 100 j1.exe > cut.exe && head -c 100 m.o > cut.o
+# PRE: cp j1.exe bsd.exe && printf '\011' | dd of=bsd.exe bs=1 seek=7 conv=notrunc 2>/dev/null
+# PRE: printf 'INPUT(m.o)\n' > in.lds && printf 'GROUP(lib.a m.o)\n' > grp.lds
+# PRE: $LD k.o -o k.exe -e a1 && $LD k.o -o ks.exe -e a1 -s && $LD k.o -o kpie.exe -e a1 -pie && $LD k.o -shared -o k.so --version-script=v.ver && $LD k.o -o kr.o -r
+# PRE: for i in $(seq 1 40); do printf '.globl f%s\nf%s: ret\n.section .text.c%s,"axG",@progbits,g%s,comdat\n.weak w%s\nw%s: ret\nloc%s: nop\n' $i $i $i $i $i $i $i > o$i.s; $TOOLS/llvm-mc -filetype=obj -triple=x86_64 o$i.s -o o$i.o || exit 1; done; $TOOLS/llvm-ar rc many.a o?.o o??.o
+# PRE: { printf '.globl _start\n_start:\n'; for i in $(seq 1 40); do printf ' call f%s\n' $i; done; } > big.s && $TOOLS/llvm-mc -filetype=obj -triple=x86_64 big.s -o big.o
+# PRE: cp j1.exe shstr.exe && printf '\377\000' | dd of=shstr.exe bs=1 seek=62 conv=notrunc 2>/dev/null
+# LINK: m.o --just-symbols=j1.exe -z muldefs -o %o
+# LINK: --just-symbols=j1.exe m.o -z muldefs -o %o
+# LINK: m.o --just-symbols=j1.exe -o %o
+# LINK: --just-symbols=j1.exe m.o -o %o
+# LINK: m.o --just-symbols j1.exe -z muldefs -o %o -M
+# LINK: m.o --just-symbols=j1.exe -z muldefs -o %o --cref
+# LINK: m.o --just-symbols=j1.exe --just-symbols=j2.exe -z muldefs -o %o
+# LINK: m.o --just-symbols=j2.exe --just-symbols=j1.exe -z muldefs -o %o
+# LINK: --just-symbols=j2.exe m.o --just-symbols=j1.exe -z muldefs -o %o -y a1 -y e1 -y c1
+# LINK: m.o --just-symbols=j2.exe --just-symbols=j1.exe -o %o
+# LINK: m.o --just-symbols=j1.exe --just-symbols=j1.exe -o %o
+# LINK: m.o --just-symbols=j1.exe --just-symbols=j1.exe -z muldefs -o %o
+# LINK: n.o --just-symbols=j1.exe -o %o
+# LINK: n.o --just-symbols=j1.exe -o %o --emit-relocs
+# LINK: n.o --just-symbols=j1.exe -o %o -pie
+# LINK: n.o --just-symbols=j1.exe -o %o --gc-sections --icf=all -M
+# LINK: n.o --just-symbols=j1.exe m.o --just-symbols=j2.exe -o %o -z muldefs --discard-none
+# LINK: n.o --just-symbols=j1.o -o %o
+# LINK: m.o --just-symbols=j1.o -o %o -z muldefs
+# LINK: m.o n.o --just-symbols=j1.exe -z muldefs -o /dev/null -Map=%o
+# LINK: m.o n.o --just-symbols=j1.exe -z muldefs -o /dev/null -Map=%o --cref
+# LINK: m.o n.o --just-symbols=j1.exe -z muldefs -o x.out --dependency-file=%o
+# LINK: m.o --just-symbols=j1.exe n.o -z muldefs -o %o -t
+# LINK: m.o --just-symbols=j1.exe n.o -z muldefs -o %o --verbose
+# LINK: -r m.o --just-symbols=j1.exe -z muldefs -o %o
+# LINK: -r n.o --just-symbols=j1.exe -o %o
+# LINK: -shared m.o --just-symbols=j1.exe -z muldefs -o %o
+# LINK: --start-group m.o --just-symbols=j1.exe lib.a --end-group -z muldefs -o %o -t
+# LINK: --start-lib m.o --just-symbols=j1.exe --end-lib n.o -o %o -t --why-extract=-
+# LINK: --start-lib m.o --end-lib --just-symbols=j1.exe -o %o -t --why-extract=- -e d1
+# LINK: n.o --start-lib --just-symbols=j1.exe --end-lib -o %o -t --why-extract=-
+# LINK: n.o --whole-archive --just-symbols=j.a -o %o
+# LINK: n.o --whole-archive lib.a --just-symbols=j1.exe -o %o -t
+# LINK: lib.a --just-symbols=jref.exe -o %o -t --why-extract=- --warn-backrefs -e d2
+# LINK: lib.a m.o --just-symbols=jref.exe -o %o -t --why-extract=- --warn-backrefs
+# LINK: --just-symbols=jref.exe lib.a m.o -o %o -t --why-extract=- --warn-backrefs
+# LINK: lib.a u.o --just-symbols=jref.exe -o %o -t --why-extract=- --warn-backrefs -e d2
+# LINK: lib.a --just-symbols=j1.exe u.o -o %o -t --why-extract=- --warn-backrefs -e d1
+# LINK: --just-symbols=j1.exe lib.a --just-symbols=j2.exe u.o lib.a -o %o -t --warn-backrefs -e d1 --print-archive-stats=-
+# LINK: --just-symbols=jdyn.exe n2.o -o %o -e d3
+# LINK: n2.o --just-symbols=jdyn.exe -o %o -e d3 -M
+# LINK: --as-needed lib.so --just-symbols=jdyn.exe n2.o -o %o -e d3
+# LINK: n2.o --as-needed --just-symbols=lib.so -o %o -e l1
+# LINK: n2.o --just-symbols=lib.so lib.so -o %o -e l1
+# LINK: n2.o lib.so --just-symbols=lib.so -o %o -e l1
+# LINK: -Bstatic n2.o --just-symbols=lib.so -o %o -e l1
+# LINK: m.o --just-symbols=arm.exe -o %o
+# LINK: --just-symbols=arm.exe m.o -o %o
+# LINK: m.o --just-symbols=arm.exe -o %o -m elf_x86_64
+# XFAIL-LINK: m.o --just-symbols=i386.exe -o %o
+# XFAIL-LINK: --just-symbols=i386.exe m.o -o %o
+# LINK: m.o --just-symbols=bsd.exe -o %o -z muldefs
+# LINK: n.o --just-symbols=bsd.exe -o %o
+# LINK: m.o --just-symbols=missing.exe -o %o
+# LINK: m.o --just-symbols=missing.exe nofile.o -o %o
+# LINK: nofile.o --just-symbols=missing.exe m.o -o %o
+# LINK: m.o --just-symbols=junk.txt -o %o
+# LINK: nofile.o m.o --just-symbols=junk.txt -o %o
+# LINK: m.o --just-symbols=junk.txt nofile.o -o %o
+# LINK: cut.o m.o --just-symbols=junk.txt -o %o
+# LINK: cut.o m.o --just-symbols=cut.exe -o %o
+# LINK: m.o --just-symbols=cut.exe cut.o nofile.o -o %o
+# LINK: nofile.o --just-symbols=cut.exe cut.o m.o -o %o
+# LINK: m.o --just-symbols=j.a -o %o
+# LINK: n.o --just-symbols=shstr.exe -o %o
+# LINK: --just-symbols=shstr.exe n.o -o %o
+# LINK: m.o --just-symbols=in.lds -o %o
+# LINK: m.o m.o --just-symbols=j1.exe -o %o
+# LINK: in.lds --just-symbols=j1.exe -z muldefs -o %o
+# LINK: --just-symbols=j1.exe -T in.lds -z muldefs -o %o
+# LINK: grp.lds --just-symbols=j1.exe -z muldefs -o %o -t
+# LINK: --format=binary junk.txt --just-symbols=j1.exe --format=default m.o -z muldefs -o %o
+# LINK: m.o --format=binary --just-symbols=j1.exe -z muldefs -o %o
+# LINK: --just-symbols=j1.exe -o %o -e a1
+# LINK: --just-symbols=j1.exe -o %o -e a1 -m elf_x86_64
+# LINK: --just-symbols=missing.exe -o %o
+# LINK: --start-group --just-symbols=j1.exe --start-group m.o -o %o
+# LINK: m.o --just-symbols=j1.exe -z muldefs -o %o --defsym=a1=0x10 --defsym=z1=d1
+# LINK: m.o --just-symbols=j1.exe -z muldefs -o %o --wrap=d1 -u d1 --export-dynamic -shared
+# LINK: m.o --just-symbols=j1.exe -z muldefs -o %o --symbol-ordering-file=in.lds --warn-symbol-ordering
+# LINK: m.o --push-state --whole-archive --as-needed --just-symbols=j1.exe --pop-state lib.a -z muldefs -o %o -t
+## Other kinds of file, with TLS, ifunc, common, weak, hidden and versioned
+## symbols; more object files than queued inputs.
+# LINK: kn.o --just-symbols=k.exe -o %o
+# LINK: kn.o --just-symbols=ks.exe -o %o
+# LINK: kn.o --just-symbols=kpie.exe -o %o
+# LINK: kn.o --just-symbols=k.so -o %o
+# LINK: kn.o --just-symbols=kr.o -o %o
+# LINK: kn.o --just-symbols=k.o -o %o -M
+# LINK: kn.o k.o --just-symbols=k.o -o %o -z muldefs -M
+# LINK: kn.o --just-symbols=k.exe -o %o -shared
+# LINK: kn.o --just-symbols=k.exe -o %o -r
+# LINK: kn.o --just-symbols=k.exe -o %o -y a1 -y tv -y com -y ifn -y wk --cref
+# LINK: big.o --just-symbols=k.exe many.a --just-symbols=kpie.exe --just-symbols=kr.o --just-symbols=k.so -o %o -z muldefs
+# LINK: big.o --just-symbols=k.exe --whole-archive many.a --just-symbols=kpie.exe --just-symbols=kr.o --just-symbols=k.so -o %o -z muldefs -M
+# LINK: big.o --just-symbols=k.exe o?.o o??.o --just-symbols=kpie.exe --just-symbols=kr.o -o %o -z muldefs
+#--- m.s
+.globl _start, a1, b1, c1
+_start: ret
+a1: ret
+b1: ret
+c1: ret
+#--- j1.s
+.globl a1, b1, d1
+a1: ret
+b1: ret
+.Lpad: nop
+j1local: ret
+d1: ret
+#--- j2.s
+.globl a1, e1, d1
+nop
+nop
+a1: ret
+e1: ret
+d1: ret
+j2local: ret
+#--- n.s
+.globl _start
+_start:
+  call d1
+  call a1
+nlocal:
+  .quad b1
+#--- n2.s
+.globl _start
+_start:
+  call d3
+n2local:
+  ret
+#--- jref.s
+.globl d2
+.weak l1
+d2:
+  call l1
+  call l2
+  ret
+#--- jdyn.s
+.globl d3
+d3:
+  call l1@PLT
+  ret
+#--- lib.s
+.globl l1
+l1: ret
+liblocal: ret
+#--- lib2.s
+.globl l2, d1
+l2: ret
+d1: ret
+#--- u.s
+.globl _start
+_start:
+  call l2
+  call l1
+#--- v.ver
+V1 { global: a1; local: *; };
+#--- k.s
+.globl a1, tv, ifn, com2
+.weak wk
+.type ifn,@gnu_indirect_function
+.comm com,8,8
+a1: ret
+wk: ret
+ifn: ret
+hid: ret
+.hidden hid
+.globl hid
+.section .text.g,"axG",@progbits,grp,comdat
+.globl ing
+ing: ret
+.section .tdata,"awT",@progbits
+tv: .quad 1
+.symver a1, a1@@V1, remove
+.data
+com2: .quad und
+.weak und
+#--- kn.s
+.globl _start
+_start:
+  call a1
+  call wk
+  call ifn
+  call ing
+  movq com@GOTPCREL(%rip), %rax
+  movq tv@GOTTPOFF(%rip), %rax
+  call hid

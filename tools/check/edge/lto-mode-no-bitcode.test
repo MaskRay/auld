@@ -1,0 +1,29 @@
+## Options that ask LTO for the index files, the bitcode, the assembly or
+## single modules: lld writes no linked output, and stops before it would
+## report an undefined symbol; -M and -Map print nothing. (lld also creates
+## the empty --thinlto-index-only=, --save-temps resolution and
+## --lto-obj-path= files in every link; this tool does not compare those.)
+# TRIPLE: x86_64
+# LINK: a.o -o %o --thinlto-index-only
+# LINK: a.o -o %o --thinlto-index-only=idx
+# LINK: a.o -o %o --lto-emit-llvm
+# LINK: a.o -o %o --lto-emit-asm
+# LINK: a.o -o %o --plugin-opt=emit-llvm
+# LINK: a.o -o %o --plugin-opt=emit-asm
+# LINK: a.o -o %o --plugin-opt=thinlto-index-only
+# LINK: a.o -o %o --thinlto-single-module=x
+# LINK: u.o -o %o --lto-emit-asm
+# LINK: u.o -o %o --thinlto-index-only -M
+# LINK: a.o -o %o --lto-emit-asm -M --print-archive-stats=-
+# LINK: a.o a.o -o %o --lto-emit-asm
+# LINK: a.o -o %o --save-temps --lto-obj-path=p.o
+# LINK: u.o -o %o --save-temps --lto-obj-path=p.o
+# LINK: a.o -o %o --thinlto-emit-index-files
+
+#--- a.s
+.globl _start
+_start: ret
+
+#--- u.s
+.globl _start
+_start: call undef

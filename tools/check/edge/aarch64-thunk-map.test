@@ -1,0 +1,38 @@
+# Fix list 1, item 4: the map of a thunk link that fails.
+# LINK: call.o abs.o -o %o -pie -M
+# LINK: jump.o abs.o -o %o -pie -M
+# LINK: call.o abs.o -o %o -pie -M --gc-sections
+# LINK: jump.o abs.o -o %o -shared -M
+# LINK: call.o jump.o abs.o -o %o -pie -M --noinhibit-exec
+# LINK: call.o abs.o -o %o -M
+# LINK: undef.o abs.o -o %o -M --section-start=.far=0x40000000
+# LINK: undef.o abs.o -o %o -M -shared -z defs --section-start=.far=0x40000000
+# LINK: undef.o abs.o -o %o -M -pie --section-start=.far=0x40000000 --noinhibit-exec
+# LINK: undef.o abs.o -o %o -M -shared --section-start=.far=0x40000000
+# LINK: undef.o abs.o -o %o -M -shared -z defs --unresolved-symbols=ignore-all --section-start=.far=0x40000000
+# LINK: undef.o abs.o -o %o -M --fix-cortex-a53-843419 --section-start=.far=0x40000000
+#--- call.s
+.text
+.globl _start
+_start:
+    bl big
+#--- jump.s
+.text
+.globl _start2
+_start2:
+    b big
+#--- abs.s
+.global abs
+abs = 0x42
+.global big
+big = 0x1000000000
+#--- undef.s
+.text
+.globl _start
+_start:
+    bl nowhere
+    b nowhere2
+    bl big
+.section .far,"ax"
+    bl _start
+    bl nowhere

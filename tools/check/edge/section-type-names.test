@@ -1,0 +1,38 @@
+## "section type mismatch" names the types as llvm::object::getELFSectionTypeName
+## does: the LLVM, Android and GNU types, and those of the machine.
+# TRIPLE: x86_64
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=aarch64 a.s -o aa.o
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=aarch64 m.asm -o am.o
+# LINK: a.o b.o -o %o
+# LINK: a.o b.o -o %o --noinhibit-exec
+# LINK: a.o c.o -o %o
+# LINK: a.o d.o -o %o
+# LINK: a.o e.o -o %o
+# LINK: aa.o am.o -o %o
+# LINK: aa.o e.o -o %o
+
+#--- a.s
+.globl _start
+_start: ret
+.section .foo,"a",@progbits
+.byte 1
+
+#--- b.s
+.section .foo,"a",@llvm_bb_addr_map
+.byte 1
+
+#--- c.s
+.section .foo,"a",@llvm_sympart
+.byte 1
+
+#--- d.s
+.section .foo,"a",@0x6ffffff4
+.byte 1
+
+#--- e.s
+.section .foo,"a",@unwind
+.byte 1
+
+#--- m.asm
+.section .foo,"a",@0x70000008
+.byte 1

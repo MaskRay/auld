@@ -1,0 +1,38 @@
+--- !ELF
+FileHeader:
+  Class: ELFCLASS64
+  Data: ELFDATA2LSB
+  Type: ET_REL
+  Machine: EM_X86_64
+Sections:
+  - Name: .group
+    Type: SHT_GROUP
+    Link: .symtab
+    Info: sig
+    Members:
+      - SectionOrType: GRP_COMDAT
+      - SectionOrType: .text.a
+  - Name: .group2
+    Type: SHT_GROUP
+    Link: .symtab
+    Info: sig
+    Members:
+      - SectionOrType: GRP_COMDAT
+      - SectionOrType: .text.b
+  - Name: .text.a
+    Type: SHT_PROGBITS
+    Flags: [ SHF_ALLOC, SHF_EXECINSTR, SHF_GROUP ]
+    Content: "90"
+  - Name: .text.b
+    Type: SHT_PROGBITS
+    Flags: [ SHF_ALLOC, SHF_EXECINSTR, SHF_GROUP ]
+    Content: "C3"
+Symbols:
+  - Name: sig
+    Section: .text.a
+  - Name: _start
+    Section: .text.a
+    Binding: STB_GLOBAL
+  - Name: inb
+    Section: .text.b
+    Binding: STB_GLOBAL

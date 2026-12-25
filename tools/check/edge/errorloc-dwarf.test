@@ -1,0 +1,22 @@
+# Fix list 1, item 9: lld's getErrorPlace looks up the source location for
+# every error it places, so a warning about the file's debug info precedes
+# the first such error.
+# TRIPLE: x86_64
+# LINK: a.o -o %o
+# LINK: a.o -o %o --noinhibit-exec
+# LINK: a.o a.o -o %o --noinhibit-exec
+# LINK: a.o -o %o -pie
+# LINK: a.o -o %o --gc-sections --noinhibit-exec -M
+#--- a.s
+.globl _start
+_start:
+  .byte 0x90,0x90,0x90
+  .reloc ., R_X86_64_GOTTPOFF, tls1-4
+  .long 0
+  ret
+.section .tbss,"awT",@nobits
+tls1: .quad 0
+.section .debug_info,"",@progbits
+  .long 12
+  .short 0
+  .fill 10, 1, 0

@@ -1,0 +1,212 @@
+## PowerPC64 dynamic linking: PLT call stubs (TOC restore), the .glink lazy
+## resolver, GOT and TOC-relative references with --toc-optimize and
+## --pcrel-optimize, copy relocations, canonical PLT entries, R_PPC64_TOC,
+## undefined weak references, local entry points, ifuncs (local, global,
+## preemptible), little- and big-endian, -r, --emit-relocs.
+# TRIPLE: powerpc64le-linux-gnu
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=powerpc64-linux-gnu a.s -o a.be.o
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=powerpc64-linux-gnu so.s -o so.be.o
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=powerpc64-linux-gnu if.s -o if.be.o
+# PRE: $LD -shared so.o -o so.so -soname so.so
+# PRE: $LD -shared so.be.o -o so.be.so -soname so.be.so
+# LINK: a.o so.so -o %o
+# LINK: a.o so.so -o %o -pie
+# LINK: a.o so.so -o %o -pie -z pack-relative-relocs
+# LINK: a.o so.so -o %o -shared
+# LINK: a.o so.so -o %o -shared -Bsymbolic --emit-relocs
+# LINK: a.o so.so -o %o -shared -z now --apply-dynamic-relocs -Bsymbolic-functions
+# LINK: a.o so.so -o %o --no-toc-optimize --no-pcrel-optimize
+# LINK: a.o so.so -o %o -pie --no-toc-optimize -z notext
+# LINK: a.o so.o -o %o -static
+# LINK: a.o so.o -o %o -static -pie
+# LINK: a.o so.o -o %o -r
+# LINK: a.o so.o -o %o --emit-relocs --gc-sections
+# LINK: a.be.o so.be.so -o %o
+# LINK: a.be.o so.be.so -o %o -shared --emit-relocs -Bsymbolic
+# LINK: a.be.o so.be.o -o %o -static
+# LINK: a.be.o so.be.o -o %o -r
+# LINK: ro.o so.so -o %o
+# LINK: ro.o so.so -o %o -pie
+# LINK: ro.o so.so -o %o -shared
+# LINK: if.o -o %o
+# LINK: if.o -o %o -pie
+# LINK: if.o so.so -o %o -shared -Bsymbolic
+# LINK: if.o -o %o --emit-relocs --apply-dynamic-relocs -pie
+# LINK: if.be.o -o %o
+# LINK: if.be.o -o %o -shared -Bsymbolic
+## A call through the PLT without a nop to restore r2 into.
+# LINK: nonop.o so.so -o %o
+# LINK: nonop.o so.so -o %o --noinhibit-exec
+# LINK: abs.o -o %o -pie
+# LINK: abs.o -o %o
+
+#--- so.s
+.abiversion 2
+.globl extfn, extdata, extfn2
+.type extfn,@function
+extfn: blr
+.type extfn2,@function
+extfn2: blr
+.data
+.type extdata,@object
+extdata: .quad 1
+.size extdata, 8
+
+#--- a.s
+.abiversion 2
+.globl _start, def, hid, prot
+.hidden hid
+.protected prot
+.weak uw, uwh
+.hidden uwh
+.text
+.type _start,@function
+_start:
+.Lgep:
+  addis 2, 12, .TOC.-.Lgep@ha
+  addi 2, 2, .TOC.-.Lgep@l
+.Llep:
+  .localentry _start, .Llep-.Lgep
+  bl extfn
+  nop
+  bl extfn
+  nop
+  bl extfn2
+  nop
+  bl def
+  nop
+  bl lfn
+  bl uw
+  nop
+  bl uwh
+  nop
+  bl hid
+  bl prot
+  nop
+  bl def+8
+  nop
+  beq 0, extfn
+  nop
+  addis 3, 2, extdata@got@ha
+  ld 3, extdata@got@l(3)
+  addis 3, 2, def@got@ha
+  ld 3, def@got@l(3)
+  addis 3, 2, def@toc@ha
+  addi 3, 3, def@toc@l
+  addis 3, 2, .LC0@toc@ha
+  ld 3, .LC0@toc@l(3)
+  addis 3, 2, .LC1@toc@ha
+  ld 3, .LC1@toc@l(3)
+  addis 3, 2, .LC2@toc@ha
+  ld 3, .LC2@toc@l(3)
+  addi 4, 2, .LC2@toc@l
+  pld 3, extdata@got@pcrel(0), 1
+  pld 3, def@got@pcrel(0), 1
+.Lpcrel:
+  .reloc .Lpcrel-8,R_PPC64_PCREL_OPT,.-(.Lpcrel-8)
+  lwz 3, 4(3)
+  paddi 3, 0, def@pcrel, 1
+  pld 3, uw@got@pcrel(0), 1
+  addis 3, 2, uw@got@ha
+  ld 3, uw@got@l(3)
+  addis 5, 12, .TOC.-.Lgep@ha
+  blr
+
+.type def,@function
+def:
+.Lgep2:
+  addis 2, 12, .TOC.-.Lgep2@ha
+  addi 2, 2, .TOC.-.Lgep2@l
+.Llep2:
+  .localentry def, .Llep2-.Lgep2
+  bl extfn
+  nop
+  blr
+.type hid,@function
+hid: blr
+.type prot,@function
+prot:
+  blr
+.type lfn,@function
+lfn:
+.Lgep3:
+  addis 2, 12, .TOC.-.Lgep3@ha
+  addi 2, 2, .TOC.-.Lgep3@l
+.Llep3:
+  .localentry lfn, .Llep3-.Lgep3
+  blr
+
+.section .toc,"aw",@progbits
+.LC0: .tc def[TC], def
+.LC1: .tc extdata[TC], extdata
+.LC2: .tc hid[TC], hid
+
+.data
+.quad def
+.quad extdata + 8
+.quad extfn
+.quad .TOC.@tocbase
+.quad .TOC.@tocbase + 16
+.quad uw
+.quad uwh
+.quad hid - .
+.long hid - .
+
+#--- ro.s
+.abiversion 2
+.globl _start
+_start:
+  addis 3, 2, extdata@toc@ha
+  addi 3, 3, extdata@toc@l
+  bl extfn
+  nop
+  blr
+.section .rodata,"a"
+.quad extfn
+
+#--- if.s
+.abiversion 2
+.globl _start, gif
+.type gif,@gnu_indirect_function
+.type lif,@gnu_indirect_function
+.type gif2,@gnu_indirect_function
+.globl gif2
+gif: blr
+lif: blr
+gif2: blr
+_start:
+  bl gif
+  nop
+  bl lif
+  nop
+  bl gif2
+  nop
+  addis 3, 2, gif2@toc@ha
+  addi 3, 3, gif2@toc@l
+  addis 3, 2, lif@got@ha
+  ld 3, lif@got@l(3)
+  pld 3, gif@got@pcrel(0), 1
+  blr
+.data
+.quad lif
+.quad gif
+
+#--- nonop.s
+.abiversion 2
+.globl _start
+_start:
+  bl extfn
+  bl extfn
+  nop
+  bl extfn
+  blr
+
+#--- abs.s
+.abiversion 2
+.globl _start
+abs = 0x1234
+_start:
+  bl abs
+  nop
+  b abs
+  blr

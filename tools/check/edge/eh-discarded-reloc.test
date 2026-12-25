@@ -1,0 +1,42 @@
+# Fix list 1, item 5: a relocation of .eh_frame to a discarded COMDAT member.
+# TRIPLE: x86_64
+# LINK: t2.o t.o -o %o
+# LINK: t2.o t.o -o %o --noinhibit-exec
+# LINK: t2.o t.o -o %o --noinhibit-exec --gc-sections
+# LINK: t2.o t.o -o %o --noinhibit-exec --eh-frame-hdr
+# LINK: t2.o t.o -o %o --noinhibit-exec -pie
+# LINK: t2.o t.o -o %o -r
+# LINK: t2.o t.o -o %o --noinhibit-exec --emit-relocs
+#--- t.s
+
+
+
+
+.globl group
+group:
+.section .text.bar1,"aG",@progbits,group,comdat
+
+.section .text.bar2,"ax"
+.globl bar
+bar:
+  .quad .text.bar1
+
+.section .eh_frame,"a",@unwind
+  .quad .text.bar1
+
+.section .debug_foo
+  .quad .text.bar1
+
+.section .gcc_except_table,"a"
+  .quad .text.bar1
+#--- t2.s
+.global bar, _start
+.weak group
+group:
+
+.section .text.foo,"aG",@progbits,group,comdat
+
+.section .text
+_start:
+ .quad .text.foo
+ .quad bar

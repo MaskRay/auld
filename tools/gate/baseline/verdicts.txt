@@ -1,0 +1,1771 @@
+lit/ELF/abs-hidden.s	prefix	0	30875b9aec23	P
+lit/ELF/allow-multiple-definition.s	DIFFERENT	532	93eb2421adcf	IIPPDPP
+lit/ELF/allow-shlib-undefined-weak.s	prefix	0	a7861a838964	PPPP
+lit/ELF/allow-shlib-undefined.s	prefix	0	0aec7d23d2e1	PPPPPPPPPPPPPPPPPPPPP
+lit/ELF/apply-dynamic-relocs.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/archive-as-start-lib.s	prefix	0	30875b9aec23	P
+lit/ELF/archive-fetch.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/archive-no-index.s	prefix	166	ddae650a6d94	PPP
+lit/ELF/archive-thin-missing-member.s	identical	1151	0b902e5448ec	IIII
+lit/ELF/archive.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/as-needed-in-regular.s	prefix	0	639ab3a9a350	PPPPP
+lit/ELF/as-needed-no-reloc.s	prefix	0	a7f1e8818296	PP
+lit/ELF/as-needed-not-in-regular.s	prefix	0	639ab3a9a350	PPPPP
+lit/ELF/as-needed-weak.s	prefix	0	a7f1e8818296	PP
+lit/ELF/assignment-archive.s	prefix	0	06e57f06cc8b	PP
+lit/ELF/auxiliary.s	prefix	50	3b43974d76e7	PPI
+lit/ELF/avoid-empty-program-headers.s	prefix	0	30875b9aec23	P
+lit/ELF/bad-archive.s	identical	426	24527d12133a	II
+lit/ELF/basic-block-sections-and-icf.s	prefix	0	30875b9aec23	P
+lit/ELF/basic-block-sections-delete-fallthru.s	prefix	0	30875b9aec23	P
+lit/ELF/basic-block-sections-pc32reloc.s	prefix	0	30875b9aec23	P
+lit/ELF/basic-freebsd.s	prefix	0	a7f1e8818296	PP
+lit/ELF/basic.s	DIFFERENT	458	dc573ae111d6	PPPIIDIIIII
+lit/ELF/bss-start-common.s	prefix	0	30875b9aec23	P
+lit/ELF/bss.s	prefix	0	30875b9aec23	P
+lit/ELF/bsymbolic-undef.s	prefix	0	30875b9aec23	P
+lit/ELF/bsymbolic.s	prefix	0	89e39f84635a	PPPPPPPPPP
+lit/ELF/build-id.s	prefix	0	887a74a120b9	PPPPPPPPPPPPPPPPPP
+lit/ELF/canonical-plt-pcrel.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/canonical-plt-symbolic.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/cgprofile-bad-clusters.s	prefix	0	30875b9aec23	P
+lit/ELF/cgprofile-err.s	prefix	0	a7f1e8818296	PP
+lit/ELF/cgprofile-icf.s	prefix	0	a7f1e8818296	PP
+lit/ELF/cgprofile-obj.s	prefix	0	a7861a838964	PPPP
+lit/ELF/cgprofile-orderfile.s	prefix	0	a7f1e8818296	PP
+lit/ELF/cgprofile-print.s	prefix	0	30875b9aec23	P
+lit/ELF/cgprofile-rela.test	prefix	0	88be9039a0c4	PPP
+lit/ELF/cgprofile-reproduce.s	prefix	0	a7f1e8818296	PP
+lit/ELF/cgprofile-shared-warn.s	prefix	0	639ab3a9a350	PPPPP
+lit/ELF/cgprofile-txt.s	prefix	62	586034b7d2f1	PPPPI
+lit/ELF/cgprofile-txt2.s	prefix	0	a7f1e8818296	PP
+lit/ELF/cgprofile-warn.s	prefix	0	a7f1e8818296	PP
+lit/ELF/chroot.s	prefix	0	a7f1e8818296	PP
+lit/ELF/color-diagnostics.test	identical	510	d34e22f2edd6	IIIIII
+lit/ELF/combreloc.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/comdat-binding.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/comdat-binding2.s	prefix	0	a7f1e8818296	PP
+lit/ELF/comdat-discarded-error.s	prefix	0	30875b9aec23	P
+lit/ELF/comdat-discarded-gdb-index.s	prefix	0	30875b9aec23	P
+lit/ELF/comdat-discarded-lazy.s	prefix	0	1e6a9df19f56	PPPPPP
+lit/ELF/comdat-discarded-reloc.s	prefix	0	a7f1e8818296	PP
+lit/ELF/comdat-local-signature.s	prefix	0	30875b9aec23	P
+lit/ELF/comdat.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/comment-gc.s	prefix	0	30875b9aec23	P
+lit/ELF/common-gc.s	prefix	0	a7f1e8818296	PP
+lit/ELF/common-gc2.s	prefix	0	a7f1e8818296	PP
+lit/ELF/common-gc3.s	prefix	0	30875b9aec23	P
+lit/ELF/common-page.s	prefix	113	b599ea2035f2	PPPP
+lit/ELF/common-shared.s	prefix	0	639ab3a9a350	PPPPP
+lit/ELF/common.s	prefix	0	30875b9aec23	P
+lit/ELF/compatible-section-types.s	prefix	0	30875b9aec23	P
+lit/ELF/compress-debug-sections-reloc.s	prefix	0	30875b9aec23	P
+lit/ELF/compress-debug-sections-zstd.s	prefix	0	a7f1e8818296	PP
+lit/ELF/compress-debug-sections.s	prefix	66	50bce2d24ccc	PPI
+lit/ELF/compress-sections-special.s	prefix	0	a7f1e8818296	PP
+lit/ELF/compress-sections.s	prefix	500	766eb2c25c5a	PPPPIIIIP
+lit/ELF/compressed-input-alignment.test	prefix	0	a7f1e8818296	PP
+lit/ELF/compressed-input-err.s	prefix	280	643105ef83b3	IIPP
+lit/ELF/conflict-abs.s	prefix	75	2ae9a2efc9ba	PI
+lit/ELF/conflict-debug-variable-file-index.s	DIFFERENT	0	3c01b8834a1a	D
+lit/ELF/conflict-debug-variable.s	DIFFERENT	0	8064c2e828b6	DD
+lit/ELF/conflict-debug-variable2.s	DIFFERENT	0	73317f0ae095	D
+lit/ELF/conflict-variable-linkage-name.s	DIFFERENT	0	2a45f6ec7522	D
+lit/ELF/conflict.s	DIFFERENT	1083	45f4c0721fe5	IIIIID
+lit/ELF/copy-errors.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/copy-in-shared.s	prefix	0	a7f1e8818296	PP
+lit/ELF/copy-rel-abs.s	prefix	0	a7f1e8818296	PP
+lit/ELF/copy-rel-alias.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/copy-rel-corrupted.s	prefix	0	a7f1e8818296	PP
+lit/ELF/copy-rel-large.s	prefix	0	a7f1e8818296	PP
+lit/ELF/copy-rel-tls.s	prefix	0	a7f1e8818296	PP
+lit/ELF/copy-rel-version.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/copy-relocation-zero-addr.s	prefix	0	a7861a838964	PPPP
+lit/ELF/crash-report.test	DIFFERENT	0	c6f7bf43de60	D
+lit/ELF/cref.s	prefix	0	bd1388619941	PPP
+lit/ELF/crel.s	prefix	0	a7f1e8818296	PP
+lit/ELF/ctors_dtors_priority.s	prefix	0	a7861a838964	PPPP
+lit/ELF/dead-reloc-in-nonalloc.s	prefix	396	b5fcc85c414e	PPPPPPPIIIII
+lit/ELF/debug-dead-reloc-icf.s	prefix	0	30875b9aec23	P
+lit/ELF/debug-dead-reloc-relocatable.s	prefix	0	30875b9aec23	P
+lit/ELF/debug-dead-reloc-tls.s	prefix	0	30875b9aec23	P
+lit/ELF/debug-dead-reloc.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/debug-gc.s	prefix	0	30875b9aec23	P
+lit/ELF/debug-line-obj.s	prefix	0	30875b9aec23	P
+lit/ELF/debug-line-str.s	prefix	0	30875b9aec23	P
+lit/ELF/debug-names-bad.s	prefix	0	cf42ecc79c03	PPPPPPPPP
+lit/ELF/debug-names-die-offset-form-flag-present.s	prefix	0	30875b9aec23	P
+lit/ELF/debug-names-different-aug-string.s	prefix	0	30875b9aec23	P
+lit/ELF/debug-names-dwarf64.s	prefix	0	30875b9aec23	P
+lit/ELF/debug-names-missing-parent.s	prefix	0	30875b9aec23	P
+lit/ELF/debug-names-multi-cus.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/debug-names-nonames.s	prefix	0	a7f1e8818296	PP
+lit/ELF/debug-names-parent-idx.s	prefix	0	30875b9aec23	P
+lit/ELF/debug-names-type-units.s	prefix	0	a7f1e8818296	PP
+lit/ELF/debug-names.s	prefix	0	639ab3a9a350	PPPPP
+lit/ELF/debug-relocation-none.test	prefix	0	30875b9aec23	P
+lit/ELF/default-output.s	prefix	36	cf9e88568caa	PI
+lit/ELF/defined-tls_get_addr.s	prefix	0	30875b9aec23	P
+lit/ELF/defsym-dynamic.s	prefix	0	cfc6167fdd57	P
+lit/ELF/defsym-reserved-syms.s	prefix	0	66449c4891e7	PP
+lit/ELF/defsym.s	prefix	0	6071d0f2c540	PPPPPPPPP
+lit/ELF/dependency-file.s	prefix	0	30875b9aec23	P
+lit/ELF/deplibs-colon-prefix.s	identical	158	92943baabf19	I
+lit/ELF/deplibs-corrupt.s	identical	154	328d3be5257d	I
+lit/ELF/deplibs.s	prefix	956	2f004d4c00cc	IPPIPPPP
+lit/ELF/diagnostic-options.test	prefix	161	b51a7f680a27	PP
+lit/ELF/discard-locals.s	prefix	0	a7861a838964	PPPP
+lit/ELF/discard-merge-locals.s	prefix	0	30875b9aec23	P
+lit/ELF/discard-none.s	prefix	0	30875b9aec23	P
+lit/ELF/driver-access.test	prefix	0	a7f1e8818296	PP
+lit/ELF/driver.test	prefix	30325	fb4df6630ae3	IPIIPIIIIPPPIPII
+lit/ELF/dso-undef-extract-lazy.s	prefix	0	a7861a838964	PPPP
+lit/ELF/dso-undef-size.s	prefix	0	a7f1e8818296	PP
+lit/ELF/dso_handle.s	prefix	0	30875b9aec23	P
+lit/ELF/dt_flags.s	prefix	0	a7861a838964	PPPP
+lit/ELF/dt_tags.s	prefix	0	a7f1e8818296	PP
+lit/ELF/duplicated-plt-entry.s	prefix	0	a7f1e8818296	PP
+lit/ELF/duplicated-synthetic-sym.s	identical	198	e1176ee5b684	II
+lit/ELF/dynamic-linker.s	prefix	0	639ab3a9a350	PPPPP
+lit/ELF/dynamic-list-archive.s	prefix	0	30875b9aec23	P
+lit/ELF/dynamic-list-empty.s	prefix	0	30875b9aec23	P
+lit/ELF/dynamic-list-extern.s	prefix	222	1cf6c77116d7	PPPII
+lit/ELF/dynamic-list-glob.s	prefix	0	a7f1e8818296	PP
+lit/ELF/dynamic-list-locals.s	identical	182	096cadb8d5c1	I
+lit/ELF/dynamic-list-preempt-replace-symbol.s	prefix	0	30875b9aec23	P
+lit/ELF/dynamic-list-preempt.s	prefix	0	a7f1e8818296	PP
+lit/ELF/dynamic-list-preempt2.s	prefix	0	a7f1e8818296	PP
+lit/ELF/dynamic-list-unexpected-end.s	identical	162	86a6aabd4a8c	I
+lit/ELF/dynamic-list-weak-archive.s	prefix	0	30875b9aec23	P
+lit/ELF/dynamic-list.s	prefix	0	cf42ecc79c03	PPPPPPPPP
+lit/ELF/dynamic-no-rosegment.s	prefix	0	30875b9aec23	P
+lit/ELF/dynamic-reloc-index.s	prefix	0	a7f1e8818296	PP
+lit/ELF/dynamic-reloc-weak.s	prefix	0	a7f1e8818296	PP
+lit/ELF/dynamic-reloc.s	prefix	0	a7f1e8818296	PP
+lit/ELF/dynamic.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/dynstr-no-rosegment.s	prefix	0	30875b9aec23	P
+lit/ELF/dynsym-no-rosegment.s	prefix	0	30875b9aec23	P
+lit/ELF/dynsym-pie.s	prefix	0	30875b9aec23	P
+lit/ELF/edata-etext.s	prefix	0	358b27a47bb9	PPPPP
+lit/ELF/edata-no-bss.s	prefix	0	30875b9aec23	P
+lit/ELF/eh-frame-begin-end.s	prefix	0	30875b9aec23	P
+lit/ELF/eh-frame-dyn-rel.s	prefix	0	30875b9aec23	P
+lit/ELF/eh-frame-dynrel-offset.s	prefix	0	a7f1e8818296	PP
+lit/ELF/eh-frame-fde-encoding.s	prefix	0	cf42ecc79c03	PPPPPPPPP
+lit/ELF/eh-frame-hdr-abs-fde.s	prefix	0	30875b9aec23	P
+lit/ELF/eh-frame-hdr-augmentation.s	prefix	0	30875b9aec23	P
+lit/ELF/eh-frame-hdr-comdat.s	prefix	0	30875b9aec23	P
+lit/ELF/eh-frame-hdr-icf-fde.s	prefix	0	30875b9aec23	P
+lit/ELF/eh-frame-hdr-icf.s	prefix	0	30875b9aec23	P
+lit/ELF/eh-frame-hdr-no-out2.s	prefix	0	30875b9aec23	P
+lit/ELF/eh-frame-hdr-oscillation.s	prefix	0	0799e4fba8f1	P
+lit/ELF/eh-frame-hdr-sdata8.s	prefix	0	18aba08e2838	PPPPP
+lit/ELF/eh-frame-hdr-zero-range.s	prefix	0	30875b9aec23	P
+lit/ELF/eh-frame-hdr.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/eh-frame-invalid-cie.s	prefix	0	a7861a838964	PPPP
+lit/ELF/eh-frame-invalid-fde-encoding.s	prefix	0	46a7203c5ee4	PPPPPPP
+lit/ELF/eh-frame-marker.s	prefix	0	30875b9aec23	P
+lit/ELF/eh-frame-negative-pcrel-sdata2.s	prefix	0	b1f1ca307bee	P
+lit/ELF/eh-frame-negative-pcrel-sdata4.s	prefix	0	0b2c262a2b16	P
+lit/ELF/eh-frame-negative-pcrel-sdata8.s	prefix	0	85cb1540cbc9	P
+lit/ELF/eh-frame-nonzero-offset-x86.s	prefix	0	2d0a8003e356	PP
+lit/ELF/eh-frame-padding-no-rosegment.s	prefix	0	30875b9aec23	P
+lit/ELF/eh-frame-plt.s	prefix	0	a7f1e8818296	PP
+lit/ELF/eh-frame-relocation.s	prefix	0	a7f1e8818296	PP
+lit/ELF/eh-frame-type.test	prefix	0	a7861a838964	PPPP
+lit/ELF/eh-frame-unordered-r_offset.s	prefix	0	3e405d0dd487	PP
+lit/ELF/ehdr_start.s	prefix	0	a7f1e8818296	PP
+lit/ELF/ehframe-relocation.s	prefix	0	30875b9aec23	P
+lit/ELF/elf-header.s	prefix	0	a7f1e8818296	PP
+lit/ELF/emit-relocs-debug.s	prefix	0	a7f1e8818296	PP
+lit/ELF/emit-relocs-discard-locals.s	prefix	0	a7861a838964	PPPP
+lit/ELF/emit-relocs-eh-frame.s	prefix	0	30875b9aec23	P
+lit/ELF/emit-relocs-gc.s	prefix	0	a7f1e8818296	PP
+lit/ELF/emit-relocs-icf.s	prefix	0	30875b9aec23	P
+lit/ELF/emit-relocs-icf1.s	prefix	0	30875b9aec23	P
+lit/ELF/emit-relocs-icf2.s	prefix	0	30875b9aec23	P
+lit/ELF/emit-relocs-merge.s	prefix	0	30875b9aec23	P
+lit/ELF/emit-relocs-mergeable.s	prefix	0	30875b9aec23	P
+lit/ELF/emit-relocs-mergeable2.s	prefix	0	30875b9aec23	P
+lit/ELF/emit-relocs-synthetic.s	prefix	0	1042122dcf7c	PP
+lit/ELF/emit-relocs.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/empty-archive.s	prefix	0	30875b9aec23	P
+lit/ELF/empty-pack-dyn-relocs.s	prefix	0	30875b9aec23	P
+lit/ELF/empty-pt-load.s	prefix	0	30875b9aec23	P
+lit/ELF/empty-ver.s	prefix	0	30875b9aec23	P
+lit/ELF/empty-ver2.s	prefix	0	30875b9aec23	P
+lit/ELF/end-abs.s	prefix	0	30875b9aec23	P
+lit/ELF/end-dso-defined.s	prefix	0	a7f1e8818296	PP
+lit/ELF/end-preserve.s	prefix	0	30875b9aec23	P
+lit/ELF/end-update.s	prefix	0	30875b9aec23	P
+lit/ELF/end.s	prefix	0	a7f1e8818296	PP
+lit/ELF/entry.s	prefix	41	0ca11ffc6913	PPPPPPPPPPPP
+lit/ELF/error-handling-script-linux.test	prefix	219	b73dfe9a36b7	IIPPPP
+lit/ELF/error-limit-no-newlines.s	identical	358	1f16fa9d98d4	I
+lit/ELF/error-limit.test	identical	3243	abbc78ee7571	IIII
+lit/ELF/exclude-discarded-error.s	prefix	0	30875b9aec23	P
+lit/ELF/exclude-discarded-error2.s	prefix	0	30875b9aec23	P
+lit/ELF/exclude-libs-undef.s	prefix	0	30875b9aec23	P
+lit/ELF/exclude-libs-versym.s	prefix	0	a7f1e8818296	PP
+lit/ELF/exclude.s	prefix	0	a7f1e8818296	PP
+lit/ELF/executable-undefined-ignoreall.s	prefix	0	a7f1e8818296	PP
+lit/ELF/executable-undefined-protected-ignoreall.s	prefix	0	30875b9aec23	P
+lit/ELF/export-dynamic-symbol.s	prefix	0	d32f98d38384	PPPPPPPPPPPPPPPP
+lit/ELF/export-symbols.s	prefix	0	561e23797da9	PPPPP
+lit/ELF/file-access.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/fill-trap.s	prefix	0	35b94095285b	PPPPPPPPP
+lit/ELF/filter.s	prefix	50	cce74ddafa7d	PPPI
+lit/ELF/format-binary.test	prefix	93	ab390f0230d2	PPPIP
+lit/ELF/gc-absolute.s	prefix	0	30875b9aec23	P
+lit/ELF/gc-collect-undefined.s	prefix	0	30875b9aec23	P
+lit/ELF/gc-merge-local-sym.s	prefix	0	30875b9aec23	P
+lit/ELF/gc-sections-alloc.s	prefix	0	30875b9aec23	P
+lit/ELF/gc-sections-eh.s	prefix	0	a7f1e8818296	PP
+lit/ELF/gc-sections-group-debug.s	prefix	0	30875b9aec23	P
+lit/ELF/gc-sections-group.s	prefix	0	cf42ecc79c03	PPPPPPPPP
+lit/ELF/gc-sections-keep-shared-start.s	prefix	0	30875b9aec23	P
+lit/ELF/gc-sections-linker-defined-symbol.s	prefix	0	30875b9aec23	P
+lit/ELF/gc-sections-linkorder-err.s	prefix	0	30875b9aec23	P
+lit/ELF/gc-sections-linkorder.s	prefix	0	30875b9aec23	P
+lit/ELF/gc-sections-linkorder2.s	prefix	0	30875b9aec23	P
+lit/ELF/gc-sections-local-sym.s	prefix	0	30875b9aec23	P
+lit/ELF/gc-sections-lsda.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/gc-sections-merge-addend.s	prefix	0	30875b9aec23	P
+lit/ELF/gc-sections-merge.s	prefix	0	a7f1e8818296	PP
+lit/ELF/gc-sections-metadata-startstop.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/gc-sections-no-undef-error.s	prefix	0	a7f1e8818296	PP
+lit/ELF/gc-sections-non-alloc-to-merge.s	prefix	0	30875b9aec23	P
+lit/ELF/gc-sections-print.s	prefix	0	639ab3a9a350	PPPPP
+lit/ELF/gc-sections-protected.s	prefix	0	30875b9aec23	P
+lit/ELF/gc-sections-retain.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/gc-sections-shared.s	prefix	0	639ab3a9a350	PPPPP
+lit/ELF/gc-sections-startstop-hint.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/gc-sections-startstop.s	prefix	0	a7861a838964	PPPP
+lit/ELF/gc-sections-string.s	prefix	0	30875b9aec23	P
+lit/ELF/gc-sections-strip-debug.s	prefix	0	30875b9aec23	P
+lit/ELF/gc-sections-synthetic.s	prefix	0	a7f1e8818296	PP
+lit/ELF/gc-sections-tls.s	prefix	0	a7f1e8818296	PP
+lit/ELF/gc-sections-undefined.s	prefix	0	30875b9aec23	P
+lit/ELF/gc-sections-weak.s	prefix	0	30875b9aec23	P
+lit/ELF/gc-sections-with-provide.s	prefix	0	77098bb44acb	PP
+lit/ELF/gc-sections.s	prefix	0	639ab3a9a350	PPPPP
+lit/ELF/gdb-index-base-addr.s	prefix	0	30875b9aec23	P
+lit/ELF/gdb-index-dwarf5-low-high.s	prefix	0	30875b9aec23	P
+lit/ELF/gdb-index-dwarf5-type-unit.s	prefix	0	a7f1e8818296	PP
+lit/ELF/gdb-index-empty.s	prefix	0	30875b9aec23	P
+lit/ELF/gdb-index-gc-sections.s	prefix	0	30875b9aec23	P
+lit/ELF/gdb-index-icf.s	prefix	0	30875b9aec23	P
+lit/ELF/gdb-index-invalid-pubnames.s	prefix	0	30875b9aec23	P
+lit/ELF/gdb-index-invalid-ranges.s	prefix	0	a7f1e8818296	PP
+lit/ELF/gdb-index-invalid-section-index.yaml	prefix	0	30875b9aec23	P
+lit/ELF/gdb-index-loclists.s	prefix	0	30875b9aec23	P
+lit/ELF/gdb-index-multiple-cu-2.s	prefix	0	30875b9aec23	P
+lit/ELF/gdb-index-multiple-cu.s	prefix	0	30875b9aec23	P
+lit/ELF/gdb-index-no-debug.s	prefix	0	30875b9aec23	P
+lit/ELF/gdb-index-noranges.s	prefix	0	30875b9aec23	P
+lit/ELF/gdb-index-parse-fail.s	prefix	0	30875b9aec23	P
+lit/ELF/gdb-index-ranges-discarded.s	prefix	0	30875b9aec23	P
+lit/ELF/gdb-index-ranges.s	prefix	0	30875b9aec23	P
+lit/ELF/gdb-index-rng-lists.s	prefix	0	30875b9aec23	P
+lit/ELF/gdb-index-tls.s	prefix	0	30875b9aec23	P
+lit/ELF/gdb-index.s	prefix	0	639ab3a9a350	PPPPP
+lit/ELF/global-offset-table-position-redef-err.s	identical	191	82ab6e8cf96b	I
+lit/ELF/global-offset-table-position.s	prefix	0	30875b9aec23	P
+lit/ELF/global_offset_table.s	prefix	0	30875b9aec23	P
+lit/ELF/global_offset_table_shared.s	prefix	0	30875b9aec23	P
+lit/ELF/gnu-build-attributes.s	prefix	0	30875b9aec23	P
+lit/ELF/gnu-hash-table-copy.s	prefix	0	a7f1e8818296	PP
+lit/ELF/gnu-hash-table-many.s	prefix	0	30875b9aec23	P
+lit/ELF/gnu-hash-table-rwsegment.s	prefix	0	30875b9aec23	P
+lit/ELF/gnu-ifunc-canon.s	prefix	0	ef8c662bb391	PPPPPPPPPPPPP
+lit/ELF/gnu-ifunc-dso.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/gnu-ifunc-dyntags.s	prefix	0	30875b9aec23	P
+lit/ELF/gnu-ifunc-empty.s	prefix	0	30875b9aec23	P
+lit/ELF/gnu-ifunc-nonpreemptible.s	prefix	0	a7861a838964	PPPP
+lit/ELF/gnu-ifunc-noplt.s	prefix	134	747a581dc107	PIIP
+lit/ELF/gnu-ifunc-nosym.s	prefix	0	30875b9aec23	P
+lit/ELF/gnu-ifunc-plt.s	prefix	0	a7861a838964	PPPP
+lit/ELF/gnu-ifunc-shared.s	prefix	0	30875b9aec23	P
+lit/ELF/gnu-property-align.s	prefix	0	30875b9aec23	P
+lit/ELF/gnu-unique.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/gnustack.s	prefix	336	a86807a3dc96	PPPPIIPP
+lit/ELF/got.s	prefix	0	a7f1e8818296	PP
+lit/ELF/help.s	identical	29160	a0686304f5af	I
+lit/ELF/hidden-shared-err.s	prefix	0	639ab3a9a350	PPPPP
+lit/ELF/hidden-vis-shared.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/icf-keep-unique.s	prefix	0	a7f1e8818296	PP
+lit/ELF/icf-many-sections.s	prefix	0	30875b9aec23	P
+lit/ELF/icf-merge.s	prefix	0	1e6a9df19f56	PPPPPP
+lit/ELF/icf-merged-sections.s	prefix	0	30875b9aec23	P
+lit/ELF/icf-none.s	prefix	0	30875b9aec23	P
+lit/ELF/icf-preemptible.s	prefix	0	a7f1e8818296	PP
+lit/ELF/icf-reference-graph.s	prefix	0	a7861a838964	PPPP
+lit/ELF/icf-safe.s	prefix	392	b4df1fa058ae	PPPPPPPPPP
+lit/ELF/icf-section.s	prefix	0	1e6a9df19f56	PPPPPP
+lit/ELF/icf-symbol-type.s	prefix	0	30875b9aec23	P
+lit/ELF/icf8.s	prefix	0	30875b9aec23	P
+lit/ELF/ignore-plugin.test	identical	30	c6f7bf43de60	I
+lit/ELF/image-base.s	prefix	133	55058ffc0129	PPPP
+lit/ELF/incompatible-ar-first.s	identical	224	4c1a873e22e5	II
+lit/ELF/incompatible-section-flags.s	prefix	0	30875b9aec23	P
+lit/ELF/incompatible-section-types2.s	prefix	0	30875b9aec23	P
+lit/ELF/init-fini-progbits.s	prefix	0	30875b9aec23	P
+lit/ELF/init-fini.s	prefix	0	e432c31c78b9	PPPPPPPP
+lit/ELF/init_fini_priority.s	prefix	0	30875b9aec23	P
+lit/ELF/input-section-flags-diag1.test	prefix	0	1643c0e6964b	P
+lit/ELF/input-section-flags-diag2.test	prefix	0	9c2129fea985	P
+lit/ELF/input-section-flags-diag3.test	prefix	0	5090bf6e7dd8	P
+lit/ELF/input-section-flags-keep.s	prefix	0	c1648b9863fb	P
+lit/ELF/input-section-flags.s	prefix	0	e7c3f0599094	PPPP
+lit/ELF/interconnected-lazy.s	prefix	691	863cbf3defe0	P
+lit/ELF/invalid-cie-length.s	prefix	0	30875b9aec23	P
+lit/ELF/invalid-cie-length2.s	prefix	0	30875b9aec23	P
+lit/ELF/invalid-cie-length3.s	prefix	0	30875b9aec23	P
+lit/ELF/invalid-cie-length4.s	prefix	0	30875b9aec23	P
+lit/ELF/invalid-cie-length5.s	prefix	0	30875b9aec23	P
+lit/ELF/invalid-cie-reference.s	prefix	0	30875b9aec23	P
+lit/ELF/invalid-dynamic-list.test	identical	1054	5002d6e97098	IIIIIII
+lit/ELF/invalid-fde-rel.s	prefix	0	30875b9aec23	P
+lit/ELF/invalid-local-symbol-in-dso.s	identical	256	387b4fbc3546	II
+lit/ELF/invalid/addrsig-symbol-index.test	prefix	0	30875b9aec23	P
+lit/ELF/invalid/bad-reloc-target.test	prefix	309	b9303cf29e78	IIP
+lit/ELF/invalid/broken-relaxation-x64.test	prefix	0	a7861a838964	PPPP
+lit/ELF/invalid/comdat-broken.test	identical	246	fb001c85d85c	II
+lit/ELF/invalid/common-symbol-alignment.test	identical	331	7a36b4e093d2	II
+lit/ELF/invalid/data-encoding.test	identical	162	adec024a0566	I
+lit/ELF/invalid/dynamic-section-broken.test	identical	385	13b728a67f16	II
+lit/ELF/invalid/eh-frame-hdr-no-out.s	prefix	0	30875b9aec23	P
+lit/ELF/invalid/ehframe-broken-relocation.test	prefix	0	a7f1e8818296	PP
+lit/ELF/invalid/entsize.yaml	prefix	0	30875b9aec23	P
+lit/ELF/invalid/executable.s	prefix	103	594023659234	PI
+lit/ELF/invalid/invalid-binding.test	identical	132	476d9453627a	I
+lit/ELF/invalid/invalid-e_shnum.test	prefix	0	30875b9aec23	P
+lit/ELF/invalid/invalid-elf.test	identical	123	75588031dcd0	I
+lit/ELF/invalid/invalid-file-class.test	identical	319	db31b81b8d01	II
+lit/ELF/invalid/invalid-relocation-x64.test	prefix	0	30875b9aec23	P
+lit/ELF/invalid/invalid-soname.test	identical	121	a7e42c9e6b58	I
+lit/ELF/invalid/linkorder-invalid-sec.test	identical	139	1979a277cb45	I
+lit/ELF/invalid/merge-invalid-size.s	identical	169	40579210395c	I
+lit/ELF/invalid/merge-writable.s	prefix	284	7ba54dc9429a	IP
+lit/ELF/invalid/merge-zero-size.test	prefix	0	30875b9aec23	P
+lit/ELF/invalid/multiple-relocations-sections.test	identical	197	10fc72037c7a	I
+lit/ELF/invalid/non-terminated-string.test	prefix	0	30875b9aec23	P
+lit/ELF/invalid/section-alignment.test	prefix	270	c4d4c9b11356	IP
+lit/ELF/invalid/section-alignment2.s	prefix	280	39af6754967b	IP
+lit/ELF/invalid/sht-group-merge.test	prefix	0	30875b9aec23	P
+lit/ELF/invalid/sht-group-wrong-section.test	identical	152	e07bfe775e6b	I
+lit/ELF/invalid/sht-group.test	identical	107	11890f6d4dd7	I
+lit/ELF/invalid/symbol-name.test	prefix	236	543734f8df69	IP
+lit/ELF/invalid/symtab-sh-info-dup.test	prefix	956	4c2fd9a52a1b	IP
+lit/ELF/invalid/symtab-sh-info.s	identical	394	8960b67b5bd6	III
+lit/ELF/invalid/symtab-symbols.test	prefix	0	30875b9aec23	P
+lit/ELF/invalid/tls-symbol.s	prefix	0	30875b9aec23	P
+lit/ELF/invalid/undefined-local-symbol-in-dso.test	identical	185	a7e6ef245c87	I
+lit/ELF/invalid/verdef-no-symtab.test	identical	69	3ef2c5909318	I
+lit/ELF/invalid/verneed-shared.test	prefix	580	d7ca3263851d	IPIII
+lit/ELF/invalid/x86-64-tlsdesc-gd.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/just-symbols-cref.s	prefix	329	114f62cf8144	PP
+lit/ELF/just-symbols.s	prefix	0	a7f1e8818296	PP
+lit/ELF/keep-data-section-prefix.s	prefix	0	2c2c45457701	PPPPPPP
+lit/ELF/lazy-arch-conflict.s	identical	188	f018aabb70b9	I
+lit/ELF/lazy-undef.s	prefix	0	0799e4fba8f1	P
+lit/ELF/libsearch.s	prefix	166	d770dcea0534	PIPPIPPPPPPPPIPPPPPPPPPPI
+lit/ELF/linkerscript/absolute-expr.test	prefix	0	5a1d955d67e2	P
+lit/ELF/linkerscript/absolute.s	prefix	0	f5a26c250f96	PP
+lit/ELF/linkerscript/absolute2.s	prefix	0	bb680c44bbdf	PP
+lit/ELF/linkerscript/addr-zero.test	prefix	0	15b4df2251bf	PP
+lit/ELF/linkerscript/addr.test	prefix	0	f64ced2ef618	PPP
+lit/ELF/linkerscript/address-expr-symbols.s	prefix	0	17f94ee36230	PPPP
+lit/ELF/linkerscript/align-empty.test	prefix	0	8b7d3d227a2e	P
+lit/ELF/linkerscript/align-r.test	prefix	0	e9edce207893	P
+lit/ELF/linkerscript/align-section-offset.test	prefix	0	7eae1d22c58a	P
+lit/ELF/linkerscript/align-section.test	prefix	0	2f91676ec315	PP
+lit/ELF/linkerscript/align1.test	prefix	0	1508d626ec2d	PPPPP
+lit/ELF/linkerscript/align2.test	prefix	0	4b832d70868a	P
+lit/ELF/linkerscript/align3.test	prefix	0	92e206afe403	P
+lit/ELF/linkerscript/align4.test	prefix	0	bf3ded7d23e1	P
+lit/ELF/linkerscript/align5.test	prefix	0	2c0504cd92aa	P
+lit/ELF/linkerscript/alignof.test	prefix	0	2cd11d0595f8	PP
+lit/ELF/linkerscript/alternate-sections.s	prefix	0	72a5ee4d2023	P
+lit/ELF/linkerscript/assert.s	prefix	0	414142bdaf82	PPPPPPPP
+lit/ELF/linkerscript/at-addr.s	prefix	0	ddbe8d771701	P
+lit/ELF/linkerscript/at.s	prefix	0	b3bdc42f06ae	P
+lit/ELF/linkerscript/at2.test	prefix	0	e8c5ecb61d92	P
+lit/ELF/linkerscript/at3.test	prefix	0	ebfd219b6a33	P
+lit/ELF/linkerscript/at5.test	prefix	0	e70eddbcb369	P
+lit/ELF/linkerscript/at6.test	prefix	0	97af559f5480	P
+lit/ELF/linkerscript/at7.test	prefix	0	1e1e3e90fcef	P
+lit/ELF/linkerscript/at8.test	prefix	0	15a5f0fd3fd6	P
+lit/ELF/linkerscript/broken-memory-declaration.s	prefix	0	d9bfe876d980	PPP
+lit/ELF/linkerscript/bss-fill.test	prefix	0	9ec5014743db	P
+lit/ELF/linkerscript/comdat-gc.s	prefix	0	bfc80c5ca783	P
+lit/ELF/linkerscript/common-assign.s	prefix	0	5dbc687a2857	P
+lit/ELF/linkerscript/common-exclude.s	prefix	0	ef416fddb8fd	P
+lit/ELF/linkerscript/common-filespec.test	prefix	0	802db62dac96	P
+lit/ELF/linkerscript/common.s	prefix	0	758055e9b813	PP
+lit/ELF/linkerscript/compress-debug-sections-custom.s	prefix	0	64af36ffa057	P
+lit/ELF/linkerscript/compress-debug-sections.s	prefix	0	eff3d98a9426	PP
+lit/ELF/linkerscript/compress-sections.s	prefix	0	11328cc8941b	PP
+lit/ELF/linkerscript/constructor.test	prefix	0	69e7ddfb0788	P
+lit/ELF/linkerscript/copy-rel-symbol-value-err.s	prefix	0	ac78bbaeab83	PP
+lit/ELF/linkerscript/copy-rel-symbol-value.s	prefix	0	0b40097cc68b	PP
+lit/ELF/linkerscript/custom-section-type.s	prefix	0	643b006eeba1	PPPPPPP
+lit/ELF/linkerscript/data-commands-gc.s	prefix	0	ceb4b101d117	P
+lit/ELF/linkerscript/data-commands2.test	prefix	0	a8f1ef636213	P
+lit/ELF/linkerscript/data-segment-relro.test	prefix	0	eb74edc58b96	PPPP
+lit/ELF/linkerscript/default-script.s	prefix	53	39b466c6dedd	PPPPPI
+lit/ELF/linkerscript/defined.test	prefix	0	cfc6167fdd57	P
+lit/ELF/linkerscript/defsym.s	prefix	0	d553ca16650c	PP
+lit/ELF/linkerscript/diag.test	prefix	79	13106b17ac35	PIPPP
+lit/ELF/linkerscript/discard-eh-frame.s	prefix	0	837c6eef4f6f	PPP
+lit/ELF/linkerscript/discard-gnu-hash.s	prefix	0	3ab041506833	PPP
+lit/ELF/linkerscript/discard-gnu-version.s	prefix	0	c199202a0667	PPPPPP
+lit/ELF/linkerscript/discard-linkorder.s	prefix	0	0cac6d2295d6	P
+lit/ELF/linkerscript/discard-phdr.s	prefix	0	7a8317f5bea3	P
+lit/ELF/linkerscript/discard-plt.s	prefix	0	44321bf6be64	P
+lit/ELF/linkerscript/discard-print-gc.s	prefix	0	413f4ce31dd3	PPP
+lit/ELF/linkerscript/discard-section-err.s	prefix	0	c23476c1f363	PPPPP
+lit/ELF/linkerscript/discard-section.s	prefix	0	353ad24a6eb8	PPPP
+lit/ELF/linkerscript/dot-is-not-abs.s	prefix	0	2c277a2b2d9f	P
+lit/ELF/linkerscript/double-bss.test	prefix	0	6953deeeb4a7	P
+lit/ELF/linkerscript/dynamic-sym.s	prefix	0	ccee311e77eb	P
+lit/ELF/linkerscript/dynamic.s	prefix	0	7a3d464dbc3d	PP
+lit/ELF/linkerscript/early-assign-symbol.s	prefix	0	e2e0619d6b8d	PPPP
+lit/ELF/linkerscript/edata-etext.s	prefix	0	61bda51ad924	P
+lit/ELF/linkerscript/eh-frame-emit-relocs.s	prefix	0	bafe8586d5f2	P
+lit/ELF/linkerscript/eh-frame-hdr.s	prefix	0	073285f1f6b4	P
+lit/ELF/linkerscript/eh-frame-merge.s	prefix	0	5c5c2f11b5ca	P
+lit/ELF/linkerscript/eh-frame-reloc-out-of-range.test	prefix	0	4e3700d0f2dd	P
+lit/ELF/linkerscript/eh-frame.s	prefix	0	1fb4cff67cb6	P
+lit/ELF/linkerscript/ehdr_start.s	prefix	0	044b537ffe24	P
+lit/ELF/linkerscript/emit-reloc-section-names.s	prefix	0	3edf182cd636	PP
+lit/ELF/linkerscript/emit-reloc.s	prefix	0	ad6b40123c9a	PP
+lit/ELF/linkerscript/emit-relocs-discard.s	prefix	0	93a9bba51bc7	P
+lit/ELF/linkerscript/emit-relocs-ehframe-discard.s	prefix	0	a87e0a29ac80	P
+lit/ELF/linkerscript/emit-relocs-multiple.s	prefix	0	d3414c185290	PP
+lit/ELF/linkerscript/emit-relocs-rela-dyn.s	prefix	0	d5335b265016	P
+lit/ELF/linkerscript/empty-load.s	prefix	0	39f26842ab66	P
+lit/ELF/linkerscript/empty-preinit-array-start-stop.test	prefix	0	dbe6a8084d60	PP
+lit/ELF/linkerscript/empty-relaplt-dyntags.test	prefix	0	c840044aa94f	P
+lit/ELF/linkerscript/empty-section-size.test	prefix	0	3f85f4651991	P
+lit/ELF/linkerscript/empty-section-start-stop.test	prefix	0	5411b16ae3e1	P
+lit/ELF/linkerscript/empty-sections-expressions.s	prefix	0	3bab315c3cac	PP
+lit/ELF/linkerscript/empty-sections-expressions.test	prefix	0	3d9a4742f674	P
+lit/ELF/linkerscript/empty-synthetic-removed-flags.s	prefix	0	f3ac70b9539a	PP
+lit/ELF/linkerscript/empty-tls.test	prefix	0	70b4b9b62bae	P
+lit/ELF/linkerscript/enable-non-contiguous-regions.test	prefix	0	f9d03ef5d0c2	PPPPPPPPPPP
+lit/ELF/linkerscript/end-overflow-check.test	prefix	0	5c89f46b549c	PP
+lit/ELF/linkerscript/entry.s	prefix	0	85ce7079a3ac	PPPPP
+lit/ELF/linkerscript/exclude-multiple.s	prefix	0	a8414c704d4c	PPP
+lit/ELF/linkerscript/excludefile.s	prefix	0	000d4c502642	PP
+lit/ELF/linkerscript/extend-pt-load1.test	prefix	0	6c1e42b7b0c1	P
+lit/ELF/linkerscript/extend-pt-load2.test	prefix	0	c66ef854e477	P
+lit/ELF/linkerscript/extend-pt-load3.test	prefix	0	7eb2e629bb85	P
+lit/ELF/linkerscript/filename-spec.s	prefix	0	a21f88ab5072	PPPPPPPPPPPP
+lit/ELF/linkerscript/fill-exec-sections.s	prefix	0	44fa56eabc94	PPPPP
+lit/ELF/linkerscript/fill.test	prefix	0	24fccd6490a6	PP
+lit/ELF/linkerscript/group.s	prefix	747	156916e88730	IPIPPPIIIII
+lit/ELF/linkerscript/header-addr.test	prefix	0	6be07ea97eb1	PP
+lit/ELF/linkerscript/header-alloc.test	prefix	0	137e7b72b699	PPPP
+lit/ELF/linkerscript/huge-temporary-file.s	prefix	0	248996681e74	P
+lit/ELF/linkerscript/icf-output-sections.s	prefix	0	f9a0aeed87ce	PPP
+lit/ELF/linkerscript/icf.s	prefix	0	633066cbd357	P
+lit/ELF/linkerscript/image-base.s	prefix	0	719548cf3043	PP
+lit/ELF/linkerscript/implicit-program-header.test	prefix	0	56690add5753	P
+lit/ELF/linkerscript/include-cycle.s	prefix	204	e989206e8cca	IIP
+lit/ELF/linkerscript/include-mid-construct.s	prefix	0	2481db92f940	P
+lit/ELF/linkerscript/info-section-type.s	prefix	0	95dc4afbdc5f	PPPPPPP
+lit/ELF/linkerscript/input-archive.s	prefix	0	eec5eb07b0a9	P
+lit/ELF/linkerscript/input-order.s	prefix	0	d25f6f9d5f4d	PP
+lit/ELF/linkerscript/input-relative.s	prefix	62	77dace5bfbc9	PPPPIP
+lit/ELF/linkerscript/input-sec-dup.s	prefix	0	6f9f801ea981	P
+lit/ELF/linkerscript/insert-after.test	prefix	0	8b607f0c5e1c	PP
+lit/ELF/linkerscript/insert-before.test	prefix	0	167023541969	PP
+lit/ELF/linkerscript/insert-broken.test	prefix	0	4afbe9302d27	P
+lit/ELF/linkerscript/insert-duplicate.test	prefix	0	62306fae575c	P
+lit/ELF/linkerscript/insert-multi.test	prefix	0	7978befd1d9d	P
+lit/ELF/linkerscript/insert-not-exist.test	prefix	0	014289f286fd	P
+lit/ELF/linkerscript/invalid.test	identical	2203	b44177210233	IIIIIIIIIII
+lit/ELF/linkerscript/lazy-symbols.test	prefix	0	b669e18a77f3	P
+lit/ELF/linkerscript/linker-script-in-search-path.s	prefix	48	f43f5cf96c8b	PIP
+lit/ELF/linkerscript/linkerscript.s	prefix	314	85c8f797839a	PPPPPPPIPI
+lit/ELF/linkerscript/linkorder-linked-to.s	prefix	0	f654f8874911	PPPPPP
+lit/ELF/linkerscript/linkorder.s	prefix	0	18c398899d03	PPPPPP
+lit/ELF/linkerscript/linkorder2.s	prefix	0	734e6a15c1d7	PP
+lit/ELF/linkerscript/lma-align.test	prefix	0	fbc61cfb44bf	P
+lit/ELF/linkerscript/lma-align2.test	prefix	0	b92710598214	P
+lit/ELF/linkerscript/lma-offset.s	prefix	0	f1c285211698	P
+lit/ELF/linkerscript/lma-offset2.s	prefix	0	e1b605e54538	P
+lit/ELF/linkerscript/lma-overflow.test	prefix	0	8c40bd20ebaa	P
+lit/ELF/linkerscript/loadaddr.s	prefix	0	ae693c8dae9e	PP
+lit/ELF/linkerscript/locationcountererr.test	prefix	0	f12d62566296	P
+lit/ELF/linkerscript/locationcountererr2.s	prefix	0	419b786c1b62	PP
+lit/ELF/linkerscript/map-file.test	prefix	0	30f2f3319b1c	P
+lit/ELF/linkerscript/map-file2.test	prefix	0	7f3594b791b1	P
+lit/ELF/linkerscript/memory-at.test	prefix	0	e0acd66afab6	P
+lit/ELF/linkerscript/memory-attr.test	prefix	0	8222cb590e88	PP
+lit/ELF/linkerscript/memory-data-commands.test	prefix	0	39fcb03d3c98	P
+lit/ELF/linkerscript/memory-err.s	prefix	0	7c35e21dc435	PPPPPPPPPPP
+lit/ELF/linkerscript/memory-gap-explicit-expr.test	prefix	0	472062a3c77f	P
+lit/ELF/linkerscript/memory-ignored-dot-assign.test	prefix	0	16e026cb7234	P
+lit/ELF/linkerscript/memory-ignored-output-address.test	prefix	0	7f33b54c2869	P
+lit/ELF/linkerscript/memory-include.test	prefix	0	811708564d6b	PPPP
+lit/ELF/linkerscript/memory-loc-counter-dot-addr.s	prefix	0	bbbdfc75c1a1	P
+lit/ELF/linkerscript/memory-loc-counter.test	prefix	0	26e129d6cbd9	P
+lit/ELF/linkerscript/memory-no-sections.test	prefix	0	472088076c32	P
+lit/ELF/linkerscript/memory-nonalloc-no-warn.test	prefix	0	2a79bb1d593f	P
+lit/ELF/linkerscript/memory-nonalloc.test	prefix	0	e65da0c8dccb	PP
+lit/ELF/linkerscript/memory-region-alignment.test	prefix	0	8258d819d694	P
+lit/ELF/linkerscript/memory.s	prefix	0	b295ea7a28f6	PPPPPP
+lit/ELF/linkerscript/memory2.s	prefix	0	4a3ac025033c	P
+lit/ELF/linkerscript/memory3.s	prefix	0	65102ec392fc	PP
+lit/ELF/linkerscript/merge-header-load.s	prefix	0	e52bce0f42d1	P
+lit/ELF/linkerscript/merge-nonalloc.s	prefix	0	b5c633a06218	P
+lit/ELF/linkerscript/merge-output-sections.s	prefix	0	91401b83dacf	PP
+lit/ELF/linkerscript/merge-sections-reloc.s	prefix	0	1e5fd76e3d32	P
+lit/ELF/linkerscript/merge-sections-syms.s	prefix	0	0d14fc103dcb	P
+lit/ELF/linkerscript/merge-sections.s	prefix	0	79b9c6d8974f	PP
+lit/ELF/linkerscript/multi-sections-constraint.s	prefix	0	0e066c18663e	PP
+lit/ELF/linkerscript/multiple-tbss.s	prefix	0	70a5ce138d2a	P
+lit/ELF/linkerscript/nmagic-alignment.test	prefix	0	cdda07b1fda7	PP
+lit/ELF/linkerscript/no-filename-spec.s	prefix	0	7af8fedbb2ed	PPPP
+lit/ELF/linkerscript/no-pt-load.test	prefix	0	d812c19b5bcd	P
+lit/ELF/linkerscript/no-space.s	prefix	0	81654c407197	PP
+lit/ELF/linkerscript/nobits-offset.s	prefix	0	7f86467302ee	PPP
+lit/ELF/linkerscript/nocrossrefs.test	prefix	0	564774fb2abd	PPPPPPPP
+lit/ELF/linkerscript/noload.s	prefix	0	5324f343a801	PP
+lit/ELF/linkerscript/non-absolute.s	prefix	0	e2ac09a88452	P
+lit/ELF/linkerscript/non-absolute2.test	prefix	0	120f612d40fd	P
+lit/ELF/linkerscript/non-alloc-segment.s	prefix	0	95c0cb56eaf0	P
+lit/ELF/linkerscript/non-alloc.s	prefix	0	59dd7e6831d0	P
+lit/ELF/linkerscript/numbers.s	prefix	0	f42abc05b8c5	PPPPPPPP
+lit/ELF/linkerscript/obj-symbol-value.s	prefix	0	b30ffaa1b295	P
+lit/ELF/linkerscript/operators.test	prefix	0	125a58aaf375	PPPPPPPPPPP
+lit/ELF/linkerscript/orphan-discard.s	prefix	0	ae2f5a8c8cd3	P
+lit/ELF/linkerscript/orphan-end.s	prefix	0	24dae53b38b4	PP
+lit/ELF/linkerscript/orphan-first-cmd.test	prefix	0	d578c24a4868	P
+lit/ELF/linkerscript/orphan-live-only.s	prefix	0	1ab15afc9d64	P
+lit/ELF/linkerscript/orphan-memory.test	prefix	0	33b71e8fc959	PPPP
+lit/ELF/linkerscript/orphan-phdrs.s	prefix	0	8e272bce36b7	P
+lit/ELF/linkerscript/orphan-phdrs2.test	prefix	0	49116dab642d	P
+lit/ELF/linkerscript/orphan-relocation.s	prefix	0	1ecef4b1051b	PP
+lit/ELF/linkerscript/orphan-report.s	DIFFERENT	51	1be7d9ff943a	DDPPPPPPPPI
+lit/ELF/linkerscript/orphan.s	prefix	0	f79ee93815a1	PPPPPP
+lit/ELF/linkerscript/out-of-order-section-in-region.test	prefix	0	8847b0737993	P
+lit/ELF/linkerscript/out-of-order.s	prefix	0	89d5e4449a5c	PP
+lit/ELF/linkerscript/output-section-include.test	prefix	0	ff537f07502b	PPP
+lit/ELF/linkerscript/outputarch.test	prefix	46	10a4c5f7b5bd	PI
+lit/ELF/linkerscript/outsections-addr.s	prefix	0	e16d762826ab	P
+lit/ELF/linkerscript/overlap-nobits.s	prefix	0	be717dd2db5e	PPP
+lit/ELF/linkerscript/overlapping-sections.s	prefix	0	68fa0c6a0aa3	PPPPPPPP
+lit/ELF/linkerscript/overlay-keep.test	prefix	0	e986ce35f5a7	PP
+lit/ELF/linkerscript/overlay-phdr.test	prefix	0	b0e6cb53452c	P
+lit/ELF/linkerscript/overlay-symbols.test	prefix	0	b82b57dc0568	P
+lit/ELF/linkerscript/overlay.test	prefix	0	00c014e66275	PPPPPPP
+lit/ELF/linkerscript/overwrite-sections-discard.test	prefix	0	dcb98165e2eb	PP
+lit/ELF/linkerscript/overwrite-sections.test	DIFFERENT	0	85266a7d5c39	PPPPPDPPP
+lit/ELF/linkerscript/page-size-align.test	prefix	0	d3a853c98a5c	P
+lit/ELF/linkerscript/page-size.s	prefix	46	fec5788399e5	PPPI
+lit/ELF/linkerscript/phdrs-flags.s	prefix	0	b5a534800d5b	PP
+lit/ELF/linkerscript/phdrs-no-tls.test	prefix	0	3c0a88b388b1	PP
+lit/ELF/linkerscript/phdrs.s	prefix	0	dd407f3b73d3	PPPPPPPPPP
+lit/ELF/linkerscript/print-memory-usage.s	prefix	0	5e71dc750c0b	PPP
+lit/ELF/linkerscript/provide-empty-section.s	prefix	0	73710244034f	PPPP
+lit/ELF/linkerscript/provide-shared.s	prefix	0	a8671537b489	PP
+lit/ELF/linkerscript/pt-interp.test	prefix	0	6fbbbe61e0d0	PPPP
+lit/ELF/linkerscript/quoted-section-name.test	prefix	0	7a98aaa735a9	P
+lit/ELF/linkerscript/region-alias.s	prefix	0	19271c1a3f4b	PPPPP
+lit/ELF/linkerscript/relocatable-discard.s	prefix	0	8d1fe205f6f1	P
+lit/ELF/linkerscript/repsection-symbol.s	prefix	0	46d6f3b13bd0	P
+lit/ELF/linkerscript/repsection-va.s	prefix	0	bec21af0aff3	P
+lit/ELF/linkerscript/rosegment.test	prefix	0	65e91c4da0b5	P
+lit/ELF/linkerscript/searchdir.s	prefix	0	a7f1e8818296	PP
+lit/ELF/linkerscript/section-address-align.test	prefix	0	ad233f4c3500	P
+lit/ELF/linkerscript/section-align.s	prefix	0	abb83d3e55ef	P
+lit/ELF/linkerscript/section-class.test	prefix	0	2bb3ac9e5a9c	PPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+lit/ELF/linkerscript/section-include.test	prefix	0	c0a130537f59	PPPP
+lit/ELF/linkerscript/section-not-converge.test	prefix	0	11328cc8941b	PP
+lit/ELF/linkerscript/section-quotes.test	prefix	0	f30374d9a362	P
+lit/ELF/linkerscript/sections-constraint.s	prefix	0	03e0d00cb41f	PP
+lit/ELF/linkerscript/sections-constraint2.s	prefix	0	40970b7b7108	P
+lit/ELF/linkerscript/sections-constraint3.s	prefix	0	b852aff136b1	P
+lit/ELF/linkerscript/sections-constraint4.s	prefix	0	4ceb1a95aaad	P
+lit/ELF/linkerscript/sections-constraint5.s	prefix	0	bf127c757a5c	P
+lit/ELF/linkerscript/sections-gc.s	prefix	0	91c95d0c5592	P
+lit/ELF/linkerscript/sections-gc2.s	prefix	0	02c6ac95c82a	P
+lit/ELF/linkerscript/sections-keep.s	prefix	0	a6fe421a17cc	PPPPP
+lit/ELF/linkerscript/sections-max-va-overflow.s	prefix	0	a7f7ddf48490	P
+lit/ELF/linkerscript/sections-nonalloc.s	prefix	0	d85e5fa71fcd	PPP
+lit/ELF/linkerscript/sections-padding.s	prefix	0	32a4e178ebc3	PPPPPPPPPPPPP
+lit/ELF/linkerscript/sections-sort.s	prefix	0	4ff3f179e289	P
+lit/ELF/linkerscript/sections-va-overflow.test	prefix	0	a6b5811c4632	P
+lit/ELF/linkerscript/sections.s	prefix	0	82997257707f	PPPPPPP
+lit/ELF/linkerscript/segment-headers.s	prefix	0	68112e9b57a5	P
+lit/ELF/linkerscript/segment-none.s	prefix	0	28a5ff928029	PP
+lit/ELF/linkerscript/segment-start.s	prefix	0	eb8398af76c0	PP
+lit/ELF/linkerscript/sizeof.s	prefix	0	f823103d9619	P
+lit/ELF/linkerscript/sort-constructors.test	prefix	0	69464e0dcf48	P
+lit/ELF/linkerscript/sort-init.s	prefix	0	e017294a7e22	PP
+lit/ELF/linkerscript/sort-nested.s	prefix	0	655f835b431b	PPPP
+lit/ELF/linkerscript/sort-non-script.s	prefix	0	6387d4ef6293	P
+lit/ELF/linkerscript/sort.s	prefix	0	d54d54d0ff53	PPPPPPPPPPPP
+lit/ELF/linkerscript/sort2.s	prefix	0	2712358aabad	PPP
+lit/ELF/linkerscript/start-end.test	prefix	0	dc85062172b9	P
+lit/ELF/linkerscript/subalign.s	prefix	0	1e679e0eedc9	PPPPP
+lit/ELF/linkerscript/symbol-alias-relocation.s	prefix	0	be82ef56ba8a	P
+lit/ELF/linkerscript/symbol-assign-many-passes.test	prefix	0	23bea36b2d7c	PP
+lit/ELF/linkerscript/symbol-assign-not-converge.test	prefix	0	e2ea2122fe37	PP
+lit/ELF/linkerscript/symbol-assign-type.s	prefix	0	d8c24abd51da	PP
+lit/ELF/linkerscript/symbol-assignexpr.s	prefix	0	4ff20e65c89c	PP
+lit/ELF/linkerscript/symbol-location.s	prefix	0	a5725857d0a0	PP
+lit/ELF/linkerscript/symbol-memoryexpr.s	prefix	0	925de1fb005a	PP
+lit/ELF/linkerscript/symbol-name.test	prefix	0	c92fc3167ae0	P
+lit/ELF/linkerscript/symbol-only-align.test	prefix	0	e099885021ca	P
+lit/ELF/linkerscript/symbol-only-flags.test	prefix	0	4cfb416a62bc	P
+lit/ELF/linkerscript/symbol-only.test	prefix	0	f5ddbebb1c12	P
+lit/ELF/linkerscript/symbol-ordering-file.s	prefix	0	5142c6519bce	PPPP
+lit/ELF/linkerscript/symbol-ordering-file2.s	prefix	0	6b8fb4ed5943	PP
+lit/ELF/linkerscript/symbol-pie.s	prefix	0	bafbc79964ec	P
+lit/ELF/linkerscript/symbol-reserved.s	prefix	0	fd7c3b191c42	PPPPPPPP
+lit/ELF/linkerscript/symbolreferenced.s	prefix	0	93dad7c6a27f	PPPPPPPP
+lit/ELF/linkerscript/symbols-non-alloc.test	prefix	0	eceda5b7f41f	P
+lit/ELF/linkerscript/symbols.s	prefix	0	7345b3d824a9	PPPPPPPPPPPP
+lit/ELF/linkerscript/synthetic-relsec-layout.s	prefix	0	1390d0afbee0	P
+lit/ELF/linkerscript/synthetic-symbols1.test	prefix	0	6864d5bd83c9	P
+lit/ELF/linkerscript/synthetic-symbols2.test	prefix	0	acb9819a9c1b	P
+lit/ELF/linkerscript/synthetic-symbols3.test	prefix	0	32c8b1613e94	P
+lit/ELF/linkerscript/synthetic-symbols4.test	prefix	0	3a90b29f4bac	P
+lit/ELF/linkerscript/target.s	prefix	139	db055dcd1353	PPI
+lit/ELF/linkerscript/tbss-addr-expr.s	prefix	0	6832163a62f7	P
+lit/ELF/linkerscript/tbss.s	prefix	0	af4bf855271e	PP
+lit/ELF/linkerscript/tls-nobits-offset.s	prefix	0	6aab2087d639	P
+lit/ELF/linkerscript/ttext-script.s	prefix	0	e94801a11921	P
+lit/ELF/linkerscript/undef.s	prefix	0	d0a1c42bb460	P
+lit/ELF/linkerscript/unquoted.test	prefix	39	c14f7c91e2e0	PPI
+lit/ELF/linkerscript/unused-synthetic.s	prefix	0	ea79d042a7d3	PP
+lit/ELF/linkerscript/va.s	prefix	0	0a7b041b6351	P
+lit/ELF/linkerscript/version-linker-symbol.s	prefix	0	30875b9aec23	P
+lit/ELF/linkerscript/version-script.s	prefix	0	059da5a28228	PPPP
+lit/ELF/linkerscript/visibility.s	prefix	0	ed75ab56ba39	P
+lit/ELF/linkerscript/wildcards.s	prefix	0	ff929e549c0e	PPPPPPPPPP
+lit/ELF/linkerscript/wildcards2.s	prefix	0	bbcfa40eadfc	P
+lit/ELF/linkorder-err.s	identical	163	781279f6df2a	I
+lit/ELF/linkorder-err2.s	identical	326	1255bb4f3f5b	I
+lit/ELF/linkorder-forward-ref.test	prefix	0	30875b9aec23	P
+lit/ELF/linkorder-group.test	prefix	0	30875b9aec23	P
+lit/ELF/linkorder-mixed.s	prefix	0	a7f1e8818296	PP
+lit/ELF/linkorder-mixed2.s	prefix	0	30875b9aec23	P
+lit/ELF/linkorder-script.s	prefix	0	047ce1580d2c	P
+lit/ELF/llvm33-rela-outside-group.s	prefix	0	30875b9aec23	P
+lit/ELF/local-dynamic.s	prefix	0	30875b9aec23	P
+lit/ELF/local-got-pie.s	prefix	0	30875b9aec23	P
+lit/ELF/local-got-shared.s	prefix	0	30875b9aec23	P
+lit/ELF/local-got.s	prefix	0	a7f1e8818296	PP
+lit/ELF/local-undefined-symbol.s	prefix	0	30875b9aec23	P
+lit/ELF/local.s	prefix	0	30875b9aec23	P
+lit/ELF/lto-plugin-ignore.s	prefix	70	e00c22700709	PPPI
+lit/ELF/magic-page-combo-warn.s	prefix	644	c5591f2feeb3	PPPP
+lit/ELF/many-alloc-sections.s	prefix	0	43feeb6a37bd	PP
+lit/ELF/many-sections.s	prefix	0	e5a6cf58f12c	PP
+lit/ELF/map-file-64bit.s	prefix	0	245d8916d80d	P
+lit/ELF/map-file-copy.s	prefix	0	a7f1e8818296	PP
+lit/ELF/map-file.s	DIFFERENT	0	dae0ea9aec14	PPPPPD
+lit/ELF/map-gc-sections.s	prefix	0	30875b9aec23	P
+lit/ELF/merge-addr.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/merge-align.s	prefix	0	30875b9aec23	P
+lit/ELF/merge-align2.s	prefix	0	a7f1e8818296	PP
+lit/ELF/merge-entsize.s	prefix	0	30875b9aec23	P
+lit/ELF/merge-entsize2.s	prefix	0	a7f1e8818296	PP
+lit/ELF/merge-gc-piece.s	prefix	0	30875b9aec23	P
+lit/ELF/merge-gc-piece2.s	prefix	0	30875b9aec23	P
+lit/ELF/merge-piece-oob.s	prefix	0	1e6a9df19f56	PPPPPP
+lit/ELF/merge-reloc.s	prefix	0	a7f1e8818296	PP
+lit/ELF/merge-string-align.s	prefix	0	30875b9aec23	P
+lit/ELF/merge-string-align2.s	prefix	0	30875b9aec23	P
+lit/ELF/merge-string-empty.s	prefix	0	30875b9aec23	P
+lit/ELF/merge-string-large.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/merge-string-no-null.s	prefix	0	30875b9aec23	P
+lit/ELF/merge-sym-gc.s	prefix	0	30875b9aec23	P
+lit/ELF/merge-sym.s	prefix	0	30875b9aec23	P
+lit/ELF/merge.s	prefix	0	30875b9aec23	P
+lit/ELF/mergeable-errors.s	prefix	0	a7f1e8818296	PP
+lit/ELF/multiple-cu.s	prefix	0	a7f1e8818296	PP
+lit/ELF/new-dtags.test	prefix	0	88be9039a0c4	PPP
+lit/ELF/no-discard-this_module.s	prefix	0	30875b9aec23	P
+lit/ELF/no-inhibit-exec.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/no-line-parser-errors-if-empty-section.s	prefix	0	30875b9aec23	P
+lit/ELF/no-line-parser-errors-if-no-section.s	prefix	0	30875b9aec23	P
+lit/ELF/no-merge.s	prefix	0	ae7a02900483	PP
+lit/ELF/no-obj.s	prefix	0	30875b9aec23	P
+lit/ELF/no-plt-shared.s	prefix	0	a7f1e8818296	PP
+lit/ELF/no-soname.s	prefix	0	1e6a9df19f56	PPPPPP
+lit/ELF/no-symtab.s	prefix	0	30875b9aec23	P
+lit/ELF/no-undefined.s	prefix	0	a7f1e8818296	PP
+lit/ELF/non-alloc-link-order-gc.s	prefix	0	30875b9aec23	P
+lit/ELF/noplt-pie.s	prefix	0	a7f1e8818296	PP
+lit/ELF/note-alignment.s	prefix	0	30875b9aec23	P
+lit/ELF/note-contiguous.s	prefix	0	38ba7d590ff7	PP
+lit/ELF/note-first-page.s	prefix	0	30875b9aec23	P
+lit/ELF/note-loadaddr.s	prefix	0	62acbdf7024d	P
+lit/ELF/note-multiple.s	prefix	0	29ef17519919	P
+lit/ELF/note-noalloc.s	prefix	0	30875b9aec23	P
+lit/ELF/note-noalloc2.s	prefix	0	30875b9aec23	P
+lit/ELF/note.s	prefix	0	30875b9aec23	P
+lit/ELF/obj-preempt-dso.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/oformat-binary-ttext.s	prefix	74	b245177fc5d4	PP
+lit/ELF/oformat-binary.s	prefix	244	5cdea1c5355e	PPPPPPPPPIIPP
+lit/ELF/openbsd-phdr.s	prefix	0	1d1eadb79a2e	PPPP
+lit/ELF/output-section.s	prefix	0	30875b9aec23	P
+lit/ELF/pack-dyn-relocs-glibc.s	prefix	0	e432c31c78b9	PPPPPPPP
+lit/ELF/pack-dyn-relocs-tls-x86-64.s	prefix	0	30875b9aec23	P
+lit/ELF/package-metadata.s	prefix	306	5aaa75faf0d2	PPPIII
+lit/ELF/partitions.s	prefix	0	a7f1e8818296	PP
+lit/ELF/phdr-align.s	prefix	0	d2b586772bea	P
+lit/ELF/pie.s	prefix	0	a7861a838964	PPPP
+lit/ELF/pr34872.s	prefix	0	a7f1e8818296	PP
+lit/ELF/pr36475.s	prefix	0	a1a00d68ced2	P
+lit/ELF/pre_init_fini_array.s	prefix	0	a7f1e8818296	PP
+lit/ELF/pre_init_fini_array_missing.s	prefix	0	a7f1e8818296	PP
+lit/ELF/print-archive-stats.s	prefix	345	88bcf85bcd8c	PPPI
+lit/ELF/print-icf.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/progname.s	prefix	0	639ab3a9a350	PPPPP
+lit/ELF/program-header-layout.s	prefix	0	30875b9aec23	P
+lit/ELF/protected-data-access.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/protected-function-access.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/pt-gnu-property.s	prefix	0	30875b9aec23	P
+lit/ELF/push-state.s	prefix	95	6c6b45991c6b	PPPPPPII
+lit/ELF/randomize-section-padding.test	prefix	0	1be32712cd02	PPPP
+lit/ELF/rel-offset.s	prefix	0	30875b9aec23	P
+lit/ELF/relative-dynamic-reloc-pie.s	prefix	0	30875b9aec23	P
+lit/ELF/relative-dynamic-reloc.s	prefix	0	30875b9aec23	P
+lit/ELF/reloc-sec-before-relocated.test	prefix	0	a7f1e8818296	PP
+lit/ELF/relocatable-bss.s	prefix	0	30875b9aec23	P
+lit/ELF/relocatable-build-id.s	prefix	0	a7861a838964	PPPP
+lit/ELF/relocatable-comdat-multiple.s	prefix	0	30875b9aec23	P
+lit/ELF/relocatable-comdat.s	prefix	0	ad37f0794f1a	PPPP
+lit/ELF/relocatable-comdat2.s	prefix	0	30875b9aec23	P
+lit/ELF/relocatable-comment.s	prefix	0	30875b9aec23	P
+lit/ELF/relocatable-common.s	prefix	0	30875b9aec23	P
+lit/ELF/relocatable-crel.s	prefix	0	d6e30d216ea9	PPPP
+lit/ELF/relocatable-discard-locals.s	prefix	0	a7f1e8818296	PP
+lit/ELF/relocatable-eh-frame-hdr.s	prefix	0	30875b9aec23	P
+lit/ELF/relocatable-ehframe.s	prefix	0	30875b9aec23	P
+lit/ELF/relocatable-empty-archive.s	prefix	0	30875b9aec23	P
+lit/ELF/relocatable-gc.s	prefix	0	1e6a9df19f56	PPPPPP
+lit/ELF/relocatable-many-sections.s	prefix	0	a7f1e8818296	PP
+lit/ELF/relocatable-non-alloc.s	prefix	0	a7f1e8818296	PP
+lit/ELF/relocatable-redundant-symtabshndx.s	prefix	0	a7f1e8818296	PP
+lit/ELF/relocatable-reloc.s	prefix	0	30875b9aec23	P
+lit/ELF/relocatable-script.s	prefix	0	dd5c6db54da4	P
+lit/ELF/relocatable-sections.s	prefix	0	30875b9aec23	P
+lit/ELF/relocatable-symbol-name.s	prefix	0	30875b9aec23	P
+lit/ELF/relocatable-symbols.s	prefix	0	30875b9aec23	P
+lit/ELF/relocatable-tls.s	prefix	0	a7f1e8818296	PP
+lit/ELF/relocatable-versioned.s	prefix	0	30875b9aec23	P
+lit/ELF/relocatable-visibility.s	prefix	0	30875b9aec23	P
+lit/ELF/relocatable.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/relocation-absolute.s	prefix	0	30875b9aec23	P
+lit/ELF/relocation-common.s	prefix	0	30875b9aec23	P
+lit/ELF/relocation-copy-align-common.s	prefix	0	a7f1e8818296	PP
+lit/ELF/relocation-copy-align.s	prefix	0	a7f1e8818296	PP
+lit/ELF/relocation-copy-flags.s	prefix	0	a7f1e8818296	PP
+lit/ELF/relocation-copy-relro.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/relocation-copy.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/relocation-group.test	prefix	0	30875b9aec23	P
+lit/ELF/relocation-in-merge.s	prefix	0	30875b9aec23	P
+lit/ELF/relocation-nocopy.s	prefix	0	a7f1e8818296	PP
+lit/ELF/relocation-non-alloc.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/relocation-relative-absolute.s	prefix	0	30875b9aec23	P
+lit/ELF/relocation-relative-synthetic.s	prefix	0	30875b9aec23	P
+lit/ELF/relocation-relative-weak.s	prefix	0	a7f1e8818296	PP
+lit/ELF/relocation-size-err.s	prefix	0	30875b9aec23	P
+lit/ELF/relocation-undefined-weak.s	prefix	0	30875b9aec23	P
+lit/ELF/relocation.s	prefix	0	a7f1e8818296	PP
+lit/ELF/relro-bss.s	prefix	0	30875b9aec23	P
+lit/ELF/relro-copyrel-bss-script.s	prefix	0	3e61c30c2600	PP
+lit/ELF/relro-init-fini-script.s	prefix	0	2cf6e93add06	P
+lit/ELF/relro-non-contiguous-script-data.s	prefix	0	a60dc096ae56	PPP
+lit/ELF/relro-non-contiguous.s	prefix	0	29f5e68d0d84	PPPP
+lit/ELF/relro-omagic.s	prefix	0	a7f1e8818296	PP
+lit/ELF/relro-openbsd.s	prefix	0	a7861a838964	PPPP
+lit/ELF/relro-script.s	prefix	0	47f51871ea05	PP
+lit/ELF/relro-tls.s	prefix	0	30875b9aec23	P
+lit/ELF/relro.s	prefix	0	a7861a838964	PPPP
+lit/ELF/reproduce-backslash.s	prefix	0	76ca4107401b	P
+lit/ELF/reproduce-deplibs.s	prefix	0	76ca4107401b	P
+lit/ELF/reproduce-error.s	DIFFERENT	0	e21c53eb5c17	D
+lit/ELF/reproduce-linkerscript.s	prefix	0	76ca4107401b	P
+lit/ELF/reproduce-lto.s	prefix	0	76ca4107401b	P
+lit/ELF/reproduce-thin-archive.s	prefix	0	d55179fe7e30	PP
+lit/ELF/reproduce-windows.s	prefix	0	76ca4107401b	P
+lit/ELF/reproduce.s	prefix	0	8f0252673da3	PPPP
+lit/ELF/resolution-shared.s	prefix	0	a7f1e8818296	PP
+lit/ELF/resolution.s	prefix	0	30875b9aec23	P
+lit/ELF/retain-symbols-file.s	prefix	0	e432c31c78b9	PPPPPPPP
+lit/ELF/retain-und.s	prefix	0	a7f1e8818296	PP
+lit/ELF/rodynamic.s	prefix	0	a7861a838964	PPPP
+lit/ELF/section-align-0.test	prefix	0	30875b9aec23	P
+lit/ELF/section-layout.s	prefix	0	30875b9aec23	P
+lit/ELF/section-name.s	prefix	0	30875b9aec23	P
+lit/ELF/section-symbol-gap.s	prefix	0	3cf3dffd12c6	PP
+lit/ELF/section-symbol.s	prefix	0	30875b9aec23	P
+lit/ELF/section-symbols.test	prefix	0	30875b9aec23	P
+lit/ELF/sectionstart-noallochdr.s	prefix	0	30875b9aec23	P
+lit/ELF/sectionstart.s	prefix	263	8c64ec8a5f7c	PPPPPPPIIIII
+lit/ELF/segments.s	prefix	0	97a78694559a	PPPPPPPPPP
+lit/ELF/separate-segments.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/shared-lazy.s	prefix	0	4a0e948ad9c4	PPPPPPPPPPP
+lit/ELF/shf-info-link.test	prefix	0	30875b9aec23	P
+lit/ELF/shlib-undefined-archive.s	prefix	0	a7f1e8818296	PP
+lit/ELF/shlib-undefined-local.s	prefix	0	a7f1e8818296	PP
+lit/ELF/shlib-undefined-shared.s	prefix	0	a7f1e8818296	PP
+lit/ELF/sht-group-empty.test	prefix	0	a7f1e8818296	PP
+lit/ELF/shuffle-sections-init-fini.s	prefix	0	3b203b40f36e	PPPP
+lit/ELF/shuffle-sections.s	prefix	396	bfadfe7f5f4d	PPPPPPPIIIII
+lit/ELF/silent-ignore.test	identical	200	0650d2f4d431	III
+lit/ELF/soname.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/soname2.s	prefix	0	30875b9aec23	P
+lit/ELF/sort-norosegment.s	prefix	0	30875b9aec23	P
+lit/ELF/start-group.s	identical	102	c6ab83f5bb0e	III
+lit/ELF/start-lib-comdat.s	prefix	0	a7f1e8818296	PP
+lit/ELF/start-lib.s	prefix	179	8743d37017bf	PPPIII
+lit/ELF/startstop-shared.s	prefix	0	30875b9aec23	P
+lit/ELF/startstop-shared2.s	prefix	0	a7f1e8818296	PP
+lit/ELF/startstop-visibility.s	prefix	61	efb052b17c43	PPPPPI
+lit/ELF/startstop.s	prefix	0	30875b9aec23	P
+lit/ELF/static-error.s	prefix	118	42fef3d21153	PPI
+lit/ELF/stdout.s	prefix	0	a7f1e8818296	PP
+lit/ELF/string-table.s	prefix	0	30875b9aec23	P
+lit/ELF/strip-all.s	prefix	70	e87af3a72458	PPPPI
+lit/ELF/strip-debug.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/strtab-nodedup.s	prefix	0	a7f1e8818296	PP
+lit/ELF/symbol-ordering-file-cgprofile-conflicts.s	prefix	182	02ce3919ca0a	PPPII
+lit/ELF/symbol-ordering-file-icf.s	prefix	0	30875b9aec23	P
+lit/ELF/symbol-ordering-file-warnings.s	prefix	330	1dc010a44361	PPPPPPPPPPPPPPPP
+lit/ELF/symbol-ordering-file.s	prefix	414	3703523e59b8	PPPIP
+lit/ELF/symbols.s	prefix	0	30875b9aec23	P
+lit/ELF/symver-archive.s	prefix	449	d5f7e831d5bd	PI
+lit/ELF/symver-non-default.s	prefix	0	e432c31c78b9	PPPPPPPP
+lit/ELF/symver.s	DIFFERENT	0	f5cc74b0a2e5	PPDPPPPPPPPPPPPPPP
+lit/ELF/synthetic-got.s	prefix	0	69ce31b6a67c	PP
+lit/ELF/sysroot.s	prefix	269	3c547d389eee	PIPPPPPII
+lit/ELF/sysv-hash-no-rosegment.s	prefix	0	30875b9aec23	P
+lit/ELF/tail-merge-string-align.s	prefix	0	30875b9aec23	P
+lit/ELF/target-specific-options.s	identical	1394	146f683eabb9	IIIIIIII
+lit/ELF/text-section-prefix.s	prefix	0	fba10c6fef0a	PPPP
+lit/ELF/threads.s	prefix	257	a456586b451b	PPIII
+lit/ELF/time-trace.s	prefix	0	8ee614c2be2a	PPP
+lit/ELF/tls-got-entry.s	prefix	0	a7f1e8818296	PP
+lit/ELF/tls-offset.s	prefix	0	840d17cc2657	PP
+lit/ELF/tls-opt.s	prefix	0	30875b9aec23	P
+lit/ELF/tls-two-relocs.s	prefix	0	30875b9aec23	P
+lit/ELF/tls-weak-undef.s	prefix	0	639ab3a9a350	PPPPP
+lit/ELF/tls.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/trace-ar.s	prefix	256	aa9edba707da	PP
+lit/ELF/trace-symbols.s	prefix	5976	8d5f4bfda98d	PPPPPPPPPPPPPPPPPPPPP
+lit/ELF/trace.s	prefix	104	04d273d71814	PP
+lit/ELF/ttext-segment.s	identical	206	799dba78bcee	II
+lit/ELF/ttext-tdata-tbss.s	prefix	0	a7861a838964	PPPP
+lit/ELF/undef-broken-debug.test	prefix	254	b450dc21aaa5	PI
+lit/ELF/undef-multi.s	prefix	0	a7f1e8818296	PP
+lit/ELF/undef-not-suggest.test	prefix	503	9819fff17e35	IP
+lit/ELF/undef-shared.s	prefix	0	30875b9aec23	P
+lit/ELF/undef-shared2.s	prefix	0	a7f1e8818296	PP
+lit/ELF/undef-spell-corrector.s	prefix	0	89e39f84635a	PPPPPPPPPP
+lit/ELF/undef-start.s	prefix	0	30875b9aec23	P
+lit/ELF/undef-suggest-extern-c.s	prefix	0	a7f1e8818296	PP
+lit/ELF/undef-suggest-extern-c2.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/undef-suggest-version.s	prefix	0	639ab3a9a350	PPPPP
+lit/ELF/undef-with-plt-addr.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/undef.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/undefined-glob.s	prefix	439	b84127fd6083	PPPPPIP
+lit/ELF/undefined-opt.s	prefix	0	e432c31c78b9	PPPPPPPP
+lit/ELF/unique-orphans.s	prefix	0	d0be7130eee3	PP
+lit/ELF/unknown-section.test	identical	389	20e2d995b0dd	I
+lit/ELF/unresolved-symbols.s	prefix	110	25c5fcd474e2	PPIIPPPPPPPPPPPPP
+lit/ELF/unsupported-emachine.test	identical	46	d1c68db444fc	I
+lit/ELF/user_def_init_array_start.s	prefix	0	30875b9aec23	P
+lit/ELF/verdef-defaultver.s	prefix	0	a7861a838964	PPPP
+lit/ELF/verdef-dependency.s	prefix	0	30875b9aec23	P
+lit/ELF/verneed-local.s	prefix	0	a7f1e8818296	PP
+lit/ELF/verneed-shared.s	prefix	361	f00039d6ceb0	PPPPP
+lit/ELF/verneed-weak.s	prefix	0	1e6a9df19f56	PPPPPP
+lit/ELF/verneed.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/version-exclude-libs.s	prefix	335	bac278cadabc	PI
+lit/ELF/version-script-complex-wildcards.s	prefix	55	4c0177296272	PPPPPPPPPI
+lit/ELF/version-script-err.s	identical	572	e38ece50758d	III
+lit/ELF/version-script-extern-undefined.s	prefix	0	30875b9aec23	P
+lit/ELF/version-script-extern-wildcards-anon.s	prefix	0	30875b9aec23	P
+lit/ELF/version-script-extern2.s	prefix	0	30875b9aec23	P
+lit/ELF/version-script-in-search-path.s	prefix	49	77ee3983ad4b	PI
+lit/ELF/version-script-local-preemptible.s	prefix	0	a7f1e8818296	PP
+lit/ELF/version-script-locals-extern.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/version-script-noundef.s	prefix	398	27206772f224	IPIIIP
+lit/ELF/version-script-reassign.s	prefix	333	5aefb1271a0a	PPPPP
+lit/ELF/version-script-symver-extern.s	prefix	0	a7861a838964	PPPP
+lit/ELF/version-script-symver.s	prefix	0	89e39f84635a	PPPPPPPPPP
+lit/ELF/version-script-symver2.s	prefix	0	30875b9aec23	P
+lit/ELF/version-script-undef-version.s	prefix	0	a7f1e8818296	PP
+lit/ELF/version-script-undef.s	prefix	0	30875b9aec23	P
+lit/ELF/version-script-warn.s	prefix	400	dfb14a573cd2	PPPPPPP
+lit/ELF/version-script-weak.s	prefix	0	a7861a838964	PPPP
+lit/ELF/version-script-wildcard-precedence.s	prefix	97	1d6a8bea0925	PPPPPPP
+lit/ELF/version-script.s	prefix	402	3b2e0764f484	PPPPIIPPPPP
+lit/ELF/version-symbol-error.s	identical	133	3928b7feec3d	I
+lit/ELF/version-symbol-undef.s	prefix	0	a7f1e8818296	PP
+lit/ELF/version-use.s	prefix	0	30875b9aec23	P
+lit/ELF/version.test	identical	445	30b4740ec7a5	IIIII
+lit/ELF/visibility.s	prefix	0	30875b9aec23	P
+lit/ELF/vs-diagnostics-duplicate-split.s	DIFFERENT	0	f3c8043b8080	D
+lit/ELF/vs-diagnostics-duplicate.s	DIFFERENT	0	eb4afd91119c	D
+lit/ELF/vs-diagnostics-dynamic-relocation.s	prefix	0	30875b9aec23	P
+lit/ELF/vs-diagnostics-undefined-hidden.s	prefix	0	30875b9aec23	P
+lit/ELF/vs-diagnostics-undefined-symbol-1.s	prefix	0	a7f1e8818296	PP
+lit/ELF/vs-diagnostics-undefined-symbol-2.s	prefix	0	a7f1e8818296	PP
+lit/ELF/vs-diagnostics-undefined-symbol-3.s	prefix	0	a7f1e8818296	PP
+lit/ELF/vs-diagnostics-versionscript.s	identical	705	7cb12204d0c1	I
+lit/ELF/warn-backrefs.s	prefix	1773	12608bb0b684	PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPI
+lit/ELF/warn-common.s	prefix	124	28f41b1cc7cb	PPPP
+lit/ELF/warn-unresolved-symbols-hidden.s	prefix	0	30875b9aec23	P
+lit/ELF/warn-unresolved-symbols.s	prefix	0	cf42ecc79c03	PPPPPPPPP
+lit/ELF/warnings.s	prefix	78	bf222fea6bde	PIPP
+lit/ELF/weak-and-strong-undef.s	prefix	0	a7f1e8818296	PP
+lit/ELF/weak-entry.s	prefix	0	30875b9aec23	P
+lit/ELF/weak-shared-gc.s	prefix	0	a7f1e8818296	PP
+lit/ELF/weak-undef-got-plt.s	prefix	0	e432c31c78b9	PPPPPPPP
+lit/ELF/weak-undef-hidden.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/weak-undef-lazy.s	prefix	0	30875b9aec23	P
+lit/ELF/weak-undef-lib.s	prefix	0	639ab3a9a350	PPPPP
+lit/ELF/weak-undef-no-dynamic-linker.s	prefix	0	a7f1e8818296	PP
+lit/ELF/weak-undef-rw.s	prefix	0	3d41d2d7e979	PPPPPPPPPPPPPP
+lit/ELF/weak-undef-shared.s	prefix	0	89e39f84635a	PPPPPPPPPP
+lit/ELF/weak-undef-shared2.s	prefix	0	639ab3a9a350	PPPPP
+lit/ELF/whole-archive-name.s	prefix	0	30875b9aec23	P
+lit/ELF/whole-archive.s	prefix	0	1e6a9df19f56	PPPPPP
+lit/ELF/why-extract.s	prefix	483	03b9be8cb805	PPPPPPPPPPPI
+lit/ELF/why-live.test	prefix	0	3ae2a08b1b31	PPPPPPPPPPPPPPPPPPP
+lit/ELF/wrap-chain.s	prefix	0	66449c4891e7	PP
+lit/ELF/wrap-defined.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/wrap-drop-shared-original.s	prefix	0	a7861a838964	PPPP
+lit/ELF/wrap-dynamic-undef.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/wrap-entry.s	prefix	0	30875b9aec23	P
+lit/ELF/wrap-extract-real.s	prefix	0	a7f1e8818296	PP
+lit/ELF/wrap-extract.s	prefix	0	30875b9aec23	P
+lit/ELF/wrap-no-real.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/wrap-plt.s	prefix	0	30875b9aec23	P
+lit/ELF/wrap-shlib-undefined.s	prefix	0	e432c31c78b9	PPPPPPPP
+lit/ELF/wrap-weak.s	prefix	0	30875b9aec23	P
+lit/ELF/wrap-with-archive.s	prefix	0	30875b9aec23	P
+lit/ELF/wrap.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/writable-sec-plt-reloc.s	prefix	0	a7f1e8818296	PP
+lit/ELF/x86-64-branch-to-branch.s	prefix	0	639ab3a9a350	PPPPP
+lit/ELF/x86-64-combined-dynrel.s	prefix	0	8e9dc5a923cb	P
+lit/ELF/x86-64-dyn-rel-error.s	prefix	0	639ab3a9a350	PPPPP
+lit/ELF/x86-64-dyn-rel-error3.s	prefix	0	30875b9aec23	P
+lit/ELF/x86-64-dyn-rel-error5.s	prefix	0	a7f1e8818296	PP
+lit/ELF/x86-64-feature-cet.s	prefix	1291	0d8cc7d8c7d1	PPPPIPPPPPPPPI
+lit/ELF/x86-64-got-plt-header.s	prefix	0	30875b9aec23	P
+lit/ELF/x86-64-gotpc-no-relax-err.s	prefix	0	42ab6bc5e2e6	P
+lit/ELF/x86-64-gotpc-offset.s	prefix	0	30875b9aec23	P
+lit/ELF/x86-64-gotpc-relax-nopic.s	prefix	0	a7f1e8818296	PP
+lit/ELF/x86-64-gotpc-relax-too-far-relr.s	prefix	0	a7f1e8818296	PP
+lit/ELF/x86-64-gotpc-relax-too-far.s	prefix	0	af06d91c67fb	PPPPP
+lit/ELF/x86-64-gotpc-relax-und-dso.s	prefix	0	a7f1e8818296	PP
+lit/ELF/x86-64-gotpc-relax.s	prefix	0	a7861a838964	PPPP
+lit/ELF/x86-64-pc32-overflow-large.s	prefix	0	02f087df37f8	P
+lit/ELF/x86-64-pcrel.s	prefix	0	30875b9aec23	P
+lit/ELF/x86-64-plt-high-addr.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/x86-64-plt.s	prefix	44	f85c5d65095e	PPPPPI
+lit/ELF/x86-64-relax-got-abs.s	prefix	0	30875b9aec23	P
+lit/ELF/x86-64-relax-jump-tables-eh-frame-hdr.s	prefix	0	30875b9aec23	P
+lit/ELF/x86-64-relax-jump-tables.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/x86-64-relax-offset.s	prefix	0	30875b9aec23	P
+lit/ELF/x86-64-reloc-32.s	prefix	0	30875b9aec23	P
+lit/ELF/x86-64-reloc-8-16.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/x86-64-reloc-debug-overflow.s	prefix	0	30875b9aec23	P
+lit/ELF/x86-64-reloc-error-reporting.s	prefix	0	30875b9aec23	P
+lit/ELF/x86-64-reloc-error.s	prefix	0	30875b9aec23	P
+lit/ELF/x86-64-reloc-error2.s	prefix	0	30875b9aec23	P
+lit/ELF/x86-64-reloc-gotoff64.s	prefix	0	30875b9aec23	P
+lit/ELF/x86-64-reloc-gotpc64.s	prefix	0	30875b9aec23	P
+lit/ELF/x86-64-reloc-pc32.s	prefix	0	a7861a838964	PPPP
+lit/ELF/x86-64-reloc-pltoff64.s	prefix	0	a7f1e8818296	PP
+lit/ELF/x86-64-reloc-range-debug-loc.s	prefix	0	a7f1e8818296	PP
+lit/ELF/x86-64-reloc-range.s	prefix	0	a7f1e8818296	PP
+lit/ELF/x86-64-reloc-size-shared.s	prefix	0	a7f1e8818296	PP
+lit/ELF/x86-64-reloc-size.s	prefix	0	a7f1e8818296	PP
+lit/ELF/x86-64-reloc-tpoff32-error.s	prefix	0	30875b9aec23	P
+lit/ELF/x86-64-retpoline-linkerscript.s	prefix	0	b9403e9b26d5	PP
+lit/ELF/x86-64-retpoline-znow-linkerscript.s	prefix	0	43efd1341896	PP
+lit/ELF/x86-64-retpoline-znow-static-iplt.s	prefix	0	30875b9aec23	P
+lit/ELF/x86-64-retpoline-znow.s	prefix	0	a7f1e8818296	PP
+lit/ELF/x86-64-retpoline.s	prefix	0	a7f1e8818296	PP
+lit/ELF/x86-64-section-layout.s	prefix	0	961860ad3ee9	PPPPPPPPP
+lit/ELF/x86-64-split-stack-prologue-adjust-fail.s	prefix	0	6ebf45e91938	PPP
+lit/ELF/x86-64-split-stack-prologue-adjust-shared.s	prefix	0	66449c4891e7	PP
+lit/ELF/x86-64-split-stack-prologue-adjust-silent.s	prefix	0	cfc6167fdd57	P
+lit/ELF/x86-64-split-stack-prologue-adjust-success.s	prefix	0	cfc6167fdd57	P
+lit/ELF/x86-64-static-tls-model.s	prefix	0	a7f1e8818296	PP
+lit/ELF/x86-64-tls-dynamic.s	prefix	0	30875b9aec23	P
+lit/ELF/x86-64-tls-gd-got.s	prefix	0	30875b9aec23	P
+lit/ELF/x86-64-tls-gd-local.s	prefix	0	30875b9aec23	P
+lit/ELF/x86-64-tls-gdie.s	prefix	0	572acf803123	PPP
+lit/ELF/x86-64-tls-ie-err.s	prefix	0	30875b9aec23	P
+lit/ELF/x86-64-tls-ie-local.s	prefix	0	30875b9aec23	P
+lit/ELF/x86-64-tls-ie-opt-local.s	prefix	0	30875b9aec23	P
+lit/ELF/x86-64-tls-ie.s	prefix	0	a7f1e8818296	PP
+lit/ELF/x86-64-tls-ld-local.s	prefix	0	30875b9aec23	P
+lit/ELF/x86-64-tls-ld-preemptable.s	prefix	0	30875b9aec23	P
+lit/ELF/x86-64-tls-le-align.s	prefix	0	30875b9aec23	P
+lit/ELF/x86-64-tls-le-undef.s	prefix	0	30875b9aec23	P
+lit/ELF/x86-64-tls-opt-noplt.s	prefix	0	a7f1e8818296	PP
+lit/ELF/x86-64-tls-pie.s	prefix	0	30875b9aec23	P
+lit/ELF/x86-64-tls-pltoff64.s	prefix	0	116d234f34a4	PPPP
+lit/ELF/x86-64-tlsdesc-gd-mixed.s	prefix	0	30875b9aec23	P
+lit/ELF/x86-64-tlsdesc-gd.s	prefix	0	0e19c8c65e5c	PPPPPP
+lit/ELF/x86-64-tlsdesc-ld.s	prefix	0	a7861a838964	PPPP
+lit/ELF/x86-64-zrel-zrela.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/x86-property-relocatable.s	prefix	0	30875b9aec23	P
+lit/ELF/zdefs.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/znotext-copy-relocation.s	prefix	0	a7f1e8818296	PP
+lit/ELF/znotext-plt-relocations-protected.s	prefix	0	a7f1e8818296	PP
+lit/ELF/znotext-plt-relocations.s	prefix	0	a7f1e8818296	PP
+lit/ELF/znotext-weak-undef.s	prefix	0	a7f1e8818296	PP
+lit/ELF/zsectionheader.s	prefix	66	b952aed6c16a	PPI
+lit/ELF/zstack-size.s	prefix	0	88be9039a0c4	PPP
+lit/ELF/ztext.s	prefix	0	46a7203c5ee4	PPPPPPP
+matrix/clang-release/backrefs/t1	prefix	44711025	8502c69b8b0a	rc=0/1 oracle+0
+matrix/clang-release/backrefs/t8	prefix	44711025	8502c69b8b0a	rc=0/1 oracle+0
+matrix/clang-release/base/t1	prefix	44711025	8502c69b8b0a	rc=0/1 oracle+0
+matrix/clang-release/base/t8	prefix	44711025	8502c69b8b0a	rc=0/1 oracle+0
+matrix/clang-release/bstatic-mid/t1	identical	47	d761f8206425	rc=1/1
+matrix/clang-release/bstatic-mid/t8	identical	47	d761f8206425	rc=1/1
+matrix/clang-release/bstatic/t1	identical	402	fe94af655672	rc=1/1
+matrix/clang-release/bstatic/t8	identical	402	fe94af655672	rc=1/1
+matrix/clang-release/defsym/t1	DIFFERENT	0	4ce119841985	rc=0/1 differs: out,files
+matrix/clang-release/defsym/t8	DIFFERENT	0	4ce119841985	rc=0/1 differs: out,files
+matrix/clang-release/drop-ignore/t1	prefix	44657012	f7048b4e1296	rc=0/1 oracle+0
+matrix/clang-release/drop-ignore/t8	prefix	44657012	f7048b4e1296	rc=0/1 oracle+0
+matrix/clang-release/drop-zdefs/t1	DIFFERENT	0	df64d64f9a0a	rc=1/1 differs: out
+matrix/clang-release/drop-zdefs/t8	DIFFERENT	0	df64d64f9a0a	rc=1/1 differs: out
+matrix/clang-release/drop/t1	prefix	44657012	f7048b4e1296	rc=1/1 oracle+5596
+matrix/clang-release/drop/t8	prefix	44657012	f7048b4e1296	rc=1/1 oracle+5596
+matrix/clang-release/dup-allow/t1	prefix	44769721	8dd00afbf465	rc=0/1 oracle+0
+matrix/clang-release/dup-allow/t8	prefix	44769721	8dd00afbf465	rc=0/1 oracle+0
+matrix/clang-release/dup-nolimit/t1	identical	239410	e34ca61f0c29	rc=1/1
+matrix/clang-release/dup-nolimit/t8	identical	239410	e34ca61f0c29	rc=1/1
+matrix/clang-release/dup-whole/t1	identical	304893	5595bdfd7cd9	rc=1/1 (oracle: t1 != t8)
+matrix/clang-release/dup-whole/t8	identical	304893	5595bdfd7cd9	rc=1/1 (oracle: t1 != t8)
+matrix/clang-release/dup/t1	identical	239410	e34ca61f0c29	rc=1/1
+matrix/clang-release/dup/t8	identical	239410	e34ca61f0c29	rc=1/1
+matrix/clang-release/dynlist/t1	prefix	44711025	8502c69b8b0a	rc=0/1 oracle+0
+matrix/clang-release/dynlist/t8	prefix	44711025	8502c69b8b0a	rc=0/1 oracle+0
+matrix/clang-release/entry/t1	prefix	44715512	48cdf873836c	rc=0/1 oracle+0
+matrix/clang-release/entry/t8	prefix	44715512	48cdf873836c	rc=0/1 oracle+0
+matrix/clang-release/exclude-libs-all/t1	prefix	4252214	eb0457b7b2df	rc=0/1 oracle+0
+matrix/clang-release/exclude-libs-all/t8	prefix	4252214	eb0457b7b2df	rc=0/1 oracle+0
+matrix/clang-release/exclude-libs/t1	prefix	39082301	cd221db1f70c	rc=0/1 oracle+0
+matrix/clang-release/exclude-libs/t8	prefix	39082301	cd221db1f70c	rc=0/1 oracle+0
+matrix/clang-release/front-exclude/t1	DIFFERENT	0	0185fa0b2d53	rc=0/1 differs: err (oracle: t1 != t8)
+matrix/clang-release/front-exclude/t8	DIFFERENT	0	0185fa0b2d53	rc=0/1 differs: err (oracle: t1 != t8)
+matrix/clang-release/front-fatal/t1	DIFFERENT	0	1d543c823ecf	rc=1/1 differs: err (oracle: t1 != t8)
+matrix/clang-release/front-fatal/t8	DIFFERENT	0	1d543c823ecf	rc=1/1 differs: err (oracle: t1 != t8)
+matrix/clang-release/front/t1	DIFFERENT	0	0185fa0b2d53	rc=0/1 differs: err (oracle: t1 != t8)
+matrix/clang-release/front/t8	DIFFERENT	0	0185fa0b2d53	rc=0/1 differs: err (oracle: t1 != t8)
+matrix/clang-release/gc/t1	prefix	44711025	8502c69b8b0a	rc=0/1 oracle+0
+matrix/clang-release/gc/t8	prefix	44711025	8502c69b8b0a	rc=0/1 oracle+0
+matrix/clang-release/i-noasneeded/t1	prefix	44711025	8502c69b8b0a	rc=0/1 oracle+0
+matrix/clang-release/i-noasneeded/t8	prefix	44711025	8502c69b8b0a	rc=0/1 oracle+0
+matrix/clang-release/i-startlib/t1	prefix	44711025	cf53576e0e5d	rc=0/1 oracle+0
+matrix/clang-release/i-startlib/t8	prefix	44711025	cf53576e0e5d	rc=0/1 oracle+0
+matrix/clang-release/i-static/t1	prefix	40713343	c0423436cc46	rc=0/1 oracle+0
+matrix/clang-release/i-static/t8	prefix	40713343	c0423436cc46	rc=0/1 oracle+0
+matrix/clang-release/i-tracesym/t1	prefix	44902973	c4542eca450e	rc=0/1 oracle+0
+matrix/clang-release/i-tracesym/t8	prefix	44902973	c4542eca450e	rc=0/1 oracle+0
+matrix/clang-release/i-undef/t1	prefix	44711025	8502c69b8b0a	rc=0/1 oracle+0
+matrix/clang-release/i-undef/t8	prefix	44711025	8502c69b8b0a	rc=0/1 oracle+0
+matrix/clang-release/i-undefglob/t1	prefix	45055416	7a6aabc01cd9	rc=0/1 oracle+0
+matrix/clang-release/i-undefglob/t8	prefix	45055416	7a6aabc01cd9	rc=0/1 oracle+0
+matrix/clang-release/i-whole/t1	prefix	44738406	7366ece30ff0	rc=0/1 oracle+0
+matrix/clang-release/i-whole/t8	prefix	44738406	7366ece30ff0	rc=0/1 oracle+0
+matrix/clang-release/i-wrap/t1	prefix	44706071	1855a4fe1661	rc=1/1 oracle+708
+matrix/clang-release/i-wrap/t8	prefix	44706071	1855a4fe1661	rc=1/1 oracle+708
+matrix/clang-release/missing-limit1/t1	identical	162	16b642bca50c	rc=1/1
+matrix/clang-release/missing-limit1/t8	identical	162	16b642bca50c	rc=1/1
+matrix/clang-release/missing/t1	identical	241	e6b32192c022	rc=1/1
+matrix/clang-release/missing/t8	identical	241	e6b32192c022	rc=1/1
+matrix/clang-release/no-as-needed/t1	prefix	44711025	8502c69b8b0a	rc=0/1 oracle+0
+matrix/clang-release/no-as-needed/t8	prefix	44711025	8502c69b8b0a	rc=0/1 oracle+0
+matrix/clang-release/no-demangle/t1	prefix	42808312	70d1392fe885	rc=0/1 oracle+0
+matrix/clang-release/no-demangle/t8	prefix	42808312	70d1392fe885	rc=0/1 oracle+0
+matrix/clang-release/r-pie/t1	identical	402	fe94af655672	rc=1/1
+matrix/clang-release/r-pie/t8	identical	402	fe94af655672	rc=1/1
+matrix/clang-release/retain/t1	prefix	44711025	8502c69b8b0a	rc=0/1 oracle+0
+matrix/clang-release/retain/t8	prefix	44711025	8502c69b8b0a	rc=0/1 oracle+0
+matrix/clang-release/script-bad/t1	identical	118	782e57e8c7e7	rc=1/1
+matrix/clang-release/script-bad/t8	identical	118	782e57e8c7e7	rc=1/1
+matrix/clang-release/script-input/t1	prefix	44715590	a2eeedb57c6a	rc=0/1 oracle+0
+matrix/clang-release/script-input/t8	prefix	44715590	a2eeedb57c6a	rc=0/1 oracle+0
+matrix/clang-release/shared/t1	prefix	44711025	8502c69b8b0a	rc=0/1 oracle+0
+matrix/clang-release/shared/t8	prefix	44711025	8502c69b8b0a	rc=0/1 oracle+0
+matrix/clang-release/startlib-all/t1	prefix	44710993	29110c4c7dc9	rc=0/1 oracle+0
+matrix/clang-release/startlib-all/t8	prefix	44710993	29110c4c7dc9	rc=0/1 oracle+0
+matrix/clang-release/static-pie/t1	prefix	44711025	8502c69b8b0a	rc=0/1 oracle+0
+matrix/clang-release/static-pie/t8	prefix	44711025	8502c69b8b0a	rc=0/1 oracle+0
+matrix/clang-release/swap/t1	prefix	44711025	183cbd5a2b0d	rc=0/1 oracle+0
+matrix/clang-release/swap/t8	prefix	44711025	183cbd5a2b0d	rc=0/1 oracle+0
+matrix/clang-release/symordering/t1	prefix	44711025	8502c69b8b0a	rc=0/1 oracle+66
+matrix/clang-release/symordering/t8	prefix	44711025	8502c69b8b0a	rc=0/1 oracle+66
+matrix/clang-release/u-glob/t1	prefix	44715457	513330ce36ac	rc=0/1 oracle+0
+matrix/clang-release/u-glob/t8	prefix	44715457	513330ce36ac	rc=0/1 oracle+0
+matrix/clang-release/u-late/t1	prefix	44715457	3e09ea8628b2	rc=0/1 oracle+0
+matrix/clang-release/u-late/t8	prefix	44715457	3e09ea8628b2	rc=0/1 oracle+0
+matrix/clang-release/unknown/t1	identical	619	73d5b06f2301	rc=1/1
+matrix/clang-release/unknown/t8	identical	619	73d5b06f2301	rc=1/1
+matrix/clang-release/unknown2/t1	identical	371	986d3c8fb220	rc=1/1
+matrix/clang-release/unknown2/t8	identical	371	986d3c8fb220	rc=1/1
+matrix/clang-release/verscript-noundef/t1	identical	238111	b542fd046cd9	rc=1/1
+matrix/clang-release/verscript-noundef/t8	identical	238111	b542fd046cd9	rc=1/1
+matrix/clang-release/verscript/t1	identical	237924	128cb5ad68b4	rc=1/1
+matrix/clang-release/verscript/t8	identical	237924	128cb5ad68b4	rc=1/1
+matrix/clang-release/whole-dup/t1	identical	253505	72271f83bb26	rc=1/1 (oracle: t1 != t8)
+matrix/clang-release/whole-dup/t8	identical	253505	72271f83bb26	rc=1/1 (oracle: t1 != t8)
+matrix/clang-release/whole/t1	prefix	44712616	6c12cd4edd47	rc=0/1 oracle+0
+matrix/clang-release/whole/t8	prefix	44712616	6c12cd4edd47	rc=0/1 oracle+0
+matrix/clang-release/wrap/t1	prefix	44705824	684a8f125a63	rc=1/1 oracle+1373
+matrix/clang-release/wrap/t8	prefix	44705824	684a8f125a63	rc=1/1 oracle+1373
+matrix/clang-release/y-wrap/t1	prefix	44709983	7206dbff6b07	rc=1/1 oracle+708
+matrix/clang-release/y-wrap/t8	prefix	44709983	7206dbff6b07	rc=1/1 oracle+708
+matrix/clang-release/y/t1	prefix	44715583	6f8949340fa7	rc=0/1 oracle+0
+matrix/clang-release/y/t8	prefix	44715583	6f8949340fa7	rc=0/1 oracle+0
+matrix/clang-release/zopts/t1	identical	39	45cd91556d6b	rc=1/1
+matrix/clang-release/zopts/t8	identical	39	45cd91556d6b	rc=1/1
+matrix/godot-debug/backrefs/t1	prefix	282704347	feca60e782d8	rc=0/1 oracle+0
+matrix/godot-debug/backrefs/t8	prefix	282704347	feca60e782d8	rc=0/1 oracle+0
+matrix/godot-debug/base/t1	prefix	282704347	feca60e782d8	rc=0/1 oracle+0
+matrix/godot-debug/base/t8	prefix	282704347	feca60e782d8	rc=0/1 oracle+0
+matrix/godot-debug/bstatic/t1	identical	84	9a787ea193f8	rc=1/1
+matrix/godot-debug/bstatic/t8	identical	84	9a787ea193f8	rc=1/1
+matrix/godot-debug/drop/t1	DIFFERENT	0	b1b3b5861ecb	rc=1/1 differs: out
+matrix/godot-debug/drop/t8	DIFFERENT	0	b1b3b5861ecb	rc=1/1 differs: out
+matrix/godot-debug/dup-nolimit/t1	DIFFERENT	0	e5cd5691b208	rc=1/1 differs: err
+matrix/godot-debug/dup-nolimit/t8	DIFFERENT	0	e5cd5691b208	rc=1/1 differs: err
+matrix/godot-debug/dup-whole/t1	DIFFERENT	0	0b31ac78fd30	rc=1/1 differs: err (oracle: t1 != t8)
+matrix/godot-debug/dup-whole/t8	DIFFERENT	0	0b31ac78fd30	rc=1/1 differs: err (oracle: t1 != t8)
+matrix/godot-debug/dup/t1	DIFFERENT	0	2837c1cb1f5c	rc=1/1 differs: err
+matrix/godot-debug/dup/t8	DIFFERENT	0	2837c1cb1f5c	rc=1/1 differs: err
+matrix/godot-debug/exclude-libs/t1	prefix	252133927	96fd88faa361	rc=0/1 oracle+0
+matrix/godot-debug/exclude-libs/t8	prefix	252133927	96fd88faa361	rc=0/1 oracle+0
+matrix/godot-debug/front/t1	DIFFERENT	0	893151680e14	rc=0/1 differs: err (oracle: t1 != t8)
+matrix/godot-debug/front/t8	DIFFERENT	0	893151680e14	rc=0/1 differs: err (oracle: t1 != t8)
+matrix/godot-debug/gc/t1	prefix	282704347	feca60e782d8	rc=0/1 oracle+0
+matrix/godot-debug/gc/t8	prefix	282704347	feca60e782d8	rc=0/1 oracle+0
+matrix/godot-debug/i-noasneeded/t1	prefix	282704347	feca60e782d8	rc=0/1 oracle+0
+matrix/godot-debug/i-noasneeded/t8	prefix	282704347	feca60e782d8	rc=0/1 oracle+0
+matrix/godot-debug/i-startlib/t1	prefix	282704347	1c943d73abcd	rc=0/1 oracle+0
+matrix/godot-debug/i-startlib/t8	prefix	282704347	1c943d73abcd	rc=0/1 oracle+0
+matrix/godot-debug/i-static/t1	prefix	278599305	33f27084d6f2	rc=0/1 oracle+0
+matrix/godot-debug/i-static/t8	prefix	278599305	33f27084d6f2	rc=0/1 oracle+0
+matrix/godot-debug/i-tracesym/t1	prefix	282881087	5bb8ed3fe912	rc=0/1 oracle+0
+matrix/godot-debug/i-tracesym/t8	prefix	282881087	5bb8ed3fe912	rc=0/1 oracle+0
+matrix/godot-debug/i-undef/t1	prefix	282704347	feca60e782d8	rc=0/1 oracle+0
+matrix/godot-debug/i-undef/t8	prefix	282704347	feca60e782d8	rc=0/1 oracle+0
+matrix/godot-debug/i-undefglob/t1	prefix	282704347	feca60e782d8	rc=0/1 oracle+0
+matrix/godot-debug/i-undefglob/t8	prefix	282704347	feca60e782d8	rc=0/1 oracle+0
+matrix/godot-debug/i-whole/t1	prefix	282738885	de34b2b45b43	rc=0/1 oracle+0
+matrix/godot-debug/i-whole/t8	prefix	282738885	de34b2b45b43	rc=0/1 oracle+0
+matrix/godot-debug/i-wrap/t1	prefix	282683897	25c2f42ea957	rc=1/1 oracle+719
+matrix/godot-debug/i-wrap/t8	prefix	282683897	25c2f42ea957	rc=1/1 oracle+719
+matrix/godot-debug/missing/t1	identical	119	39e4a8d8d4fa	rc=1/1
+matrix/godot-debug/missing/t8	identical	119	39e4a8d8d4fa	rc=1/1
+matrix/godot-debug/no-as-needed/t1	prefix	282704347	feca60e782d8	rc=0/1 oracle+0
+matrix/godot-debug/no-as-needed/t8	prefix	282704347	feca60e782d8	rc=0/1 oracle+0
+matrix/godot-debug/shared/t1	DIFFERENT	0	feca60e782d8	rc=1/1 differs: out (oracle: t1 != t8)
+matrix/godot-debug/shared/t8	DIFFERENT	0	feca60e782d8	rc=1/1 differs: out (oracle: t1 != t8)
+matrix/godot-debug/swap/t1	prefix	282704347	bdd0c89c55c7	rc=0/1 oracle+0
+matrix/godot-debug/swap/t8	prefix	282704347	bdd0c89c55c7	rc=0/1 oracle+0
+matrix/godot-debug/u-glob/t1	prefix	282713497	6f96b328d780	rc=0/1 oracle+0
+matrix/godot-debug/u-glob/t8	prefix	282713497	6f96b328d780	rc=0/1 oracle+0
+matrix/godot-debug/u-late/t1	prefix	282713497	a4d04e723039	rc=0/1 oracle+0
+matrix/godot-debug/u-late/t8	prefix	282713497	a4d04e723039	rc=0/1 oracle+0
+matrix/godot-debug/unknown/t1	identical	202	156ffb421d42	rc=1/1
+matrix/godot-debug/unknown/t8	identical	202	156ffb421d42	rc=1/1
+matrix/godot-debug/verscript/t1	prefix	280334981	2b6dd398e44e	rc=0/1 oracle+0
+matrix/godot-debug/verscript/t8	prefix	280334981	2b6dd398e44e	rc=0/1 oracle+0
+matrix/godot-debug/whole/t1	prefix	282720205	e2276a2d90b7	rc=0/1 oracle+0
+matrix/godot-debug/whole/t8	prefix	282720205	e2276a2d90b7	rc=0/1 oracle+0
+matrix/godot-debug/wrap/t1	prefix	282452209	4a3d651dedd3	rc=1/1 oracle+2414
+matrix/godot-debug/wrap/t8	prefix	282452209	4a3d651dedd3	rc=1/1 oracle+2414
+matrix/godot-debug/y/t1	prefix	282941544	25fb11340251	rc=0/1 oracle+0
+matrix/godot-debug/y/t8	prefix	282941544	25fb11340251	rc=0/1 oracle+0
+repro/comdat-growth	prefix	0	-	30 prefix (0 timeouts) of 30 runs
+repro/dup-group	prefix	0	-	30 prefix (0 timeouts) of 30 runs
+symvector-lit/ELF/abs-hidden.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/allow-multiple-definition.s	identical	8	-	links=4 missing=0 inversions=0
+symvector-lit/ELF/allow-shlib-undefined-weak.s	identical	7	-	links=4 missing=0 inversions=0
+symvector-lit/ELF/allow-shlib-undefined.s	identical	22	-	links=11 missing=0 inversions=0
+symvector-lit/ELF/apply-dynamic-relocs.s	identical	0	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/archive-as-start-lib.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/archive-fetch.s	identical	5	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/archive-no-index.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/archive.s	identical	12	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/as-needed-in-regular.s	identical	9	-	links=5 missing=0 inversions=0
+symvector-lit/ELF/as-needed-no-reloc.s	identical	5	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/as-needed-not-in-regular.s	identical	13	-	links=5 missing=0 inversions=0
+symvector-lit/ELF/as-needed-weak.s	identical	3	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/auxiliary.s	identical	0	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/avoid-empty-program-headers.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/basic-block-sections-and-icf.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/basic-block-sections-delete-fallthru.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/basic-block-sections-pc32reloc.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/basic-freebsd.s	identical	2	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/basic.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/bss-start-common.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/bss.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/bsymbolic-undef.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/bsymbolic.s	identical	100	-	links=10 missing=0 inversions=0
+symvector-lit/ELF/build-id.s	identical	18	-	links=18 missing=0 inversions=0
+symvector-lit/ELF/canonical-plt-pcrel.s	identical	9	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/canonical-plt-symbolic.s	identical	5	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/cgprofile-bad-clusters.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/cgprofile-icf.s	identical	8	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/cgprofile-obj.s	identical	12	-	links=4 missing=0 inversions=0
+symvector-lit/ELF/cgprofile-orderfile.s	identical	8	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/cgprofile-print.s	identical	4	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/cgprofile-rela.test	identical	3	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/cgprofile-reproduce.s	identical	8	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/cgprofile-shared-warn.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/cgprofile-txt.s	identical	36	-	links=4 missing=0 inversions=0
+symvector-lit/ELF/cgprofile-txt2.s	identical	10	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/chroot.s	identical	2	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/combreloc.s	identical	9	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/comdat-binding.s	identical	3	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/comdat-binding2.s	identical	4	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/comdat-discarded-reloc.s	identical	3	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/comdat-local-signature.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/comdat.s	identical	5	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/comment-gc.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/common-gc.s	identical	5	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/common-gc2.s	identical	3	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/common-gc3.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/common-page.s	identical	3	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/common-shared.s	identical	5	-	links=5 missing=0 inversions=0
+symvector-lit/ELF/common.s	identical	5	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/compatible-section-types.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/compress-debug-sections-reloc.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/compress-debug-sections-zstd.s	identical	0	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/compress-debug-sections.s	identical	0	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/compress-sections-special.s	identical	0	-	links=1 missing=1 inversions=0
+symvector-lit/ELF/compress-sections.s	identical	3	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/compressed-input-alignment.test	identical	0	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/conflict-abs.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/copy-errors.s	identical	6	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/copy-in-shared.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/copy-rel-abs.s	identical	6	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/copy-rel-alias.s	identical	17	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/copy-rel-corrupted.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/copy-rel-large.s	identical	3	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/copy-rel-tls.s	identical	4	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/copy-rel-version.s	identical	8	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/copy-relocation-zero-addr.s	identical	4	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/cref.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/crel.s	identical	4	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/ctors_dtors_priority.s	identical	4	-	links=4 missing=0 inversions=0
+symvector-lit/ELF/dead-reloc-in-nonalloc.s	identical	8	-	links=4 missing=0 inversions=0
+symvector-lit/ELF/debug-dead-reloc-icf.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/debug-dead-reloc-relocatable.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/debug-dead-reloc-tls.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/debug-dead-reloc.s	identical	6	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/debug-gc.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/debug-names-bad.s	identical	3	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/debug-names-different-aug-string.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/debug-names-missing-parent.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/debug-names-multi-cus.s	identical	16	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/debug-names-nonames.s	identical	4	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/debug-names-parent-idx.s	identical	4	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/debug-names-type-units.s	identical	4	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/debug-names.s	identical	10	-	links=5 missing=0 inversions=0
+symvector-lit/ELF/default-output.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/dependency-file.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/deplibs.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/diagnostic-options.test	identical	0	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/discard-locals.s	identical	4	-	links=4 missing=0 inversions=0
+symvector-lit/ELF/discard-merge-locals.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/discard-none.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/driver-access.test	identical	2	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/driver.test	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/dso-undef-extract-lazy.s	identical	7	-	links=4 missing=0 inversions=0
+symvector-lit/ELF/dso-undef-size.s	identical	2	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/dso_handle.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/dt_flags.s	identical	4	-	links=4 missing=0 inversions=0
+symvector-lit/ELF/dt_tags.s	identical	2	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/duplicated-plt-entry.s	identical	2	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/dynamic-linker.s	identical	5	-	links=5 missing=0 inversions=0
+symvector-lit/ELF/dynamic-list-archive.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/dynamic-list-empty.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/dynamic-list-extern.s	identical	0	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/dynamic-list-glob.s	identical	22	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/dynamic-list-preempt-replace-symbol.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/dynamic-list-preempt.s	identical	6	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/dynamic-list-preempt2.s	identical	4	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/dynamic-list-weak-archive.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/dynamic-list.s	identical	35	-	links=9 missing=0 inversions=0
+symvector-lit/ELF/dynamic-no-rosegment.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/dynamic-reloc-index.s	identical	7	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/dynamic-reloc-weak.s	identical	8	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/dynamic-reloc.s	identical	7	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/dynamic.s	identical	3	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/dynstr-no-rosegment.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/dynsym-no-rosegment.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/dynsym-pie.s	identical	3	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/edata-etext.s	identical	22	-	links=4 missing=0 inversions=0
+symvector-lit/ELF/edata-no-bss.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/eh-frame-begin-end.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/eh-frame-dynrel-offset.s	identical	8	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/eh-frame-fde-encoding.s	identical	6	-	links=6 missing=0 inversions=0
+symvector-lit/ELF/eh-frame-hdr-abs-fde.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/eh-frame-hdr-augmentation.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/eh-frame-hdr-comdat.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/eh-frame-hdr-icf-fde.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/eh-frame-hdr-icf.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/eh-frame-hdr-no-out2.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/eh-frame-hdr-zero-range.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/eh-frame-hdr.s	identical	3	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/eh-frame-invalid-fde-encoding.s	identical	0	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/eh-frame-marker.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/eh-frame-padding-no-rosegment.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/eh-frame-plt.s	identical	5	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/eh-frame-relocation.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/eh-frame-type.test	identical	0	-	links=4 missing=0 inversions=0
+symvector-lit/ELF/eh-frame-unordered-r_offset.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/ehdr_start.s	identical	4	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/ehframe-relocation.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/elf-header.s	identical	0	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/emit-relocs-debug.s	identical	0	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/emit-relocs-discard-locals.s	identical	4	-	links=4 missing=0 inversions=0
+symvector-lit/ELF/emit-relocs-eh-frame.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/emit-relocs-gc.s	identical	2	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/emit-relocs-icf.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/emit-relocs-icf1.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/emit-relocs-icf2.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/emit-relocs-merge.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/emit-relocs-mergeable.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/emit-relocs-mergeable2.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/emit-relocs.s	identical	6	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/empty-pack-dyn-relocs.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/empty-pt-load.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/empty-ver.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/empty-ver2.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/end-abs.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/end-dso-defined.s	identical	5	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/end-preserve.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/end-update.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/end.s	identical	4	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/entry.s	identical	11	-	links=12 missing=0 inversions=0
+symvector-lit/ELF/exclude-discarded-error2.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/exclude-libs-undef.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/exclude-libs-versym.s	identical	5	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/exclude.s	identical	2	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/executable-undefined-ignoreall.s	identical	4	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/export-dynamic-symbol.s	identical	39	-	links=13 missing=0 inversions=0
+symvector-lit/ELF/export-symbols.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/file-access.s	identical	3	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/fill-trap.s	identical	8	-	links=8 missing=0 inversions=0
+symvector-lit/ELF/filter.s	identical	0	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/format-binary.test	identical	12	-	links=4 missing=0 inversions=0
+symvector-lit/ELF/gc-collect-undefined.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/gc-merge-local-sym.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/gc-sections-alloc.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/gc-sections-eh.s	identical	3	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/gc-sections-group-debug.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/gc-sections-group.s	identical	32	-	links=9 missing=0 inversions=0
+symvector-lit/ELF/gc-sections-keep-shared-start.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/gc-sections-linker-defined-symbol.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/gc-sections-local-sym.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/gc-sections-merge-addend.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/gc-sections-merge.s	identical	2	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/gc-sections-metadata-startstop.s	identical	9	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/gc-sections-no-undef-error.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/gc-sections-non-alloc-to-merge.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/gc-sections-print.s	identical	4	-	links=4 missing=0 inversions=0
+symvector-lit/ELF/gc-sections-protected.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/gc-sections-retain.s	identical	2	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/gc-sections-shared.s	identical	15	-	links=5 missing=0 inversions=0
+symvector-lit/ELF/gc-sections-startstop.s	identical	20	-	links=4 missing=0 inversions=0
+symvector-lit/ELF/gc-sections-string.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/gc-sections-strip-debug.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/gc-sections-synthetic.s	identical	4	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/gc-sections-tls.s	identical	3	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/gc-sections-undefined.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/gc-sections-weak.s	identical	3	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/gc-sections.s	identical	7	-	links=5 missing=0 inversions=0
+symvector-lit/ELF/gdb-index-base-addr.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/gdb-index-dwarf5-low-high.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/gdb-index-dwarf5-type-unit.s	identical	0	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/gdb-index-empty.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/gdb-index-gc-sections.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/gdb-index-icf.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/gdb-index-multiple-cu-2.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/gdb-index-multiple-cu.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/gdb-index-no-debug.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/gdb-index-ranges-discarded.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/gdb-index-ranges.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/gdb-index-rng-lists.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/gdb-index.s	identical	10	-	links=5 missing=0 inversions=0
+symvector-lit/ELF/global-offset-table-position.s	identical	3	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/global_offset_table_shared.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/gnu-build-attributes.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/gnu-hash-table-copy.s	identical	7	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/gnu-hash-table-many.s	identical	16	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/gnu-hash-table-rwsegment.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/gnu-ifunc-canon.s	identical	13	-	links=13 missing=0 inversions=0
+symvector-lit/ELF/gnu-ifunc-dso.s	identical	6	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/gnu-ifunc-dyntags.s	identical	3	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/gnu-ifunc-empty.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/gnu-ifunc-nonpreemptible.s	identical	23	-	links=4 missing=0 inversions=0
+symvector-lit/ELF/gnu-ifunc-noplt.s	identical	8	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/gnu-ifunc-nosym.s	identical	3	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/gnu-ifunc-plt.s	identical	21	-	links=4 missing=0 inversions=0
+symvector-lit/ELF/gnu-ifunc-shared.s	identical	3	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/gnu-property-align.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/gnu-unique.s	identical	6	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/gnustack.s	identical	5	-	links=6 missing=0 inversions=0
+symvector-lit/ELF/got.s	identical	6	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/hidden-shared-err.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/hidden-vis-shared.s	identical	5	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/icf-keep-unique.s	identical	10	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/icf-merge.s	identical	4	-	links=4 missing=0 inversions=0
+symvector-lit/ELF/icf-merged-sections.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/icf-reference-graph.s	identical	8	-	links=4 missing=0 inversions=0
+symvector-lit/ELF/icf-safe.s	identical	100	-	links=10 missing=0 inversions=0
+symvector-lit/ELF/icf-section.s	identical	11	-	links=6 missing=0 inversions=0
+symvector-lit/ELF/icf-symbol-type.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/icf8.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/image-base.s	identical	3	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/init-fini-progbits.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/init-fini.s	identical	37	-	links=8 missing=0 inversions=0
+symvector-lit/ELF/init_fini_priority.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/invalid-fde-rel.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/invalid/ehframe-broken-relocation.test	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/invalid/executable.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/invalid/merge-zero-size.test	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/invalid/sht-group-merge.test	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/invalid/symtab-symbols.test	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/invalid/x86-64-tlsdesc-gd.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/just-symbols-cref.s	identical	4	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/just-symbols.s	identical	4	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/keep-data-section-prefix.s	identical	4	-	links=4 missing=0 inversions=0
+symvector-lit/ELF/libsearch.s	identical	48	-	links=20 missing=0 inversions=0
+symvector-lit/ELF/linkerscript/copy-rel-symbol-value-err.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/linkerscript/copy-rel-symbol-value.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/linkerscript/data-segment-relro.test	identical	3	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/linkerscript/discard-gnu-hash.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/linkerscript/discard-gnu-version.s	identical	3	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/linkerscript/discard-print-gc.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/linkerscript/discard-section-err.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/linkerscript/dynamic.s	identical	3	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/linkerscript/entry.s	identical	6	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/linkerscript/group.s	identical	8	-	links=4 missing=0 inversions=0
+symvector-lit/ELF/linkerscript/input-relative.s	identical	3	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/linkerscript/linkerscript.s	identical	12	-	links=6 missing=0 inversions=0
+symvector-lit/ELF/linkerscript/linkorder-linked-to.s	identical	0	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/linkerscript/orphan-relocation.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/linkerscript/outputarch.test	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/linkerscript/page-size.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/linkerscript/provide-shared.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/linkerscript/pt-interp.test	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/linkerscript/searchdir.s	identical	4	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/linkerscript/target.s	identical	8	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/linkerscript/version-linker-symbol.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/linkorder-forward-ref.test	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/linkorder-group.test	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/linkorder-mixed.s	identical	0	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/linkorder-mixed2.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/local-dynamic.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/local-got-pie.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/local-got-shared.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/local-got.s	identical	6	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/local.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/magic-page-combo-warn.s	identical	4	-	links=4 missing=0 inversions=0
+symvector-lit/ELF/map-file-copy.s	identical	5	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/map-file.s	identical	43	-	links=4 missing=0 inversions=0
+symvector-lit/ELF/merge-addr.s	identical	0	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/merge-align.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/merge-align2.s	identical	0	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/merge-entsize.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/merge-entsize2.s	identical	0	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/merge-gc-piece.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/merge-gc-piece2.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/merge-piece-oob.s	identical	3	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/merge-reloc.s	identical	0	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/merge-string-align.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/merge-string-align2.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/merge-string-large.s	identical	3	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/merge-sym-gc.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/merge-sym.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/merge.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/multiple-cu.s	identical	3	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/new-dtags.test	identical	0	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/no-discard-this_module.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/no-inhibit-exec.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/no-plt-shared.s	identical	4	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/no-soname.s	identical	6	-	links=6 missing=0 inversions=0
+symvector-lit/ELF/non-alloc-link-order-gc.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/noplt-pie.s	identical	6	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/note-alignment.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/note-contiguous.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/note-first-page.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/note-noalloc.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/note-noalloc2.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/note.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/obj-preempt-dso.s	identical	27	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/openbsd-phdr.s	identical	0	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/output-section.s	identical	3	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/pack-dyn-relocs-glibc.s	identical	13	-	links=8 missing=0 inversions=0
+symvector-lit/ELF/pack-dyn-relocs-tls-x86-64.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/package-metadata.s	identical	3	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/partitions.s	identical	6	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/pie.s	identical	4	-	links=4 missing=0 inversions=0
+symvector-lit/ELF/pr34872.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/pre_init_fini_array.s	identical	4	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/pre_init_fini_array_missing.s	identical	2	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/print-archive-stats.s	identical	12	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/print-icf.s	identical	9	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/progname.s	identical	9	-	links=5 missing=0 inversions=0
+symvector-lit/ELF/program-header-layout.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/protected-data-access.s	identical	3	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/protected-function-access.s	identical	3	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/pt-gnu-property.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/push-state.s	identical	9	-	links=6 missing=0 inversions=0
+symvector-lit/ELF/randomize-section-padding.test	identical	0	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/rel-offset.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/relative-dynamic-reloc-pie.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/relative-dynamic-reloc.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/reloc-sec-before-relocated.test	identical	2	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/relocatable-bss.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/relocatable-build-id.s	identical	4	-	links=4 missing=0 inversions=0
+symvector-lit/ELF/relocatable-comdat-multiple.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/relocatable-comdat.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/relocatable-comdat2.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/relocatable-comment.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/relocatable-common.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/relocatable-crel.s	identical	12	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/relocatable-discard-locals.s	identical	2	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/relocatable-eh-frame-hdr.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/relocatable-ehframe.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/relocatable-empty-archive.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/relocatable-gc.s	identical	4	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/relocatable-non-alloc.s	identical	1	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/relocatable-reloc.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/relocatable-sections.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/relocatable-symbol-name.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/relocatable-symbols.s	identical	13	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/relocatable-tls.s	identical	2	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/relocatable-versioned.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/relocatable-visibility.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/relocatable.s	identical	27	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/relocation-absolute.s	identical	3	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/relocation-common.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/relocation-copy-align-common.s	identical	4	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/relocation-copy-align.s	identical	3	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/relocation-copy-flags.s	identical	7	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/relocation-copy-relro.s	identical	8	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/relocation-copy.s	identical	7	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/relocation-group.test	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/relocation-in-merge.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/relocation-nocopy.s	identical	3	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/relocation-non-alloc.s	identical	3	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/relocation-relative-synthetic.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/relocation-relative-weak.s	identical	2	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/relocation-undefined-weak.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/relocation.s	identical	16	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/relro-bss.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/relro-copyrel-bss-script.s	identical	4	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/relro-non-contiguous-script-data.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/relro-non-contiguous.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/relro-omagic.s	identical	5	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/relro-openbsd.s	identical	12	-	links=4 missing=0 inversions=0
+symvector-lit/ELF/relro-script.s	identical	4	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/relro-tls.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/relro.s	identical	12	-	links=4 missing=0 inversions=0
+symvector-lit/ELF/resolution-shared.s	identical	2	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/resolution.s	identical	22	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/retain-symbols-file.s	identical	29	-	links=8 missing=0 inversions=0
+symvector-lit/ELF/retain-und.s	identical	1	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/rodynamic.s	identical	6	-	links=4 missing=0 inversions=0
+symvector-lit/ELF/section-layout.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/section-name.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/section-symbol.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/sectionstart-noallochdr.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/sectionstart.s	identical	6	-	links=6 missing=0 inversions=0
+symvector-lit/ELF/segments.s	identical	4	-	links=4 missing=0 inversions=0
+symvector-lit/ELF/separate-segments.s	identical	0	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/shared-lazy.s	identical	17	-	links=11 missing=0 inversions=0
+symvector-lit/ELF/shf-info-link.test	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/shlib-undefined-archive.s	identical	2	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/shlib-undefined-local.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/shlib-undefined-shared.s	identical	2	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/sht-group-empty.test	identical	4	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/shuffle-sections-init-fini.s	identical	0	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/shuffle-sections.s	identical	28	-	links=7 missing=0 inversions=0
+symvector-lit/ELF/soname.s	identical	3	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/soname2.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/sort-norosegment.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/start-lib-comdat.s	identical	4	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/start-lib.s	identical	12	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/startstop-shared.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/startstop-shared2.s	identical	2	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/startstop-visibility.s	identical	11	-	links=5 missing=0 inversions=0
+symvector-lit/ELF/startstop.s	identical	3	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/static-error.s	identical	3	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/stdout.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/string-table.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/strip-all.s	identical	2	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/strip-debug.s	identical	0	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/strtab-nodedup.s	identical	2	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/symbol-ordering-file-cgprofile-conflicts.s	identical	9	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/symbol-ordering-file-icf.s	identical	3	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/symbol-ordering-file-warnings.s	identical	109	-	links=14 missing=0 inversions=0
+symvector-lit/ELF/symbol-ordering-file.s	identical	4	-	links=4 missing=0 inversions=0
+symvector-lit/ELF/symbols.s	identical	9	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/symver-non-default.s	identical	10	-	links=7 missing=0 inversions=0
+symvector-lit/ELF/symver.s	identical	21	-	links=11 missing=0 inversions=0
+symvector-lit/ELF/sysroot.s	identical	15	-	links=5 missing=0 inversions=0
+symvector-lit/ELF/sysv-hash-no-rosegment.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/tail-merge-string-align.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/text-section-prefix.s	identical	3	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/tls-got-entry.s	identical	5	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/tls-offset.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/tls-opt.s	identical	4	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/tls-two-relocs.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/tls-weak-undef.s	identical	6	-	links=4 missing=0 inversions=0
+symvector-lit/ELF/tls.s	identical	5	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/trace-ar.s	identical	4	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/trace-symbols.s	identical	90	-	links=19 missing=0 inversions=0
+symvector-lit/ELF/trace.s	identical	0	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/ttext-tdata-tbss.s	identical	4	-	links=4 missing=0 inversions=0
+symvector-lit/ELF/undef-spell-corrector.s	identical	3	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/undef-suggest-version.s	identical	5	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/undef-with-plt-addr.s	identical	8	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/undefined-glob.s	identical	13	-	links=5 missing=0 inversions=0
+symvector-lit/ELF/undefined-opt.s	identical	34	-	links=8 missing=0 inversions=0
+symvector-lit/ELF/unique-orphans.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/unresolved-symbols.s	identical	14	-	links=8 missing=0 inversions=0
+symvector-lit/ELF/verdef-defaultver.s	identical	12	-	links=4 missing=0 inversions=0
+symvector-lit/ELF/verdef-dependency.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/verneed-local.s	identical	5	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/verneed-shared.s	identical	10	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/verneed-weak.s	identical	13	-	links=6 missing=0 inversions=0
+symvector-lit/ELF/verneed.s	identical	11	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/version-exclude-libs.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/version-script-complex-wildcards.s	identical	18	-	links=9 missing=0 inversions=0
+symvector-lit/ELF/version-script-extern-undefined.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/version-script-extern-wildcards-anon.s	identical	4	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/version-script-extern2.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/version-script-local-preemptible.s	identical	2	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/version-script-locals-extern.s	identical	3	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/version-script-noundef.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/version-script-reassign.s	identical	4	-	links=5 missing=0 inversions=0
+symvector-lit/ELF/version-script-symver-extern.s	identical	12	-	links=4 missing=0 inversions=0
+symvector-lit/ELF/version-script-symver.s	identical	33	-	links=10 missing=0 inversions=0
+symvector-lit/ELF/version-script-symver2.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/version-script-undef-version.s	identical	4	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/version-script-undef.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/version-script-warn.s	identical	4	-	links=7 missing=0 inversions=0
+symvector-lit/ELF/version-script-weak.s	identical	4	-	links=4 missing=0 inversions=0
+symvector-lit/ELF/version-script-wildcard-precedence.s	identical	26	-	links=7 missing=0 inversions=0
+symvector-lit/ELF/version-script.s	identical	26	-	links=8 missing=0 inversions=0
+symvector-lit/ELF/version-symbol-undef.s	identical	5	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/version-use.s	identical	4	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/visibility.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/vs-diagnostics-undefined-symbol-1.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/vs-diagnostics-undefined-symbol-2.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/vs-diagnostics-undefined-symbol-3.s	identical	3	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/warn-backrefs.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/warn-common.s	identical	8	-	links=4 missing=0 inversions=0
+symvector-lit/ELF/warn-unresolved-symbols.s	identical	6	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/weak-entry.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/weak-shared-gc.s	identical	3	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/weak-undef-got-plt.s	identical	17	-	links=8 missing=0 inversions=0
+symvector-lit/ELF/weak-undef-hidden.s	identical	0	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/weak-undef-lib.s	identical	4	-	links=4 missing=0 inversions=0
+symvector-lit/ELF/weak-undef-no-dynamic-linker.s	identical	2	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/weak-undef-rw.s	identical	34	-	links=14 missing=0 inversions=0
+symvector-lit/ELF/weak-undef-shared.s	identical	10	-	links=10 missing=0 inversions=0
+symvector-lit/ELF/weak-undef-shared2.s	identical	5	-	links=5 missing=0 inversions=0
+symvector-lit/ELF/whole-archive.s	identical	9	-	links=6 missing=0 inversions=0
+symvector-lit/ELF/why-extract.s	identical	23	-	links=8 missing=0 inversions=0
+symvector-lit/ELF/why-live.test	identical	261	-	links=19 missing=0 inversions=0
+symvector-lit/ELF/wrap-defined.s	identical	7	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/wrap-drop-shared-original.s	identical	7	-	links=4 missing=0 inversions=0
+symvector-lit/ELF/wrap-dynamic-undef.s	identical	6	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/wrap-entry.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/wrap-extract-real.s	identical	6	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/wrap-no-real.s	identical	7	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/wrap-plt.s	identical	3	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/wrap-shlib-undefined.s	identical	20	-	links=7 missing=0 inversions=0
+symvector-lit/ELF/wrap-weak.s	identical	3	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/wrap-with-archive.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/wrap.s	identical	9	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/writable-sec-plt-reloc.s	identical	3	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/x86-64-branch-to-branch.s	identical	40	-	links=5 missing=0 inversions=0
+symvector-lit/ELF/x86-64-dyn-rel-error.s	identical	3	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/x86-64-feature-cet.s	identical	15	-	links=9 missing=0 inversions=0
+symvector-lit/ELF/x86-64-got-plt-header.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/x86-64-gotpc-offset.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/x86-64-gotpc-relax-nopic.s	identical	2	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/x86-64-gotpc-relax-too-far-relr.s	identical	4	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/x86-64-gotpc-relax-und-dso.s	identical	5	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/x86-64-gotpc-relax.s	identical	12	-	links=4 missing=0 inversions=0
+symvector-lit/ELF/x86-64-pcrel.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/x86-64-plt-high-addr.s	identical	7	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/x86-64-plt.s	identical	15	-	links=5 missing=0 inversions=0
+symvector-lit/ELF/x86-64-relax-got-abs.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/x86-64-relax-jump-tables-eh-frame-hdr.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/x86-64-relax-jump-tables.s	identical	3	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/x86-64-relax-offset.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/x86-64-reloc-8-16.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/x86-64-reloc-gotoff64.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/x86-64-reloc-gotpc64.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/x86-64-reloc-pc32.s	identical	2	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/x86-64-reloc-pltoff64.s	identical	4	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/x86-64-reloc-range.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/x86-64-reloc-size-shared.s	identical	4	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/x86-64-reloc-size.s	identical	4	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/x86-64-retpoline-linkerscript.s	identical	3	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/x86-64-retpoline-znow-linkerscript.s	identical	3	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/x86-64-retpoline-znow-static-iplt.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/x86-64-retpoline-znow.s	identical	6	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/x86-64-retpoline.s	identical	6	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/x86-64-section-layout.s	identical	23	-	links=7 missing=0 inversions=0
+symvector-lit/ELF/x86-64-static-tls-model.s	identical	2	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/x86-64-tls-dynamic.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/x86-64-tls-gd-got.s	identical	3	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/x86-64-tls-gd-local.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/x86-64-tls-gdie.s	identical	7	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/x86-64-tls-ie-local.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/x86-64-tls-ie-opt-local.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/x86-64-tls-ie.s	identical	6	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/x86-64-tls-ld-local.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/x86-64-tls-ld-preemptable.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/x86-64-tls-le-align.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/x86-64-tls-le-undef.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/x86-64-tls-opt-noplt.s	identical	9	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/x86-64-tls-pie.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/x86-64-tls-pltoff64.s	identical	7	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/x86-64-tlsdesc-gd-mixed.s	identical	2	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/x86-64-tlsdesc-gd.s	identical	9	-	links=5 missing=0 inversions=0
+symvector-lit/ELF/x86-64-tlsdesc-ld.s	identical	1	-	links=4 missing=0 inversions=0
+symvector-lit/ELF/x86-64-zrel-zrela.s	identical	6	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/x86-property-relocatable.s	identical	0	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/zdefs.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/znotext-copy-relocation.s	identical	3	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/znotext-plt-relocations-protected.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/znotext-plt-relocations.s	identical	4	-	links=2 missing=0 inversions=0
+symvector-lit/ELF/znotext-weak-undef.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/zsectionheader.s	identical	1	-	links=1 missing=0 inversions=0
+symvector-lit/ELF/zstack-size.s	identical	3	-	links=3 missing=0 inversions=0
+symvector-lit/ELF/ztext.s	identical	4	-	links=4 missing=0 inversions=0
+symvector/clang-release	identical	63380	-	symVector=150397 globals=63380 missing=0 inversions=0
+symvector/godot-debug	identical	493638	-	symVector=514220 globals=493638 missing=0 inversions=0
+threads/clang-release	identical	12	5add0a9f00ed	12 runs, 1 distinct outputs

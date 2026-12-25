@@ -1,0 +1,51 @@
+# Relocations of a SHT_NOBITS section, whose contents are null (lld reads them
+# and crashes): the addend is zero, and no instruction is relaxed.
+# TRIPLE: x86_64
+# PRE: $TOOLS/yaml2obj rel.yaml -o rel.o && $TOOLS/yaml2obj rela.yaml -o rela.o && $TOOLS/yaml2obj thumb.yaml -o thumb.o
+# SELF-LINK: rel.o -o %o
+# SELF-LINK: rel.o --emit-relocs --gc-sections -o %o
+# SELF-LINK: rel.o -shared -z notext -o %o
+# SELF-LINK: rela.o -o %o
+# SELF-LINK: rela.o -pie --optimize-bb-jumps -o %o
+# SELF-LINK: thumb.o --fix-cortex-a8 -o %o
+#--- rel.yaml
+--- !ELF
+FileHeader: { Class: ELFCLASS32, Data: ELFDATA2LSB, Type: ET_REL, Machine: EM_386 }
+Sections:
+  - { Name: .bss, Type: SHT_NOBITS, Flags: [ SHF_ALLOC, SHF_WRITE ], Size: 16 }
+  - Name: .rel.bss
+    Type: SHT_REL
+    Info: .bss
+    Relocations:
+      - { Offset: 4, Symbol: _start, Type: R_386_32 }
+      - { Offset: 8, Symbol: _start, Type: R_386_GOT32X }
+Symbols:
+  - { Name: _start, Section: .bss, Binding: STB_GLOBAL }
+#--- rela.yaml
+--- !ELF
+FileHeader: { Class: ELFCLASS64, Data: ELFDATA2LSB, Type: ET_REL, Machine: EM_X86_64 }
+Sections:
+  - { Name: .text, Type: SHT_NOBITS, Flags: [ SHF_ALLOC, SHF_EXECINSTR ], Size: 16 }
+  - Name: .rela.text
+    Type: SHT_RELA
+    Info: .text
+    Relocations:
+      - { Offset: 4, Symbol: _start, Type: R_X86_64_REX_GOTPCRELX, Addend: -4 }
+      - { Offset: 12, Symbol: _start, Type: R_X86_64_PLT32, Addend: -4 }
+Symbols:
+  - { Name: _start, Section: .text, Binding: STB_GLOBAL }
+#--- thumb.yaml
+--- !ELF
+FileHeader: { Class: ELFCLASS32, Data: ELFDATA2LSB, Type: ET_REL, Machine: EM_ARM, Flags: [ EF_ARM_EABI_VER5 ] }
+Sections:
+  # Tag_CPU_arch: v7, Tag_CPU_arch_profile: 'A'
+  - { Name: .ARM.attributes, Type: SHT_ARM_ATTRIBUTES, Content: "41130000006165616269000109000000060a0741" }
+  - { Name: .text, Type: SHT_NOBITS, Flags: [ SHF_ALLOC, SHF_EXECINSTR ], Size: 8192 }
+  - Name: .rel.text
+    Type: SHT_REL
+    Info: .text
+    Relocations:
+      - { Offset: 0, Symbol: _start, Type: R_ARM_ABS32 }
+Symbols:
+  - { Name: $t, Section: .text }
+  - { Name: _start, Section: .text, Binding: STB_GLOBAL }

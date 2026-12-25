@@ -1,0 +1,71 @@
+# TRIPLE: aarch64
+# PRE: printf 'o2\no1\nd2\n' > ord.txt
+# The ordered sections go to the middle of an executable description of at
+# least the thunk section spacing (128 MiB - 0x30000), else to its front.
+# LINK: big.o -o %o --symbol-ordering-file ord.txt -M
+# LINK: big.o -o %o --symbol-ordering-file ord.txt -M --shuffle-sections '.text.u*=3'
+# LINK: small.o -o %o --symbol-ordering-file ord.txt -M
+# LINK: exact.o -o %o --symbol-ordering-file ord.txt -M
+# LINK: below.o -o %o --symbol-ordering-file ord.txt -M
+# LINK: big.o -o %o --symbol-ordering-file ord.txt -M -T s.lds
+#--- big.s
+.macro sec name, size
+.section .text.\name,"ax",@nobits
+.globl \name
+\name: .space \size
+.endm
+sec _start, 4
+sec u1, 0x1000000
+sec o1, 0x100000
+sec u2, 0x2000000
+sec u3, 0x800000
+sec o2, 0x200000
+sec u4, 0x3000000
+sec u5, 0x2800000
+.macro dsec name, size
+.section .data.\name,"aw",@nobits
+.globl \name
+\name: .space \size
+.endm
+dsec d1, 0x5000000
+dsec d2, 0x10
+dsec d3, 0x5000000
+#--- small.s
+.macro sec name, size
+.section .text.\name,"ax",@nobits
+.globl \name
+\name: .space \size
+.endm
+sec _start, 4
+sec u1, 0x1000000
+sec o1, 0x100000
+sec u2, 0x2000000
+sec o2, 0x200000
+sec u4, 0x3000000
+#--- exact.s
+.macro sec name, size
+.section .text.\name,"ax",@nobits
+.globl \name
+\name: .space \size
+.endm
+sec _start, 0x10000
+sec u1, 0x3000000
+sec o1, 0x100000
+sec u2, 0x4000000
+sec o2, 0xec0000
+#--- below.s
+.macro sec name, size
+.section .text.\name,"ax",@nobits
+.globl \name
+\name: .space \size
+.endm
+sec _start, 0x10000
+sec u1, 0x3000000
+sec o1, 0x100000
+sec u2, 0x4000000
+sec o2, 0xebfffc
+#--- s.lds
+SECTIONS {
+  .text : { *(.text._start) *(.text.u1 .text.o1) *(.text.*) }
+  .data : { *(.data.*) }
+}
