@@ -39,8 +39,6 @@ public:
                   int64_t a) const override;
   uint32_t getThunkSectionSpacing() const override;
   bool inBranchRange(uint32_t type, uint64_t src, uint64_t dst) const override;
-  void findOutOfRangeBranches(InputSection &sec, ArenaVec<uint32_t> &out,
-                              bool &near) const override;
 };
 
 // Used to compute outSecOff of .got2 in each object file. This is needed to
@@ -281,31 +279,6 @@ bool PPC::inBranchRange(uint32_t type, uint64_t src, uint64_t dst) const {
   llvm_unreachable("unsupported relocation type used in branch");
 }
 
-void PPC::findOutOfRangeBranches(InputSection &sec, ArenaVec<uint32_t> &out,
-                                 bool &near) const {
-  auto &f = *static_cast<ObjFile *>(sec.file);
-  const uint64_t secAddr = sec.getVA();
-  ArrayRef<Elf_Rela> rels = getRelas(sec);
-  for (uint32_t i = 0, e = rels.size(); i < e; ++i) {
-    const Elf_Rela &r = rels[i];
-    const uint32_t type = r.getType(), symIdx = r.getSymbol();
-    // The scan dropped the call of __tls_get_addr after a relaxed marker.
-    if ((type == R_PPC_TLSGD || type == R_PPC_TLSLD) && !ctx.arg.shared) {
-      ++i;
-      continue;
-    }
-    if (!isBranch(type))
-      continue;
-    SymRef dest(f, symIdx);
-    int64_t a = r.r_addend;
-    // The scan clears the call stub bit of a direct R_PPC_PLTREL24.
-    if (type == R_PPC_PLTREL24 && !dest.isInPlt(ctx))
-      a &= ~0x8000;
-    if (needsThunk(type, secAddr + r.r_offset, dest, a))
-      out.push_back(i);
-  }
-}
-
 // lld's PPC::getImplicitAddend; false if the type has no addend to read.
 bool PPC::readImplicitAddend(const uint8_t *buf, uint32_t type,
                              int64_t &a) const {
@@ -533,17 +506,6 @@ struct PPCRelocs : RecordBase<PPCRelocs> {
     else
       relaxTlsGdToIe(ctx, l, loc, val);
   }
-  // lld's R_PC to the thunk's symbol, the addend cleared.
-  static void relocateFixup(Ctx &ctx, const InputSection &sec, uint8_t *buf,
-                            const BranchFixup &fx, const Elf_Rela *r) {
-    const uint64_t offset = r->r_offset;
-    SymRef thunk(fx.thunk);
-    redirectedDest = &thunk;
-    ::relocate(ctx, {sec, offset, r->getType(), r->getSymbol()}, buf + offset,
-               SignExtend64(fx.thunk->getVA(ctx) - (sec.getVA() + offset), 32));
-    redirectedDest = nullptr;
-  }
-
   // Of .eh_frame and non-SHF_ALLOC sections (TargetImpl.h): lld's getRelExpr
   // knows only these.
   static PlainRel classify(uint32_t type) {

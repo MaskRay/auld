@@ -66,10 +66,8 @@ struct RelocRecord {
 //   getDynRel(ctx, type).
 //   relocate(ctx, l, loc, val): lld's relocate for a type that needs no
 //     relaxation; false if it cannot write it. val is sign-extended from 32
-//     bits, here and in relaxTls.
+//     bits, here and in relaxTls. redirectedDest is set for a relocateFixup.
 //   relaxTls(ctx, l, loc, expr, val): applies a RecRelax.
-//   relocateFixup(ctx, sec, buf, fx, r): applies a branch that goes to a thunk
-//     or that the linker made, in place of `r` (null for an added branch).
 template <class T> struct RecordBase : PlainBase {
   // Type 0 is skipped before its symbol is checked.
   static constexpr bool noneFirst = false;
@@ -85,8 +83,6 @@ template <class T> struct RecordBase : PlainBase {
     T::relocate(ctx, l, loc, SignExtend64(val, 32));
   }
   static void relaxTls(Ctx &, const RelocLoc &, uint8_t *, RelExpr, uint64_t) {}
-  static void relocateFixup(Ctx &, const InputSection &, uint8_t *,
-                            const BranchFixup &, const Elf_Rela *) {}
 };
 
 inline bool isTpRel(RelExpr expr) {
@@ -243,6 +239,31 @@ getRelocTargetVA(Ctx &ctx, const ObjFile &f, RelExpr expr, uint32_t type,
   llvm_unreachable("unknown expression");
 }
 
+// Applies a branch that goes to a thunk or an erratum patch, or that the
+// linker made, in place of relocation `r` (null for a branch the linker added).
+template <class T>
+void relocateFixup(Ctx &ctx, const InputSection &sec, uint8_t *buf,
+                   const BranchFixup &fx, const Elf_Rela *r) {
+  const uint32_t type = fx.type ? fx.type : r->getType();
+  const uint64_t offset = fx.type ? fx.offset : uint64_t(r->r_offset);
+  const uint64_t p = sec.getVA(offset);
+  SymRef thunk(fx.thunk);
+  uint64_t val;
+  if (fx.thunk)
+    // lld's R_PC to the thunk's symbol with the addend -pcBias.
+    val = fx.thunk->getVA(ctx, -getPCBias(ctx, type)) - p;
+  else if (fx.dest.isInPlt(ctx))
+    val = fx.dest.getPltVA(ctx) + fx.addend - p;
+  else if (fx.dest.isUndefined())
+    val = T::getUndefPCRel(type, fx.addend, p);
+  else
+    val = fx.dest.getVA(ctx, fx.addend) - p;
+  redirectedDest = fx.thunk ? &thunk : &fx.dest;
+  T::relocate(ctx, {sec, offset, type, r ? r->getSymbol() : uint32_t(-1)},
+              buf + offset, SignExtend64(val, 32));
+  redirectedDest = nullptr;
+}
+
 template <class T, int Dyn>
 void relocateRecords(Ctx &ctx, InputSection &sec, uint8_t *buf,
                      ArrayRef<Elf_Rela> rels) {
@@ -259,7 +280,7 @@ void relocateRecords(Ctx &ctx, InputSection &sec, uint8_t *buf,
   for (size_t i = 0, e = rels.size(); i < e; ++i) {
     const Elf_Rela &r = rels[i];
     if (LLVM_UNLIKELY(!fixups.empty()) && fixups[0].relIdx == i) {
-      T::relocateFixup(ctx, sec, buf, fixups[0], &r);
+      relocateFixup<T>(ctx, sec, buf, fixups[0], &r);
       fixups = fixups.slice(1);
       continue;
     }
@@ -308,7 +329,7 @@ void relocateRecords(Ctx &ctx, InputSection &sec, uint8_t *buf,
   }
   // The branches the linker added.
   for (const BranchFixup &fx : fixups)
-    T::relocateFixup(ctx, sec, buf, fx, nullptr);
+    relocateFixup<T>(ctx, sec, buf, fx, nullptr);
 }
 
 template <class T> class RecordTarget : public PlainTarget<T> {
@@ -329,6 +350,27 @@ public:
                      ArrayRef<Elf_Rela> relas) override {
     dispatchDynApply(
         ctx, [&](auto dyn) { relocateRecords<T, dyn>(ctx, sec, buf, relas); });
+  }
+  void findOutOfRangeBranches(InputSection &sec, ArenaVec<uint32_t> &out,
+                              bool &near) const override {
+    auto &f = *static_cast<ObjFile *>(sec.file);
+    const uint64_t secAddr = sec.getVA();
+    ArrayRef<Elf_Rela> rels = getRelas(sec);
+    for (size_t i = 0, e = rels.size(); i < e; ++i) {
+      const Elf_Rela &r = rels[i];
+      const uint32_t type = r.getType();
+      const RelocRecord rec =
+          T::getRecord(ctx, type, nullptr, r.r_offset, false);
+      if (rec.expr == RelExpr::PltPC || rec.expr == RelExpr::Ppc32PltRel) {
+        const SymRef dest(f, r.getSymbol());
+        int64_t a = r.r_addend;
+        if (rec.expr == RelExpr::Ppc32PltRel && !dest.isInPlt(ctx))
+          a &= ~0x8000;
+        if (this->needsThunk(type, secAddr + r.r_offset, dest, a))
+          out.push_back(i);
+      }
+      i += rec.mods >> 3;
+    }
   }
   void relocateAbs(const RelocLoc &l, uint8_t *loc,
                    uint64_t val) const override {

@@ -45,8 +45,6 @@ public:
   bool inBranchRange(uint32_t type, uint64_t src, uint64_t dst) const override;
   bool needsThunk(uint32_t type, uint64_t branchAddr, const SymRef &s,
                   int64_t a) const override;
-  void findOutOfRangeBranches(InputSection &sec, ArenaVec<uint32_t> &out,
-                              bool &near) const override;
 
   // --be8: the mapping symbols that the linker added to executable sections,
   // in the order it added them.
@@ -1043,9 +1041,8 @@ static void encodeLdrsGroup(Ctx &ctx, const RelocLoc &l, uint8_t *loc,
 }
 
 // lld's ARM::relocate: writes val as type l.type does; false for an unknown
-// type. toThunk: the branch goes to a thunk's symbol in place of l.symIdx.
-static bool relocate(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val,
-                     bool toThunk = false) {
+// type.
+static bool relocate(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val) {
   const bool be = !ctx.arg.isLE;
   auto read16 = [=](const uint8_t *p) { return elf::read16(p, be); };
   auto read32 = [=](const uint8_t *p) { return elf::read32(p, be); };
@@ -1068,7 +1065,7 @@ static bool relocate(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val,
     // not of type STT_FUNC then we must preserve the original instruction.
     bool bit0Thumb = val & 1;
     bool isBlx = (read32(loc) & 0xfe000000) == 0xfa000000;
-    bool isFunc = toThunk || isFuncSym(l);
+    bool isFunc = redirectedDest || isFuncSym(l);
     // lld 10.0 and before always used bit0Thumb when deciding to write a BLX
     // even when type not STT_FUNC.
     if (!isFunc && isBlx != bit0Thumb)
@@ -1121,7 +1118,7 @@ static bool relocate(Ctx &ctx, const RelocLoc &l, uint8_t *loc, uint64_t val,
     bool bit0Thumb = val & 1;
     bool useThumb = bit0Thumb || useThumbPLTs(ctx);
     bool isBlx = (read16(loc + 2) & 0x1000) == 0;
-    bool funcOrPlt = toThunk || isFuncSym(l) ||
+    bool funcOrPlt = redirectedDest || isFuncSym(l) ||
                      SymRef(*static_cast<const ObjFile *>(l.sec.file), l.symIdx)
                          .isInPlt(ctx);
     // lld 10.0 and before always used bit0Thumb when deciding to write a BLX
@@ -1306,31 +1303,6 @@ uint64_t elf::getARMStaticBase(Ctx &ctx, const ObjFile &f, uint32_t symIdx) {
   return os->ptLoad->firstSec->addr;
 }
 
-// Applies a branch that goes to a thunk or an erratum patch, or that the
-// linker made, in place of relocation `r` (null for a branch the linker added).
-static void relocateFixup(Ctx &ctx, const InputSection &sec, uint8_t *buf,
-                          const BranchFixup &fx, const Elf_Rela *r) {
-  const uint32_t type = fx.type ? fx.type : r->getType();
-  const uint64_t offset = fx.type ? fx.offset : uint64_t(r->r_offset);
-  const uint64_t p = sec.getVA(offset);
-  SymRef thunk(fx.thunk);
-  uint64_t val;
-  if (fx.thunk) {
-    // lld's R_PC to the thunk's symbol with the addend -pcBias.
-    val = fx.thunk->getVA(ctx, -getPCBias(ctx, type)) - p;
-  } else if (fx.dest.isInPlt(ctx)) {
-    val = fx.dest.getPltVA(ctx) + fx.addend - p;
-  } else if (fx.dest.isUndefined()) {
-    val = getARMUndefinedRelativeWeakVA(type, fx.addend, p) - p;
-  } else {
-    val = fx.dest.getVA(ctx, fx.addend) - p;
-  }
-  redirectedDest = fx.thunk ? &thunk : &fx.dest;
-  relocate(ctx, {sec, offset, type, r ? r->getSymbol() : uint32_t(-1)},
-           buf + offset, val, true);
-  redirectedDest = nullptr;
-}
-
 struct ARMRelocs : RecordBase<ARMRelocs> {
   static constexpr bool undefPCIsPlace = true, noneFirst = true;
 
@@ -1354,10 +1326,6 @@ struct ARMRelocs : RecordBase<ARMRelocs> {
   static bool relocate(Ctx &ctx, const RelocLoc &l, uint8_t *loc,
                        uint64_t val) {
     return ::relocate(ctx, l, loc, val);
-  }
-  static void relocateFixup(Ctx &ctx, const InputSection &sec, uint8_t *buf,
-                            const BranchFixup &fx, const Elf_Rela *r) {
-    ::relocateFixup(ctx, sec, buf, fx, r);
   }
 
   // Of .eh_frame and non-SHF_ALLOC sections (TargetImpl.h): lld's getRelExpr
@@ -1393,7 +1361,7 @@ void ARM::relocateAlloc(InputSection &sec, uint8_t *buf) {
   if (LLVM_UNLIKELY(sec.kind == InputSection::Synthetic)) {
     // An erratum patch: its branch is its only relocation.
     for (const BranchFixup &fx : getBranchFixups(ctx, sec))
-      relocateFixup(ctx, sec, buf, fx, nullptr);
+      relocateFixup<ARMRelocs>(ctx, sec, buf, fx, nullptr);
     return;
   }
   RecordTarget::relocateAlloc(sec, buf);
@@ -1510,20 +1478,6 @@ bool ARM::needsThunk(uint32_t type, uint64_t src, const SymRef &ref,
   }
   return !inBranchRange(type, src, (plt ? ref.getPltVA(ctx) : s) + a) ||
          (!ctx.arg.armHasBlx && otherState);
-}
-
-void ARM::findOutOfRangeBranches(InputSection &sec, ArenaVec<uint32_t> &out,
-                                 bool &near) const {
-  auto &f = *static_cast<ObjFile *>(sec.file);
-  const uint64_t secAddr = sec.getVA();
-  ArrayRef<Elf_Rela> rels = getRelas(sec);
-  for (uint32_t i = 0, e = rels.size(); i != e; ++i) {
-    const Elf_Rela &r = rels[i];
-    const uint32_t symIdx = r.getSymbol();
-    if (needsThunk(r.getType(), secAddr + r.r_offset, SymRef(f, symIdx),
-                   r.r_addend))
-      out.push_back(i);
-  }
 }
 
 //===--- BE8 ---===//
