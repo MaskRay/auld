@@ -1,0 +1,22 @@
+# An emulation of a target auld does not link: inputs of other kinds get lld's
+# incompatibility error; a link with an input of that target may be refused.
+# TRIPLE: x86_64
+# PRE: $LD -shared a.o -o a.so; $TOOLS/llvm-ar rc a.a a.o; $TOOLS/yaml2obj p.yaml -o p.o
+# LINK: -m elf64ppc a.o -o %o
+# LINK: -m elf64lppc a.so a.a -o %o -shared
+# LINK: ppc.lds a.o -o %o
+# XFAIL-LINK: -m elf64ppc --noinhibit-exec a.o -r -o %o
+# XFAIL-LINK: -m elf64ppc a.o p.o -o %o
+#--- a.s
+.globl _start
+_start:
+  ret
+#--- ppc.lds
+OUTPUT_FORMAT(elf64-powerpc)
+#--- p.yaml
+--- !ELF
+FileHeader:
+  Class: ELFCLASS64
+  Data:  ELFDATA2MSB
+  Type:  ET_REL
+  Machine: EM_PPC64

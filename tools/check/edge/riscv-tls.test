@@ -1,0 +1,116 @@
+## TLS models and TLSDESC, relaxed and not, to local and to preemptible
+## symbols; a32.o is the RV32 object.
+# TRIPLE: riscv64
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=riscv32 -mattr=+relax a.s -o a32.o
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=riscv64 -mattr=+c a.s -o c.o
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=riscv32 so.s -o so32.o
+# PRE: $LD -shared so.o -o so.so -soname so.so
+# PRE: $LD -shared so32.o -o so32.so -soname so32.so
+# LINK: a.o so.so -o %o
+# LINK: a.o so.so -o %o --no-relax
+# LINK: a.o so.so -o %o -pie
+# LINK: a.o so.so -o %o -pie --emit-relocs
+# LINK: a.o so.so -o %o -shared
+# LINK: a.o so.so -o %o -shared --no-relax --apply-dynamic-relocs
+# LINK: a.o so.so -o %o -shared -Bsymbolic --emit-relocs
+# LINK: a.o so.o -o %o
+# LINK: a.o so.o -o %o --emit-relocs -z separate-code
+# LINK: a.o so.o -o %o -static --no-relax
+# LINK: c.o so.o -o %o
+# LINK: c.o so.so -o %o -pie
+# LINK: a32.o so32.so -o %o
+# LINK: a32.o so32.so -o %o -shared
+# LINK: a32.o so32.o -o %o --emit-relocs
+# LINK: a32.o so32.o -o %o --no-relax
+## Local exec in a shared object is an error.
+# LINK: le.o -o %o -shared
+# LINK: le.o -o %o -pie
+# LINK: le.o -o %o --emit-relocs
+# LINK: le.o -o %o --no-relax
+
+#--- so.s
+.globl ext, extfn, __tls_get_addr
+.section .tbss,"awT",@nobits
+ext: .word 0
+.text
+extfn: ret
+__tls_get_addr: ret
+
+#--- a.s
+.option relax
+.globl _start, loc, big
+_start:
+  # Initial exec
+  la.tls.ie a0, loc
+  la.tls.ie a0, ext
+  # General dynamic
+  la.tls.gd a0, loc
+  call __tls_get_addr@plt
+  la.tls.gd a0, ext
+  call __tls_get_addr@plt
+  # TLSDESC to a local, a preemptible and a far symbol
+.Ltlsdesc_hi0:
+  auipc a0, %tlsdesc_hi(loc)
+  lw a1, %tlsdesc_load_lo(.Ltlsdesc_hi0)(a0)
+  addi a0, a0, %tlsdesc_add_lo(.Ltlsdesc_hi0)
+  jalr t0, 0(a1), %tlsdesc_call(.Ltlsdesc_hi0)
+.Ltlsdesc_hi1:
+  auipc a0, %tlsdesc_hi(ext)
+  lw a1, %tlsdesc_load_lo(.Ltlsdesc_hi1)(a0)
+  addi a0, a0, %tlsdesc_add_lo(.Ltlsdesc_hi1)
+  jalr t0, 0(a1), %tlsdesc_call(.Ltlsdesc_hi1)
+.Ltlsdesc_hi2:
+  auipc a0, %tlsdesc_hi(big+0x1000)
+  lw a1, %tlsdesc_load_lo(.Ltlsdesc_hi2)(a0)
+  addi a0, a0, %tlsdesc_add_lo(.Ltlsdesc_hi2)
+  jalr t0, 0(a1), %tlsdesc_call(.Ltlsdesc_hi2)
+  .option norelax
+.Ltlsdesc_hi3:
+  auipc a0, %tlsdesc_hi(loc)
+  lw a1, %tlsdesc_load_lo(.Ltlsdesc_hi3)(a0)
+  addi a0, a0, %tlsdesc_add_lo(.Ltlsdesc_hi3)
+  jalr t0, 0(a1), %tlsdesc_call(.Ltlsdesc_hi3)
+.Ltlsdesc_hi4:
+  auipc a0, %tlsdesc_hi(ext)
+  lw a1, %tlsdesc_load_lo(.Ltlsdesc_hi4)(a0)
+  addi a0, a0, %tlsdesc_add_lo(.Ltlsdesc_hi4)
+  jalr t0, 0(a1), %tlsdesc_call(.Ltlsdesc_hi4)
+  .option relax
+  call extfn
+  ret
+.section .tdata,"awT"
+  .word 1
+loc: .word 2
+.section .tbss,"awT",@nobits
+  .space 0x1000
+big: .space 0x2000
+
+#--- le.s
+.option relax
+.globl _start, loc, big
+_start:
+  lui a0, %tprel_hi(loc)
+  add a0, a0, tp, %tprel_add(loc)
+  addi a0, a0, %tprel_lo(loc)
+  lui a0, %tprel_hi(loc)
+  add a0, a0, tp, %tprel_add(loc)
+  sw a1, %tprel_lo(loc)(a0)
+  lui a0, %tprel_hi(big+0x1000)
+  add a0, a0, tp, %tprel_add(big+0x1000)
+  lw a1, %tprel_lo(big+0x1000)(a0)
+  .option norelax
+  lui a0, %tprel_hi(loc)
+  add a0, a0, tp, %tprel_add(loc)
+  addi a0, a0, %tprel_lo(loc)
+  lui a0, %tprel_hi(undefweak)
+  addi a0, a0, %tprel_lo(undefweak)
+  lui a0, %tprel_hi(_start)
+  addi a0, a0, %tprel_lo(_start)
+  ret
+.weak undefweak
+.section .tdata,"awT"
+  .word 1
+loc: .word 2
+.section .tbss,"awT",@nobits
+  .space 0x1000
+big: .space 0x2000

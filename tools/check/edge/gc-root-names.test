@@ -1,0 +1,36 @@
+# --gc-sections: the names and types that make a section a root, next to names
+# that only begin like them.
+# TRIPLE: x86_64
+# PRE: $LD -r a.o -o r.o
+# LINK: a.o -o %o --gc-sections --print-gc-sections
+# LINK: a.o -o %o --gc-sections --print-gc-sections -z start-stop-gc
+# LINK: a.o -o %o --gc-sections --print-gc-sections -z nostart-stop-gc
+# LINK: a.o -o %o --gc-sections --print-gc-sections -T keep.lds
+# LINK: a.o -o %o --gc-sections --print-gc-sections --strip-debug
+# LINK: r.o a.o -o %o --gc-sections -r -e _start -z muldefs
+# LINK: a.o --format=binary keep.lds --format=elf -o %o --gc-sections --print-gc-sections
+#--- a.s
+.globl _start
+_start:
+.weak __start_cident
+  lea __start_cident(%rip), %rax
+.weak __stop__x9
+  lea __stop__x9(%rip), %rax
+.irp n, .init, .fini, .init_array.5, .init_arrays, .ctors, .ctors.1, .dtors, .dtorsx, .ct, .dt, .jcr, .jcr.1, .initx, .finix, .d, ., cident, _x9, 9x, x.y, __libc_atexit, .data.k, .cta, .text.k
+.section \n,"aw",@progbits
+.quad 1
+.section \n,"aw",@progbits,unique,1
+.quad 2
+.endr
+.section .note.a,"a",@note
+.long 1
+.section .note.g,"aG",@note,grp,comdat
+.long 1
+.section .bssx,"aw",@nobits
+.zero 8
+.section .debug_x,"",@progbits
+.long 1
+.section .ret,"aR",@progbits
+.long 1
+#--- keep.lds
+SECTIONS { .k : { KEEP(*(.data.k)) KEEP(*(.text.k)) } }

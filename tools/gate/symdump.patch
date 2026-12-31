@@ -1,0 +1,15 @@
+--- a/src/Driver.cpp
++++ b/src/Driver.cpp
+@@ -3079,4 +3079,12 @@
+   replaceCommonSymbols(ctx);
+ 
++  if (const char *path = getenv("LLD_DUMP_SYMS")) {
++    FILE *f = fopen(path, "w");
++    for (Symbol *sym : ctx.symtab->getSymbols()) {
++      StringRef name = sym->getName();
++      fprintf(f, "%.*s\n", (int)name.size(), name.data());
++    }
++    fclose(f);
++  }
+   // The front end is done: what it prints (--trace, --why-extract, archive
+   // statistics) is out before a link the back end cannot do yet fails.

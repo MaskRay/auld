@@ -1,0 +1,77 @@
+# TRIPLE: x86_64
+# ORACLE-THREADS: same
+## The tar is the compared output: members in the order lld reads the files,
+## their path names, response.txt and version.txt.
+# PRE: mkdir -p "sub dir" lib thin deep/er && cp b.o "sub dir/b c.o" && cp b.o 'sub dir/b\c.o' && cp b.o lib/b2.o && cp c.o thin/c.o && cp c.o deep/er/c2.o
+# PRE: $TOOLS/llvm-ar rc lib/libar.a c.o && $TOOLS/llvm-ar rcT thin/libthin.a thin/c.o deep/er/c2.o && $TOOLS/llvm-ar rcT libthin2.a c.o
+# PRE: $LD -shared so.o -o lib/libso.so -soname libso.so
+# PRE: printf 'INCLUDE "inc.lds"\nINPUT(c.o)\nGROUP(-lar AS_NEEDED(-lso))\n' > in.lds && printf 'SECTIONS { .text : { *(.text*) } }\n' > inc.lds && cp inc.lds lib/found.lds
+# PRE: printf '{ global: _start; local: *; };\n' > ver.txt && printf '{ _start; };\n' > dyn.txt && printf '_start\nb\n' > order.txt && printf 'b\n' > retain.txt && printf '_start b 10\n' > cg.txt && printf 'INPUT(deep/er/c2.o)\n' > def.lds
+# LINK: a.o -o a.out --reproduce %o
+# LINK: a.o b.o -o dir/a.out --reproduce=%o -Map=dir/a.map --dependency-file=dir/a.d -shared
+## lld writes the native path: on POSIX a backslash becomes '/'.
+# LINK: a.o 'sub dir/b\c.o' -o a.out --dependency-file=%o
+# LINK: a.o "sub dir/b c.o" -o a.out --reproduce %o -L "sub dir" -L lib -rpath "/x y/z" --sysroot=/nonexistent
+# LINK: ./a.o sub\ dir/../b.o -o a.out --reproduce %o --why-extract=dir/w.txt --print-archive-stats=dir/s.txt
+# LINK: a.o -Llib -lar -lso -o a.out --reproduce %o --as-needed -l:b2.o
+# LINK: a.o --library-path=lib --library=ar -o a.out --reproduce %o --Map dir/m -z now -zrelro --hash-style=gnu -soname=x
+# LINK: a.o thin/libthin.a b.o libthin2.a -o a.out --reproduce %o
+# LINK: a.o thin/libthin.a libthin2.a thin/libthin.a -o a.out --reproduce %o
+## One duplicate-symbol error only: with two, lld's own order changes between runs at --threads=8.
+# LINK: a.o --whole-archive thin/libthin.a --no-whole-archive libthin2.a lib/libar.a -o a.out --reproduce %o
+# LINK: a.o in.lds -L lib -o a.out --reproduce %o
+# LINK: a.o -T in.lds -L lib -o a.out --reproduce %o
+# LINK: a.o -T found.lds -L lib -o a.out --reproduce %o
+# LINK: a.o b.o --script=inc.lds -o a.out --reproduce %o --version-script ver.txt --dynamic-list=dyn.txt --symbol-ordering-file order.txt --retain-symbols-file=retain.txt -shared
+# LINK: a.o b.o -o a.out --reproduce %o --call-graph-ordering-file=cg.txt --export-dynamic-symbol-list dyn.txt --default-script def.lds
+# LINK: a.o b.o -o a.out --reproduce %o --just-symbols=c.o --defsym=x=1 -e _start --undefined=b -u c
+# LINK: a.o --just-symbols=c.o b.o -o a.out --reproduce %o
+# LINK: a.o missing.o -o a.out --reproduce %o
+# LINK: a.o -lmissing -o a.out --reproduce %o
+# LINK: a.o -o a.out --reproduce nodir/%o
+# LINK: a.o a.o b.o -o a.out --reproduce %o
+# LINK: dep.o -L lib -o a.out --reproduce %o
+# LINK: a.o -o a.out --reproduce %o --reproduce other.tar
+# LINK: @rsp.txt
+# LINK: a.o b.o -r -o a.out --reproduce %o
+# LINK: a.o -o a.out --reproduce %o --format=binary ver.txt --format default b.o
+# LINK: a.o -o a.out --reproduce %o -v
+# LINK: a.o nope.o -o a.out --reproduce %o --remap-inputs=nope.o=b.o --remap-inputs-file=remap.txt aa.o
+# LINK: a.o nope.o -o a.out --reproduce %o --remap-inputs='n*.o=sub dir/b c.o'
+# LINK: --version --reproduce %o
+# LINK: --help --reproduce %o
+
+#--- a.s
+.globl _start
+_start:
+  ret
+
+#--- b.s
+.globl b
+b:
+  ret
+
+#--- c.s
+.globl c
+c:
+  ret
+
+#--- so.s
+.globl inso
+inso:
+  ret
+
+#--- dep.s
+.globl _start
+_start:
+  call c
+.section ".deplibs","MS",@llvm_dependent_libraries,1
+  .asciz "ar"
+  .asciz "libar.a"
+
+#--- rsp.txt
+a.o "sub dir/b c.o"
+-o a.out --reproduce out
+
+#--- remap.txt
+aa.o=c.o

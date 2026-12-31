@@ -1,0 +1,236 @@
+# PRE: $LD -shared so.o -o so.so
+# PRE: printf 'SECTIONS { . = 0x210000; .text : { *(.text.a) *(.text.b) . += 0x40; *(.text.c) *(.text.d) *(.text.e) *(.text.f) *(.text.h) *(.text.far) *(.text.i) } .data : { *(.data) } }' > isd.lds
+## Erratum 843419 sequences at page offsets 0xff8 and 0xffc, with three and
+## four instructions; the patched load has a relocation that moves to the
+## patch, or none.
+# LINK: e.o e2.o near.o -o %o --fix-cortex-a53-843419 -Ttext=0x210000
+# LINK: e.o e2.o near.o -o %o --fix-cortex-a53-843419 -Ttext=0x210000 --verbose
+# LINK: e.o e2.o near.o -o %o --fix-cortex-a53-843419 -Ttext=0x210004
+# LINK: e.o e2.o near.o -o %o --fix-cortex-a53-843419 -Ttext=0x210ff8
+# LINK: e.o e2.o near.o -o %o --fix-cortex-a53-843419 -Ttext=0x210000 -pie
+# LINK: e.o e2.o near.o -o %o --fix-cortex-a53-843419 -Ttext=0x210000 --no-relax
+# LINK: e.o e2.o near.o -o %o --fix-cortex-a53-843419 -Ttext=0x210000 --emit-relocs
+# LINK: e.o e2.o near.o -o %o --fix-cortex-a53-843419 -Ttext=0x210000 --gc-sections -e _start
+# LINK: e.o e2.o near.o -o %o --fix-cortex-a53-843419 -Ttext=0x210000 --icf=all --print-icf-sections
+# LINK: e.o e2.o near.o -o %o --fix-cortex-a53-843419 -Ttext=0x210000 --icf=all -pie --emit-relocs
+# LINK: e.o e2.o near.o -o %o --fix-cortex-a53-843419 -Ttext=0x210000 --strip-all
+# LINK: e.o e2.o near.o -o %o --fix-cortex-a53-843419 -Ttext=0x210000 --discard-all
+# LINK: e2.o near.o e.o -o %o --fix-cortex-a53-843419 -Ttext=0x210000 -z force-bti
+# LINK: e.o e2.o near.o -o %o --fix-cortex-a53-843419 -T isd.lds
+# LINK: e.o e2.o near.o -o %o --fix-cortex-a53-843419 -T isd.lds -pie
+# LINK: e.o e2.o near.o -o %o -Ttext=0x210000
+# LINK: e.o e2.o near.o -o %o --fix-cortex-a53-843419 -r
+## Position-independent: a TLS initial-exec load and a GOT load move.
+# LINK: pic.o -o %o --fix-cortex-a53-843419 -shared
+# LINK: pic.o -o %o --fix-cortex-a53-843419 -shared -z force-bti
+# LINK: pic.o -o %o --fix-cortex-a53-843419 -pie
+# LINK: pic.o -o %o --fix-cortex-a53-843419
+## Patches next to thunks: the branches to far need thunks, and the output
+## section is larger than the thunk spacing, so thunk sections are rounded up.
+# LINK: e.o e2.o far.o -o %o --fix-cortex-a53-843419 -Ttext=0x210000
+# LINK: e.o e2.o far.o -o %o --fix-cortex-a53-843419 -Ttext=0x210000 -pie
+# LINK: e.o e2.o far.o -o %o --fix-cortex-a53-843419 -Ttext=0x210000 -z force-bti
+# LINK: e.o e2.o far.o -o %o --fix-cortex-a53-843419 -Ttext=0x210000 --emit-relocs
+# LINK: far.o e2.o e.o -o %o --fix-cortex-a53-843419 -Ttext=0x210000
+# LINK: e.o e2.o far.o -o %o --fix-cortex-a53-843419 -T isd.lds
+# LINK: e.o e2.o far.o -o %o -Ttext=0x210000
+## Potential spill sections are input sections to the patcher: each gets an
+## empty-named local symbol, also one that spills.
+# LINK: sp.o -T sp.lds --enable-non-contiguous-regions --fix-cortex-a53-843419 -o %o
+# LINK: sp.o -T sp.lds --enable-non-contiguous-regions -o %o
+# LINK: sp.o -T sp2.lds --enable-non-contiguous-regions --fix-cortex-a53-843419 -o %o
+# LINK: sp.o -T sp2.lds --enable-non-contiguous-regions --fix-cortex-a53-843419 -o %o --emit-relocs
+# LINK: e.o e2.o near.o -T sp3.lds --enable-non-contiguous-regions --fix-cortex-a53-843419 -o %o
+#--- e.s
+.globl _start, dat, dat2, dat3, tv
+.section .text.a,"ax"
+.balign 0x1000
+_start:
+  bl fn_far
+  .space 0xff8 - 4
+// 0xff8, three instructions, R_AARCH64_LDST64_ABS_LO12_NC moves.
+  adrp x0, dat
+  ldr x1, [x1, #0]
+  ldr x0, [x0, :lo12:dat]
+  ret
+.section .text.b,"ax"
+.balign 0x1000
+  .space 0xffc
+// 0xffc, four instructions, R_AARCH64_LD64_GOT_LO12_NC moves.
+  adrp x0, :got:dat
+  ldr x1, [x1, #0]
+  add x2, x2, #1
+  ldr x0, [x0, :got_lo12:dat]
+  bl fn_far
+  ret
+.section .text.c,"ax"
+.balign 0x1000
+  .space 0xff8
+// The load has no relocation; the section has others.
+  adrp x0, dat
+  str x1, [x1, #8]
+  ldr x2, [x0, #8]
+  adrp x3, dat
+  ldr x3, [x3, :lo12:dat]
+  bl fn_far
+  ret
+.section .text.d,"ax"
+.balign 0x1000
+  .space 0xff8
+// A section without relocations.
+  .inst 0x90000000
+  ldr x1, [x1, #0]
+  ldr x2, [x0, #8]
+  ret
+// Not the sequence: a branch as the optional instruction; a load that
+// writes the base register.
+  .balign 0x1000
+  .space 0xff8
+  .inst 0x90000000
+  ldr x1, [x1, #0]
+  b 1f
+1:
+  ldr x2, [x0, #8]
+  .balign 0x1000
+  .space 0xff8
+  .inst 0x90000000
+  ldr x0, [x1, #0]
+  ldr x2, [x0, #8]
+  ret
+.section .text.e,"ax"
+.balign 0x1000
+  .space 0xff8
+// TLS initial exec: relaxed to local exec in an executable, so no patch.
+  adrp x0, :gottprel:tv
+  ldr x1, [x1, #0]
+  ldr x0, [x0, :gottprel_lo12:tv]
+  ret
+.section .text.h,"ax"
+.balign 0x1000
+  .space 0xff8
+// A GOT load without its ADRP is patched: the pair after it is relaxed.
+  adrp x0, dat
+  ldr x1, [x1, #0]
+  ldr x0, [x0, :got_lo12:dat2]
+  adrp x5, :got:dat2
+  ldr x5, [x5, :got_lo12:dat2]
+  ret
+.section .text.i,"ax"
+.balign 0x1000
+  .space 0xff8
+// The load of an ADRP+LDR GOT pair is patched: the pair is not relaxed.
+  adrp x0, dat
+  ldr x1, [x1, #0]
+  adrp x0, :got:dat3
+  ldr x0, [x0, :got_lo12:dat3]
+  ret
+.data
+dat:
+  .xword 0
+  .xword 0
+dat2:
+  .xword 0
+dat3:
+  .xword 0
+.section .tdata,"awT"
+tv:
+  .xword 0
+#--- e2.s
+.globl g2
+.section .text.f,"ax"
+.balign 0x1000
+g2:
+  .space 0xff8
+// The sequence as data: not scanned.
+  .word 0x90000000
+  .word 0xf9400021
+  .word 0xf9400402
+  .balign 0x1000
+  .space 0xff8
+// Code again, at 0xff8, with a relocation against the section's symbol.
+  adrp x0, .Ld
+  ldrb w1, [x1, #0]
+  ldr x0, [x0, :lo12:.Ld]
+  adr x4, .Lhere
+.Lhere:
+  ret
+.data
+.Ld:
+  .xword 0
+#--- pic.s
+.globl _start, dat, tv
+.section .text.a,"ax"
+.balign 0x1000
+_start:
+  .space 0xff8
+  adrp x0, :gottprel:tv
+  ldr x1, [x1, #0]
+  ldr x0, [x0, :gottprel_lo12:tv]
+  ret
+  .balign 0x1000
+  .space 0xff8
+  adrp x0, :got:dat
+  ldr x1, [x1, #0]
+  ldr x0, [x0, :got_lo12:dat]
+  ret
+  .balign 0x1000
+  .space 0xffc
+  adrp x0, :got:ldat
+  ldr x1, [x1, #0]
+  nop
+  ldr x0, [x0, :got_lo12:ldat]
+  ret
+.data
+dat:
+  .xword 0
+ldat:
+  .xword 0
+.section .tdata,"awT"
+tv:
+  .xword 0
+#--- near.s
+.globl fn_far
+.section .text.g,"ax"
+fn_far:
+  ret
+#--- far.s
+.globl fn_far
+.section .text.far,"ax",@nobits
+  .space 0x8000000
+.section .far,"awx"
+fn_far:
+  ret
+#--- so.s
+.globl extfn
+extfn:
+  ret
+
+#--- sp.s
+.globl _start
+.section .text.a,"ax"
+_start: ret
+.section .text.b,"ax"
+b1: ret
+.section .text.c,"ax"
+c1: ret
+
+#--- sp.lds
+MEMORY { a : ORIGIN = 0x10000, LENGTH = 0x1000  b : ORIGIN = 0x20000, LENGTH = 0x1000 }
+SECTIONS {
+  .first : { *(.text.a) *(.text.b) *(.text.c) *(.text) } > a
+  .second : { *(.text.*) *(.text) } > b
+}
+
+#--- sp2.lds
+MEMORY { a : ORIGIN = 0x10000, LENGTH = 8  b : ORIGIN = 0x20000, LENGTH = 0x1000 }
+SECTIONS {
+  .first : { *(.text.a) *(.text.b) *(.text.c) } > a
+  .second : { *(.text.*) } > b
+}
+
+#--- sp3.lds
+MEMORY { a : ORIGIN = 0x210000, LENGTH = 0x100000  b : ORIGIN = 0x400000, LENGTH = 0x100000 }
+SECTIONS {
+  .first : { *(.text.a) *(.text.b) *(.text.c) *(.text) } > a
+  .second : { *(.text.*) *(.text) } > b
+}

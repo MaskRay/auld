@@ -1,0 +1,14 @@
+# TRIPLE: x86_64
+## The output runs right after the link: the linker holds no writable mapping
+## or descriptor of it when its exit status is delivered. 1 MiB of .data lets
+## a relink take over the previous output.
+# EXEC: a.o -o %o
+
+#--- a.s
+.globl _start
+_start:
+  mov $60, %eax
+  xor %edi, %edi
+  syscall
+.data
+.space 0x100000, 1

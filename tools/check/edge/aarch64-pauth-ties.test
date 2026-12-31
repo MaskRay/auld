@@ -1,0 +1,273 @@
+## Fix list 2, item 21: R_AARCH64_AUTH_RELATIVE and symbolic records with equal
+## (symbol, offset) keys next to GOT entries. lld adds the symbolic ones in the
+## scan and the AUTH_RELATIVE ones behind the section's own when it merges its
+## per-thread lists; its order at more than one thread is that of the threads.
+# PRE: $LD -shared so.o -o so.so
+# LINK: a.o b.o so.so -o %o -pie
+# LINK: a.o b.o so.so -o %o -shared
+# LINK: a.o b.o so.so -o %o -pie -z pack-relative-relocs
+# LINK: a.o b.o so.so -o %o -pie --pack-dyn-relocs=android
+# LINK: a.o b.o so.so -o %o -pie --pack-dyn-relocs=android+relr
+# LINK: a.o b.o so.so -o %o -shared -z nocombreloc
+# LINK: a.o b.o so.so -o %o -pie -z rel
+# LINK: a.o b.o so.so -o %o -pie --apply-dynamic-relocs
+
+#--- so.s
+.globl exta, extb
+exta: ret
+extb: ret
+
+#--- a.s
+.globl _start
+_start: ret
+.globl sa
+.text
+sa: adrp x0, :got:exta
+ ldr x0, [x0, :got_lo12:exta]
+ adrp x1, :got:ga
+ ldr x1, [x1, :got_lo12:ga]
+ ret
+.data
+.p2align 3
+.globl ga
+ga: .quad 0
+ya:
+.rept 60
+ .quad 0
+.endr
+.reloc ya+0, R_AARCH64_ABS64, ga+0
+.reloc ya+9, R_AARCH64_AUTH_ABS64, ga+1
+.reloc ya+9, R_AARCH64_AUTH_ABS64, sa
+.reloc ya+16, R_AARCH64_AUTH_ABS64, exta
+.reloc ya+16, R_AARCH64_ABS64, exta+1
+.reloc ya+24, R_AARCH64_ABS64, exta+0
+.reloc ya+32, R_AARCH64_ABS64, exta+1
+.reloc ya+40, R_AARCH64_ABS64, exta
+.reloc ya+40, R_AARCH64_ABS64, exta+5
+.reloc ya+40, R_AARCH64_AUTH_ABS64, ga+1
+.reloc ya+48, R_AARCH64_ABS64, exta+0
+.reloc ya+56, R_AARCH64_ABS64, ga+7
+.reloc ya+64, R_AARCH64_ABS64, exta
+.reloc ya+64, R_AARCH64_ABS64, exta+5
+.reloc ya+64, R_AARCH64_AUTH_ABS64, ga+1
+.reloc ya+72, R_AARCH64_ABS64, exta+0
+.reloc ya+80, R_AARCH64_ABS64, exta
+.reloc ya+80, R_AARCH64_ABS64, exta+5
+.reloc ya+80, R_AARCH64_AUTH_ABS64, ga+1
+.reloc ya+89, R_AARCH64_AUTH_ABS64, ga+11
+.reloc ya+89, R_AARCH64_AUTH_ABS64, sa
+.reloc ya+96, R_AARCH64_ABS64, exta+0
+.reloc ya+104, R_AARCH64_ABS64, exta+1
+.reloc ya+112, R_AARCH64_AUTH_ABS64, exta
+.reloc ya+112, R_AARCH64_ABS64, exta+1
+.reloc ya+120, R_AARCH64_AUTH_ABS64, exta
+.reloc ya+120, R_AARCH64_ABS64, exta+1
+.reloc ya+128, R_AARCH64_ABS64, exta+1
+.reloc ya+137, R_AARCH64_AUTH_ABS64, ga+17
+.reloc ya+137, R_AARCH64_AUTH_ABS64, sa
+.reloc ya+144, R_AARCH64_ABS64, exta+0
+.reloc ya+152, R_AARCH64_ABS64, exta
+.reloc ya+152, R_AARCH64_ABS64, exta+5
+.reloc ya+152, R_AARCH64_AUTH_ABS64, ga+1
+.reloc ya+160, R_AARCH64_AUTH_ABS64, exta
+.reloc ya+160, R_AARCH64_ABS64, exta+1
+.reloc ya+168, R_AARCH64_ABS64, exta+0
+.reloc ya+176, R_AARCH64_ABS64, exta
+.reloc ya+176, R_AARCH64_ABS64, exta+5
+.reloc ya+176, R_AARCH64_AUTH_ABS64, ga+1
+.reloc ya+184, R_AARCH64_ABS64, exta+2
+.reloc ya+193, R_AARCH64_AUTH_ABS64, ga+24
+.reloc ya+193, R_AARCH64_AUTH_ABS64, sa
+.reloc ya+200, R_AARCH64_ABS64, exta
+.reloc ya+200, R_AARCH64_ABS64, exta+5
+.reloc ya+200, R_AARCH64_AUTH_ABS64, ga+1
+.reloc ya+208, R_AARCH64_ABS64, exta+2
+.reloc ya+216, R_AARCH64_ABS64, exta
+.reloc ya+216, R_AARCH64_ABS64, exta+5
+.reloc ya+216, R_AARCH64_AUTH_ABS64, ga+1
+.reloc ya+224, R_AARCH64_ABS64, exta
+.reloc ya+224, R_AARCH64_ABS64, exta+5
+.reloc ya+224, R_AARCH64_AUTH_ABS64, ga+1
+.reloc ya+232, R_AARCH64_AUTH_ABS64, exta
+.reloc ya+232, R_AARCH64_ABS64, exta+1
+.reloc ya+240, R_AARCH64_ABS64, exta+0
+.reloc ya+249, R_AARCH64_AUTH_ABS64, ga+31
+.reloc ya+249, R_AARCH64_AUTH_ABS64, sa
+.reloc ya+256, R_AARCH64_ABS64, exta+2
+.reloc ya+264, R_AARCH64_ABS64, exta
+.reloc ya+264, R_AARCH64_ABS64, exta+5
+.reloc ya+264, R_AARCH64_AUTH_ABS64, ga+1
+.reloc ya+273, R_AARCH64_AUTH_ABS64, ga+34
+.reloc ya+273, R_AARCH64_AUTH_ABS64, sa
+.reloc ya+280, R_AARCH64_ABS64, ga+35
+.reloc ya+288, R_AARCH64_AUTH_ABS64, exta
+.reloc ya+288, R_AARCH64_ABS64, exta+1
+.reloc ya+297, R_AARCH64_AUTH_ABS64, ga+37
+.reloc ya+297, R_AARCH64_AUTH_ABS64, sa
+.reloc ya+304, R_AARCH64_ABS64, exta
+.reloc ya+304, R_AARCH64_ABS64, exta+5
+.reloc ya+304, R_AARCH64_AUTH_ABS64, ga+1
+.reloc ya+312, R_AARCH64_ABS64, exta+0
+.reloc ya+320, R_AARCH64_ABS64, exta
+.reloc ya+320, R_AARCH64_ABS64, exta+5
+.reloc ya+320, R_AARCH64_AUTH_ABS64, ga+1
+.reloc ya+328, R_AARCH64_ABS64, ga+41
+.reloc ya+336, R_AARCH64_ABS64, exta
+.reloc ya+336, R_AARCH64_ABS64, exta+5
+.reloc ya+336, R_AARCH64_AUTH_ABS64, ga+1
+.reloc ya+345, R_AARCH64_AUTH_ABS64, ga+43
+.reloc ya+345, R_AARCH64_AUTH_ABS64, sa
+.reloc ya+352, R_AARCH64_ABS64, exta+2
+.reloc ya+360, R_AARCH64_ABS64, exta
+.reloc ya+360, R_AARCH64_ABS64, exta+5
+.reloc ya+360, R_AARCH64_AUTH_ABS64, ga+1
+.reloc ya+368, R_AARCH64_ABS64, exta
+.reloc ya+368, R_AARCH64_ABS64, exta+5
+.reloc ya+368, R_AARCH64_AUTH_ABS64, ga+1
+.reloc ya+377, R_AARCH64_AUTH_ABS64, ga+47
+.reloc ya+377, R_AARCH64_AUTH_ABS64, sa
+.reloc ya+384, R_AARCH64_ABS64, ga+48
+.reloc ya+392, R_AARCH64_ABS64, exta+1
+.reloc ya+400, R_AARCH64_ABS64, exta
+.reloc ya+400, R_AARCH64_ABS64, exta+5
+.reloc ya+400, R_AARCH64_AUTH_ABS64, ga+1
+.reloc ya+408, R_AARCH64_ABS64, exta+0
+.reloc ya+416, R_AARCH64_ABS64, exta
+.reloc ya+416, R_AARCH64_ABS64, exta+5
+.reloc ya+416, R_AARCH64_AUTH_ABS64, ga+1
+.reloc ya+424, R_AARCH64_ABS64, exta+2
+.reloc ya+432, R_AARCH64_ABS64, exta
+.reloc ya+432, R_AARCH64_ABS64, exta+5
+.reloc ya+432, R_AARCH64_AUTH_ABS64, ga+1
+.reloc ya+441, R_AARCH64_AUTH_ABS64, ga+55
+.reloc ya+441, R_AARCH64_AUTH_ABS64, sa
+.reloc ya+448, R_AARCH64_AUTH_ABS64, exta
+.reloc ya+448, R_AARCH64_ABS64, exta+1
+.reloc ya+456, R_AARCH64_ABS64, exta
+.reloc ya+456, R_AARCH64_ABS64, exta+5
+.reloc ya+456, R_AARCH64_AUTH_ABS64, ga+1
+.reloc ya+464, R_AARCH64_AUTH_ABS64, exta
+.reloc ya+464, R_AARCH64_ABS64, exta+1
+.reloc ya+472, R_AARCH64_ABS64, ga+59
+
+#--- b.s
+.globl sb
+.text
+sb: adrp x0, :got:extb
+ ldr x0, [x0, :got_lo12:extb]
+ adrp x1, :got:gb
+ ldr x1, [x1, :got_lo12:gb]
+ ret
+.data
+.p2align 3
+.globl gb
+gb: .quad 0
+yb:
+.rept 60
+ .quad 0
+.endr
+.reloc yb+0, R_AARCH64_AUTH_ABS64, extb
+.reloc yb+0, R_AARCH64_ABS64, extb+1
+.reloc yb+8, R_AARCH64_ABS64, extb
+.reloc yb+8, R_AARCH64_ABS64, extb+5
+.reloc yb+8, R_AARCH64_AUTH_ABS64, gb+1
+.reloc yb+16, R_AARCH64_AUTH_ABS64, extb
+.reloc yb+16, R_AARCH64_ABS64, extb+1
+.reloc yb+24, R_AARCH64_ABS64, gb+3
+.reloc yb+32, R_AARCH64_ABS64, gb+4
+.reloc yb+41, R_AARCH64_AUTH_ABS64, gb+5
+.reloc yb+41, R_AARCH64_AUTH_ABS64, sb
+.reloc yb+49, R_AARCH64_AUTH_ABS64, gb+6
+.reloc yb+49, R_AARCH64_AUTH_ABS64, sb
+.reloc yb+57, R_AARCH64_AUTH_ABS64, gb+7
+.reloc yb+57, R_AARCH64_AUTH_ABS64, sb
+.reloc yb+64, R_AARCH64_ABS64, extb+2
+.reloc yb+72, R_AARCH64_ABS64, extb
+.reloc yb+72, R_AARCH64_ABS64, extb+5
+.reloc yb+72, R_AARCH64_AUTH_ABS64, gb+1
+.reloc yb+80, R_AARCH64_ABS64, gb+10
+.reloc yb+88, R_AARCH64_ABS64, extb
+.reloc yb+88, R_AARCH64_ABS64, extb+5
+.reloc yb+88, R_AARCH64_AUTH_ABS64, gb+1
+.reloc yb+96, R_AARCH64_AUTH_ABS64, extb
+.reloc yb+96, R_AARCH64_ABS64, extb+1
+.reloc yb+104, R_AARCH64_ABS64, gb+13
+.reloc yb+112, R_AARCH64_AUTH_ABS64, extb
+.reloc yb+112, R_AARCH64_ABS64, extb+1
+.reloc yb+120, R_AARCH64_ABS64, gb+15
+.reloc yb+128, R_AARCH64_ABS64, extb
+.reloc yb+128, R_AARCH64_ABS64, extb+5
+.reloc yb+128, R_AARCH64_AUTH_ABS64, gb+1
+.reloc yb+136, R_AARCH64_ABS64, extb+2
+.reloc yb+144, R_AARCH64_ABS64, extb+0
+.reloc yb+152, R_AARCH64_ABS64, extb
+.reloc yb+152, R_AARCH64_ABS64, extb+5
+.reloc yb+152, R_AARCH64_AUTH_ABS64, gb+1
+.reloc yb+160, R_AARCH64_AUTH_ABS64, extb
+.reloc yb+160, R_AARCH64_ABS64, extb+1
+.reloc yb+169, R_AARCH64_AUTH_ABS64, gb+21
+.reloc yb+169, R_AARCH64_AUTH_ABS64, sb
+.reloc yb+176, R_AARCH64_ABS64, gb+22
+.reloc yb+185, R_AARCH64_AUTH_ABS64, gb+23
+.reloc yb+185, R_AARCH64_AUTH_ABS64, sb
+.reloc yb+192, R_AARCH64_AUTH_ABS64, extb
+.reloc yb+192, R_AARCH64_ABS64, extb+1
+.reloc yb+200, R_AARCH64_AUTH_ABS64, extb
+.reloc yb+200, R_AARCH64_ABS64, extb+1
+.reloc yb+208, R_AARCH64_ABS64, extb+2
+.reloc yb+216, R_AARCH64_ABS64, extb+0
+.reloc yb+224, R_AARCH64_ABS64, extb
+.reloc yb+224, R_AARCH64_ABS64, extb+5
+.reloc yb+224, R_AARCH64_AUTH_ABS64, gb+1
+.reloc yb+232, R_AARCH64_ABS64, extb
+.reloc yb+232, R_AARCH64_ABS64, extb+5
+.reloc yb+232, R_AARCH64_AUTH_ABS64, gb+1
+.reloc yb+240, R_AARCH64_ABS64, gb+30
+.reloc yb+248, R_AARCH64_ABS64, gb+31
+.reloc yb+256, R_AARCH64_ABS64, gb+32
+.reloc yb+264, R_AARCH64_ABS64, extb
+.reloc yb+264, R_AARCH64_ABS64, extb+5
+.reloc yb+264, R_AARCH64_AUTH_ABS64, gb+1
+.reloc yb+272, R_AARCH64_AUTH_ABS64, extb
+.reloc yb+272, R_AARCH64_ABS64, extb+1
+.reloc yb+280, R_AARCH64_ABS64, extb
+.reloc yb+280, R_AARCH64_ABS64, extb+5
+.reloc yb+280, R_AARCH64_AUTH_ABS64, gb+1
+.reloc yb+288, R_AARCH64_AUTH_ABS64, extb
+.reloc yb+288, R_AARCH64_ABS64, extb+1
+.reloc yb+296, R_AARCH64_ABS64, extb+1
+.reloc yb+304, R_AARCH64_ABS64, extb+2
+.reloc yb+312, R_AARCH64_ABS64, gb+39
+.reloc yb+320, R_AARCH64_AUTH_ABS64, extb
+.reloc yb+320, R_AARCH64_ABS64, extb+1
+.reloc yb+328, R_AARCH64_ABS64, extb+2
+.reloc yb+336, R_AARCH64_ABS64, extb+0
+.reloc yb+344, R_AARCH64_ABS64, gb+43
+.reloc yb+352, R_AARCH64_ABS64, extb
+.reloc yb+352, R_AARCH64_ABS64, extb+5
+.reloc yb+352, R_AARCH64_AUTH_ABS64, gb+1
+.reloc yb+360, R_AARCH64_AUTH_ABS64, extb
+.reloc yb+360, R_AARCH64_ABS64, extb+1
+.reloc yb+368, R_AARCH64_ABS64, gb+46
+.reloc yb+376, R_AARCH64_AUTH_ABS64, extb
+.reloc yb+376, R_AARCH64_ABS64, extb+1
+.reloc yb+384, R_AARCH64_ABS64, gb+48
+.reloc yb+392, R_AARCH64_ABS64, extb+1
+.reloc yb+400, R_AARCH64_AUTH_ABS64, extb
+.reloc yb+400, R_AARCH64_ABS64, extb+1
+.reloc yb+408, R_AARCH64_ABS64, gb+51
+.reloc yb+417, R_AARCH64_AUTH_ABS64, gb+52
+.reloc yb+417, R_AARCH64_AUTH_ABS64, sb
+.reloc yb+424, R_AARCH64_ABS64, extb
+.reloc yb+424, R_AARCH64_ABS64, extb+5
+.reloc yb+424, R_AARCH64_AUTH_ABS64, gb+1
+.reloc yb+432, R_AARCH64_ABS64, extb+0
+.reloc yb+440, R_AARCH64_AUTH_ABS64, extb
+.reloc yb+440, R_AARCH64_ABS64, extb+1
+.reloc yb+448, R_AARCH64_ABS64, extb+2
+.reloc yb+457, R_AARCH64_AUTH_ABS64, gb+57
+.reloc yb+457, R_AARCH64_AUTH_ABS64, sb
+.reloc yb+464, R_AARCH64_ABS64, gb+58
+.reloc yb+473, R_AARCH64_AUTH_ABS64, gb+59
+.reloc yb+473, R_AARCH64_AUTH_ABS64, sb
+

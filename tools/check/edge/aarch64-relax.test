@@ -1,0 +1,132 @@
+# PRE: $LD -shared so.o -o so.so
+# LINK: a.o -o %o --defsym abs=0x555000
+# LINK: a.o -o %o --no-relax --defsym abs=0x555000
+# LINK: a.o -o %o -pie --defsym abs=0x555000
+# LINK: a.o -o %o -shared --defsym abs=0x555000
+# LINK: a.o -o %o -shared -Bsymbolic --defsym abs=0x555000
+# LINK: a.o so.so -o %o --defsym abs=0x555000
+# LINK: a.o -o %o -Tdata=0x10000000 --defsym abs=0x555000
+# LINK: a.o -o %o --section-start=.far=0x300000 -Ttext=0x210000 --defsym abs=0x555000
+# LINK: a.o -o %o --section-start=.far=0x30fffc -Ttext=0x210000 --defsym abs=0x555000
+# LINK: a.o -o %o --section-start=.far=0x310000 -Ttext=0x210000 --defsym abs=0x555000
+# LINK: a.o -o %o --section-start=.far=0x110000 -Ttext=0x210000 --image-base=0x100000 --defsym abs=0x555000
+# LINK: a.o -o %o --section-start=.far=0x10ffff -Ttext=0x210000 --image-base=0x100000 --defsym abs=0x555000
+# LINK: a.o -o %o --section-start=.far=0x200000000 -Ttext=0x210000 --defsym abs=0x555000
+# LINK: a.o -o %o --section-start=.far=0x100210000 -Ttext=0x210000 --defsym abs=0x555000
+# LINK: a.o -o %o --section-start=.far=0x10020f000 -Ttext=0x210000 --defsym abs=0x555000
+# LINK: b.o -o %o
+# LINK: b.o -o %o -pie
+# LINK: b.o -o %o --defsym abs=0x1234 -pie
+## An R_AARCH64_AUTH_TLSDESC_CALL that lld's scan does not record does not
+## stand between an ADRP and its LDR.
+# LINK: authcall.o -shared -o %o
+# LINK: authcall.o -pie -o %o
+# LINK: authcall.o -o %o
+# LINK: authcall.o -shared -o %o --emit-relocs
+# LINK: authcall.o -shared -o %o -O2
+#--- a.s
+.globl _start, g, pre, abs
+.weak pre
+_start:
+  // ADRP+ADD
+  adrp x0, far
+  add x0, x0, :lo12:far
+  adrp x0, near
+  add x0, x0, :lo12:near
+  adrp x1, near
+  add x0, x1, :lo12:near
+  adrp x0, near+4
+  add x0, x0, :lo12:near+4
+  adrp x0, near
+  nop
+  add x0, x0, :lo12:near
+  adrp x0, near
+  .reloc ., R_AARCH64_NONE, near
+  add x0, x0, :lo12:near
+  adrp x0, near
+  add x0, x0, :lo12:far
+  adrp x0, near
+  ldr x0, [x0, :lo12:near]
+  adrp x0, near
+  add w0, w0, :lo12:near
+  // ADRP+LDR of a GOT entry
+  adrp x2, :got:far
+  ldr x2, [x2, :got_lo12:far]
+  adrp x2, :got:near
+  ldr x2, [x2, :got_lo12:near]
+  adrp x3, :got:g
+  ldr x3, [x3, :got_lo12:g]
+  adrp x3, :got:g
+  .reloc ., R_AARCH64_NONE, g
+  ldr x3, [x3, :got_lo12:g]
+  adrp x3, :got:abs
+  ldr x3, [x3, :got_lo12:abs]
+  adrp x3, :got:ifn
+  ldr x3, [x3, :got_lo12:ifn]
+  adrp x3, :got:pre
+  ldr x3, [x3, :got_lo12:pre]
+  // not relaxable: one use of the symbol is not a legal pair
+  adrp x4, :got:u1
+  ldr x4, [x4, :got_lo12:u1]
+  adrp x4, :got:u1
+  ldr x5, [x4, :got_lo12:u1]
+  adrp x4, :got:u2
+  .reloc ., R_AARCH64_LD64_GOT_LO12_NC, u2
+  .inst 0xb9400084
+  adrp x4, :got:u3
+  nop
+  ldr x4, [x4, :got_lo12:u3]
+  adrp x4, :got:u4
+  ldr x4, [x4, :got_lo12:u4]
+  ldr x4, [x4, :got_lo12:u4]
+  adrp x6, :got:u5
+  adrp x6, :got:u5
+  ldr x6, [x6, :got_lo12:u5]
+  adrp x6, :got:u6
+  ldr x6, [x6, :got_lo12:near]
+  // legal pair after an illegal one of another symbol
+  adrp x7, :got:u7
+  ldr x7, [x7, :got_lo12:u7]
+near: ret
+g: ret
+u1: u2: u3: u4: u5: u6: u7: ret
+.type ifn, @gnu_indirect_function
+ifn: ret
+.section .far,"ax"
+far: ret
+#--- b.s
+.globl _start, abs
+.weak abs
+_start:
+  adrp x0, :got:abs
+  ldr x0, [x0, :got_lo12:abs]
+  adrp x0, :got:.Lloc
+  ldr x0, [x0, :got_lo12:.Lloc]
+  adrp x1, :got:secsym
+  ldr x1, [x1, :got_lo12:secsym]
+  adrp x1, secsym
+  add x1, x1, :lo12:secsym
+.Lloc: ret
+.section .rodata.str1.1,"aMS",@progbits,1
+.asciz "abc"
+secsym: .asciz "def"
+#--- so.s
+.globl pre
+pre: ret
+
+#--- authcall.s
+.globl _start
+_start:
+  adrp x0, 0
+  ldr x0, [x0]
+  blr x1
+  ret
+.reloc _start+0, R_AARCH64_ADR_GOT_PAGE, foo
+.reloc _start+8, R_AARCH64_AUTH_TLSDESC_CALL, tv
+.reloc _start+4, R_AARCH64_LD64_GOT_LO12_NC, foo
+.data
+.hidden foo
+foo: .quad 0
+.section .tbss,"awT",@nobits
+.globl tv
+tv: .quad 0

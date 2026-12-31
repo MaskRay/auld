@@ -1,0 +1,70 @@
+# The members of a thin archive are opened when they are loaded: a member that
+# is no object file, an archive that is named twice, a missing or empty member.
+# TRIPLE: x86_64
+# PRE: echo text > t.txt; : > empty.o; cp m.o gone.o; mkdir -p d; cp n.o d/n.o
+# PRE: $TOOLS/llvm-ar rcT ok.a m.o d/n.o && $TOOLS/llvm-ar rcST mix.a m.o t.txt d/n.o && $TOOLS/llvm-ar rcST em.a empty.o m.o && $TOOLS/llvm-ar rcT miss.a m.o gone.o && rm gone.o
+# PRE: touch g1.o g2.o && head -c 100 m.o > cut.o && $TOOLS/llvm-ar rcST late.a m.o t.txt cut.o g1.o g2.o && rm g1.o g2.o
+# PRE: head -c 100 m.o > cut.o && $TOOLS/llvm-ar rcST cut.a m.o cut.o
+# PRE: $LD -shared n.o -o s.so && $TOOLS/llvm-ar rcST so.a s.so m.o
+# LINK: a.o ok.a -o %o --trace
+# LINK: a.o ok.a b.o ok.a -o %o --trace
+# LINK: a.o ok.a --whole-archive ok.a -o %o
+# LINK: a.o --whole-archive ok.a --no-whole-archive ok.a b.o ok.a -o %o --trace
+# LINK: a.o mix.a -o %o
+# LINK: a.o mix.a b.o mix.a -o %o --trace
+# LINK: a.o --whole-archive mix.a -o %o
+# LINK: a.o em.a b.o em.a -o %o
+# LINK: a.o --whole-archive em.a -o %o
+# LINK: a.o miss.a -o %o
+# LINK: a.o --whole-archive miss.a -o %o
+# LINK: a.o so.a b.o so.a n.o -o %o
+# LINK: a.o mix.a b.o mix.a ok.a -o %o --print-archive-stats=-
+# LINK: a.o mix.a b.o mix.a -o %o --warn-backrefs --why-extract=-
+# LINK: a.o ok.a b.o ok.a -o %o --icf=all --gc-sections -Map=-
+# LINK: a.o a.o miss.a -o %o
+# LINK: a.o cut.o miss.a -o %o
+# LINK: a.o miss.a nofile.o -o %o
+# LINK: a.o cut.a miss.a -o %o
+# LINK: a.o --whole-archive mix.a miss.a -o %o
+# LINK: dep.o -o %o --print-archive-stats=- --trace
+# LINK: depmiss.o -o %o
+## A missing member is reported before what the members ahead of it give.
+# LINK: a.o mix.a late.a -o %o
+# LINK: a.o --whole-archive late.a -o %o
+# LINK: a.o cut.a late.a -o %o
+# LINK: deplate.o -o %o
+#--- a.s
+.globl _start
+_start:
+  call m
+#--- b.s
+.globl b
+b:
+  call n
+#--- m.s
+.globl m
+m:
+  ret
+#--- n.s
+.globl n
+n:
+  call m
+  ret
+#--- dep.s
+.globl _start
+_start:
+  call m
+.section .deplibs,"MS",@llvm_dependent_libraries,1
+.asciz "mix.a"
+#--- depmiss.s
+.globl _start
+_start:
+  call m
+.section .deplibs,"MS",@llvm_dependent_libraries,1
+.asciz "miss.a"
+#--- deplate.s
+.globl _start
+_start:
+  call m
+.section .deplibs,"MS",@llvm_dependent_libraries,1
+.asciz "late.a"

@@ -1,0 +1,255 @@
+# TRIPLE: x86_64
+# PRE: printf 'SECTIONS { .text : { *(.text.a*) *(.text.b*) . = ALIGN(16); mid = .; *(.text*) } tend = .; .data : { *(.data*) } }' > s.lds
+# LINK: bb.o -o %o --optimize-bb-jumps
+# LINK: bb.o -o %o --no-optimize-bb-jumps
+# LINK: bb.o -o %o --optimize-bb-jumps -M
+# LINK: bb.o -o %o --optimize-bb-jumps -pie
+# LINK: bb.o -o %o --optimize-bb-jumps -pie -z pack-relative-relocs --eh-frame-hdr
+# LINK: bb.o -o %o --optimize-bb-jumps -shared -Bsymbolic --eh-frame-hdr
+# LINK: bb.o -o %o --optimize-bb-jumps -shared
+# LINK: bb.o -o %o --optimize-bb-jumps --emit-relocs
+# LINK: bb.o -o %o --optimize-bb-jumps --emit-relocs --branch-to-branch
+# LINK: bb.o -o %o --optimize-bb-jumps -O2
+# LINK: bb.o -o %o --optimize-bb-jumps -O2 -pie --emit-relocs
+# LINK: bb.o -o %o --optimize-bb-jumps --gc-sections -e f1
+# LINK: bb.o -o %o --optimize-bb-jumps -r
+# LINK: bb.o -o %o --optimize-bb-jumps -T s.lds
+# LINK: bb.o -o %o --optimize-bb-jumps -T s.lds -pie --emit-relocs -O2
+# LINK: bb.o -o %o --optimize-bb-jumps --discard-all
+# LINK: bb.o -o %o --optimize-bb-jumps -s -z separate-code
+# LINK: bb.o -o %o --optimize-bb-jumps -z nosectionheader -z noseparate-code
+# LINK: bb.o bb2.o -o %o --optimize-bb-jumps
+# LINK: bb2.o bb.o -o %o --optimize-bb-jumps -O2 --emit-relocs
+# LINK: bb2.o bb.o -o %o --optimize-bb-jumps --gdb-index
+## The jump behind a Jcc has an R_X86_64_PC8: the flipped Jcc gets the record.
+# LINK: pc8.o -o %o --optimize-bb-jumps
+# LINK: pc8.o -o %o --optimize-bb-jumps -pie --emit-relocs
+# LINK: pc8.o -o %o --optimize-bb-jumps -shared
+# LINK: pc8.o -o %o --optimize-bb-jumps -shared -Bsymbolic -O2 --emit-relocs
+# LINK: pc8.o -o %o --optimize-bb-jumps --gc-sections -M
+# LINK: pc8.o -o %o --optimize-bb-jumps -r
+# LINK: pc8.o pc8far.o -o %o --optimize-bb-jumps
+# LINK: pc8.o pc8far.o -o %o --optimize-bb-jumps --noinhibit-exec -M
+## To an ifunc under -z ifunc-noplt --apply-dynamic-relocs lld's Jcc gets the
+## addend alone and the dynamic relocation stays behind the section: refused.
+# XFAIL-LINK: ifn.o -o %o --optimize-bb-jumps -z ifunc-noplt -pie -z notext --apply-dynamic-relocs
+# LINK: ifn.o -o %o --optimize-bb-jumps -z ifunc-noplt -pie -z notext
+
+#--- bb.s
+## Jumps at the ends of sections that fall through or can be flipped, each
+## condition code, symbols at and in the bytes that go away, padding of every
+## length up to 15 behind a shrunk section.
+.globl _start, f1, f2, endsym, sized, inside
+.section .text._start,"ax"
+_start:
+.cfi_startproc
+  call f1
+  nop
+  jmp f1
+.cfi_endproc
+.section .text.f1,"ax"
+f1:
+.cfi_startproc
+  nop
+  jne f2
+  jmp far
+.cfi_endproc
+.section .text.f2,"ax"
+.type f2, @function
+f2:
+  nop
+sized:
+  je far
+inside = . + 2
+  jmp .text.b1
+.size f2, . - f2
+.size sized, . - sized
+endsym:
+.Llocal_end:
+locend:
+.section .text.b1,"ax"
+.p2align 1
+  jg far
+  jmp .text.b2
+.section .text.b2,"ax"
+.p2align 2
+  jge far
+  jmp b3
+.section .text.b3,"ax"
+.p2align 3
+b3:
+  jb .text.b4
+  jmp far
+.section .text.b4,"ax"
+.p2align 4
+  jbe .text.b5
+  jmp far
+.section .text.b5,"ax"
+.p2align 4
+  nop
+  jl .text.b6
+  jmp far
+.section .text.b6,"ax"
+.p2align 4
+  nop
+  nop
+  jle .text.b7
+  jmp far
+.section .text.b7,"ax"
+.p2align 4
+  .space 3, 0x90
+  ja .text.b8
+  jmp far
+.section .text.b8,"ax"
+.p2align 4
+  .space 4, 0x90
+  jae .text.b9
+  jmp far
+.section .text.b9,"ax"
+.p2align 4
+  .space 5, 0x90
+  jo .text.b10
+  jmp far
+.section .text.b10,"ax"
+.p2align 4
+  .space 6, 0x90
+  jmp .text.b11
+  jmp far
+.section .text.b11,"ax"
+.p2align 4
+  .space 7, 0x90
+## A PC32 at the jump.
+  .byte 0xe9
+  .reloc ., R_X86_64_PC32, .text.b12 - 4
+  .long 0
+.section .text.b12,"ax"
+.p2align 4
+  .space 8, 0x90
+## The jump goes to a jump to the next section: only --branch-to-branch makes
+## it a fall through.
+  jmp tonext
+.section .text.b13,"ax"
+.p2align 4
+b13:
+  .space 9, 0x90
+  jne b13
+  jmp tofar
+.section .text.b14,"ax"
+.p2align 4
+  .space 10, 0x90
+  ret
+  jmp .text.far
+.section .text.far,"ax"
+far:
+  ret
+.section .text.tonext,"ax"
+tonext:
+  jmp .text.b13
+tofar:
+  jmp far
+.section .text.z1,"ax"
+  jmp .text.z2
+.section .text.z2,"ax"
+  jmp z3
+.section .text.z3,"ax"
+z3:
+## Too short for a flip.
+  .byte 0x0f, 0x84
+  .reloc ., R_X86_64_PLT32, z4 - 4
+  .long 0
+.section .text.z4,"ax"
+z4:
+  je far
+  ret
+.section .data,"aw"
+  .quad endsym
+  .quad locend
+  .quad sized
+  .quad inside
+  .quad .text.f2 + 14
+  .quad f2
+  .long locend - .
+.section .debug_info,"",@progbits
+  .quad .text.f2 + 14
+  .quad locend
+  .quad endsym
+
+#--- bb2.s
+.globl g1, g2
+.section .text.g1,"ax"
+g1:
+  jne g2
+  jmp f1
+.section .text.g2,"ax"
+g2:
+  jmp .Lnext
+.section .text.g3,"ax"
+.Lnext:
+  call f2
+loc2:
+  jmp g4
+.size loc2, . - loc2
+locend2:
+.section .text.g4,"ax"
+g4:
+  ret
+.section .data,"aw"
+  .quad locend2
+  .quad loc2
+
+#--- pc8.s
+## A PC8 jump that is flipped into the Jcc, one to the next section that goes
+## away, and one to a hidden symbol.
+.globl _start, p2, far, q2, hfar
+.hidden hfar
+.section .text._start,"ax"
+_start:
+  nop
+  jne p2
+  .byte 0xe9
+  .reloc ., R_X86_64_PC8, far - 1
+  .long 0
+.section .text.p2,"ax"
+p2:
+  nop
+  .byte 0xe9
+  .reloc ., R_X86_64_PC8, q1 - 4
+  .long 0
+.section .text.q1,"ax"
+q1:
+  jg q2
+  .byte 0xe9
+  .reloc ., R_X86_64_PC8, hfar - 1
+  .long 0
+.section .text.q2,"ax"
+q2:
+  ret
+.section .text.far,"ax"
+far: ret
+hfar: ret
+
+#--- pc8far.s
+## The flipped Jcc's PC8 is out of range.
+.section .text.s1,"ax"
+  je .text.s2
+  .byte 0xe9
+  .reloc ., R_X86_64_PC8, toofar - 4
+  .long 0
+.section .text.s2,"ax"
+  ret
+.section .text.toofar,"ax"
+  .fill 200, 1, 0x90
+toofar: ret
+
+#--- ifn.s
+.globl _start, p2, ifn
+.section .text._start,"ax"
+_start:
+  nop
+  jne p2
+  jmp ifn@PLT
+.section .text.p2,"ax"
+p2: ret
+.section .text.ifn,"ax"
+.type ifn, @gnu_indirect_function
+ifn: ret

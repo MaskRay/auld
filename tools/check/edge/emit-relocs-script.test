@@ -1,0 +1,82 @@
+# Fix list 1, item 2: --emit-relocs and -r with a SECTIONS script whose output
+# sections take their input as orphans.
+# TRIPLE: x86_64
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=x86_64 a.s --large-code-model -o a.o
+# LINK: -T 1.lds a.o --eh-frame-hdr --emit-relocs -o %o
+# LINK: -T 1.lds a.o --eh-frame-hdr --emit-relocs --gc-sections -o %o
+# LINK: -T 2.lds a.o --eh-frame-hdr --emit-relocs -o %o
+# LINK: -T 2.lds a.o --eh-frame-hdr --emit-relocs --gc-sections -o %o
+# LINK: -T 1.lds a.o --eh-frame-hdr -r -o %o
+# LINK: -T 2.lds a.o -r -o %o
+# LINK: -T mixed.lds a.o -r -o %o
+# LINK: -T mixed.lds a.o -r -o %o --unique
+# LINK: -T mixed.lds a.o --emit-relocs -o %o
+# LINK: -pie -z pack-relative-relocs -T 3.lds a.o --eh-frame-hdr --emit-relocs -o %o
+#--- a.s
+.text
+.global _start
+_start:
+ .cfi_startproc
+ nop
+ .cfi_endproc
+ .cfi_startproc
+ nop
+ .cfi_endproc
+
+.data
+.balign 8
+## Two adjacent relocations use 2 RELR entries (1 address + 1 bitmap).
+.dc.a __ehdr_start
+.dc.a __ehdr_start
+
+.section .data.1,"aw"
+.balign 8
+## A RELR bitmap entry can encode up to 63 relocations with word-sized stride.
+## If .data.1 is >= 63*8 bytes from end(.data), this relocation cannot reuse
+## the previous bitmap entry, requiring a third RELR entry.
+.dc.a __ehdr_start
+
+#--- 1.lds
+## Use AT() to place output sections with huge addresses in separate PT_LOAD
+## segments, avoiding a huge PT_LOAD whose sparse file size would exceed 4GiB.
+SECTIONS {
+  . = 0x1000;
+  .eh_frame_hdr : {}
+  .eh_frame : {}
+  .text 0x100002000 : AT(0x2000) {}
+}
+
+#--- 2.lds
+SECTIONS {
+  . = 0x1000;
+  .text : {}
+  .eh_frame_hdr : {}
+  .eh_frame 0x100002000 : AT(0x2000) {}
+}
+
+#--- 3.lds
+SECTIONS {
+  ## Test that .eh_frame_hdr and .relr.dyn sizes are coupled, requiring
+  ## multiple finalizeAddressDependentContent iterations to converge.
+  ##
+  ## The padding before .data.1 is set so that switching .eh_frame_hdr from
+  ## sdata4 (18 bytes) to sdata8 (48 bytes) pushes .data.1 past the 63*8-byte
+  ## RELR bitmap threshold, growing .relr.dyn from 16 to 24 bytes.
+  ## The .text address depends on SIZEOF(.relr.dyn), creating the coupling.
+  .eh_frame_hdr : {}
+  .eh_frame : {}
+  .relr.dyn : {}
+  .data : { *(.data) . += 63*8-40 + SIZEOF(.eh_frame_hdr); *(.data.*) }
+  . = SIZEOF(.relr.dyn) > 16 ? 0x100008000 : 0x3000;
+  .text : AT(0x2000) {}
+  ASSERT(SIZEOF(.relr.dyn) > 16, ".relr.dyn size should increase from 16 to 24")
+}
+
+
+#--- mixed.lds
+SECTIONS {
+  .data : { *(.data) }
+  .eh_frame : {}
+  .text : {}
+  .data.1 : { QUAD(1) }
+}

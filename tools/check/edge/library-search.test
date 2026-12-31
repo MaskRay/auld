@@ -1,0 +1,25 @@
+# -l finds a library once per name and -Bstatic state; a repeated -L changes
+# nothing, and a directory of a later SEARCH_DIR has no say in an earlier -l.
+# TRIPLE: x86_64
+# PRE: mkdir -p d1 d2 d3 && $LD -shared x.o -soname=x1.so -o d1/libx.so && $TOOLS/llvm-ar rc d1/libx.a x.o && $TOOLS/llvm-ar rc d2/liby.a y.o
+# PRE: $LD -shared x.o -soname=x2.so -o d2/libx.so && $LD -shared y.o -soname=y3.so -o d3/liby.so
+# LINK: a.o -L d1 -L d2 -L d1 -lx -ly -lx -o %o -t
+# LINK: a.o -L d2 -L d1 -L d2 -Bstatic -lx -Bdynamic -lx -ly -Bstatic -ly -lx -o %o -t
+# LINK: a.o -L d3 -L d3 -L d2 -Bstatic -ly -Bdynamic -ly -lx -o %o -t
+# LINK: a.o -L d2 -ly dir.lds -ly -lx -o %o -t
+# LINK: a.o -L d2 -lz -lz -Bstatic -lz -lx -o %o
+#--- a.s
+.globl _start
+_start:
+  call x
+  call y
+#--- x.s
+.globl x
+x:
+  ret
+#--- y.s
+.globl y
+y:
+  ret
+#--- dir.lds
+SEARCH_DIR("d3")

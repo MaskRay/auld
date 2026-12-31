@@ -1,0 +1,120 @@
+## Dynamic linking: GOT (with its header word), PLT, copy relocations,
+## canonical PLT entries, absolute relocations in data and in relaxed text
+## (lld keeps the offset the scan saw), undefined weak symbols.
+# TRIPLE: riscv64
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=riscv32 -mattr=+relax a.s -o a32.o
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=riscv32 so.s -o so32.o
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=riscv32 abs.s -o abs32.o
+# PRE: $LD -shared so.o -o so.so -soname so.so
+# PRE: $LD -shared so32.o -o so32.so -soname so32.so
+# LINK: a.o so.so -o %o -pie
+# LINK: a.o so.so -o %o -pie --no-relax -z now
+# LINK: a.o so.so -o %o -pie -z pack-relative-relocs
+# LINK: a.o so.so -o %o -pie --apply-dynamic-relocs
+# LINK: a.o so.so -o %o -pie --emit-relocs
+# LINK: a.o so.so -o %o -shared
+# LINK: a.o so.so -o %o -shared -Bsymbolic -z notext --emit-relocs
+# LINK: a.o so.so -o %o -shared --pack-dyn-relocs=android+relr
+# LINK: a.o so.so -o %o -pie -z notext -z pack-relative-relocs --apply-dynamic-relocs
+# LINK: a.o so.so -o %o -pie -z zicfilp=unlabeled
+# LINK: a.o so.o -o %o -static
+# LINK: a32.o so32.so -o %o -pie
+# LINK: a32.o so32.so -o %o -shared -z notext
+# LINK: a32.o so32.so -o %o -pie -z pack-relative-relocs --emit-relocs
+# LINK: a32.o so32.o -o %o
+# LINK: abs.o so.so -o %o
+# LINK: abs.o so.so -o %o -z nocopyreloc
+# LINK: abs.o so.so -o %o -pie
+# LINK: abs.o so.so -o %o --emit-relocs --relax-gp
+# LINK: abs32.o so32.so -o %o
+# LINK: text.o so.so -o %o -pie -z notext
+# LINK: text.o so.so -o %o -pie -z notext -z pack-relative-relocs
+# LINK: text.o so.so -o %o -pie -z notext --apply-dynamic-relocs --emit-relocs
+# LINK: text.o so.so -o %o -shared -z notext --no-relax
+# LINK: text.o so.so -o %o -pie
+
+#--- so.s
+.globl ext, extfn, extdata
+.type extfn,@function
+extfn: ret
+.data
+.type extdata,@object
+extdata: .word 1
+.size extdata, 4
+.type ext,@object
+ext: .word 2
+.size ext, 4
+
+#--- a.s
+.option relax
+.globl _start, def, hid, prot
+.hidden hid
+.protected prot
+.weak undefweak, undefweakhid
+.hidden undefweakhid
+_start:
+  call extfn
+  call extfn@plt
+  call def
+  call hid
+  call undefweak
+  call undefweakhid
+  tail extfn
+1:auipc a0, %got_pcrel_hi(ext)
+  lw a0, %pcrel_lo(1b)(a0)
+2:auipc a0, %got_pcrel_hi(def)
+  lw a0, %pcrel_lo(2b)(a0)
+3:auipc a0, %got_pcrel_hi(undefweak)
+  lw a0, %pcrel_lo(3b)(a0)
+4:auipc a0, %pcrel_hi(hid)
+  addi a0, a0, %pcrel_lo(4b)
+5:auipc a0, %pcrel_hi(undefweakhid)
+  addi a0, a0, %pcrel_lo(5b)
+6:auipc a0, %got_pcrel_hi(lifn)
+  lw a0, %pcrel_lo(6b)(a0)
+  beqz a0, undefweakhid
+  j undefweakhid
+  .balign 8
+def: ret
+hid: ret
+prot: ret
+.type lifn,@gnu_indirect_function
+lifn: ret
+.data
+d:
+  .dc.a ext, def, hid, prot, undefweak, d + 1, extfn
+  .byte 0
+  .dc.a d
+  .word %pltpcrel(extfn)
+  .word %pltpcrel(def + 2)
+  .word %gotpcrel(ext)
+.section .rodata,"a"
+  .word hid - .
+
+#--- abs.s
+.option relax
+.globl _start
+_start:
+  lui a0, %hi(extdata)
+  lw a0, %lo(extdata)(a0)
+  lui a0, %hi(extfn)
+  addi a0, a0, %lo(extfn)
+  call extfn
+  ret
+.data
+  .dc.a extdata, extfn
+
+#--- text.s
+.option relax
+.globl _start, def
+_start:
+  call def
+  .balign 8
+  .dc.a def
+  .dc.a ext
+  .dc.a loc
+  call def
+  .balign 8
+  .dc.a loc + 1
+def: ret
+loc: ret

@@ -1,0 +1,60 @@
+# TRIPLE: x86_64
+## An optimized TLSDESC does not take the relocation after it, unlike TLSGD;
+## PLTOFF64 to a non-preemptible ifunc is its PLT entry.
+# LINK: a.o -o %o
+# LINK: a.o -o %o -pie
+# LINK: a.o -o %o -shared
+## A __tls_get_addr out of 32-bit reach gets no GOT entry for the calls that
+## go with an optimized TLSGD or TLSLD.
+# LINK: far.o -T far.lds -o %o
+# LINK: far.o -T far.lds -o %o -pie
+#--- far.lds
+SECTIONS {
+  .text 0x210000 : { *(.text) }
+  .got : { *(.got) }
+  .tbss : { *(.tbss) }
+  .far 0x200000000 : { *(.far) }
+}
+#--- far.s
+.globl _start, __tls_get_addr, x, y
+_start:
+  .byte 0x66
+  leaq x@tlsgd(%rip), %rdi
+  .byte 0x66
+  rex64
+  call *__tls_get_addr@GOTPCREL(%rip)
+  leaq y@tlsld(%rip), %rdi
+  call *__tls_get_addr@GOTPCREL(%rip)
+  leaq y@dtpoff(%rax), %rax
+  call *far@GOTPCREL(%rip)
+
+.section .far,"ax",@progbits
+__tls_get_addr:
+  ret
+far:
+  ret
+
+.section .tbss,"awT",@nobits
+x:
+  .long 0
+y:
+  .long 0
+#--- a.s
+.globl _start, var, tls
+_start:
+  leaq tls@tlsdesc(%rip), %rax
+  pushq var@GOTPCREL(%rip)
+  call *tls@tlscall(%rax)
+  movabsq $ifunc@PLTOFF, %rax
+
+.type ifunc, @gnu_indirect_function
+ifunc:
+  ret
+
+.data
+var:
+  .quad 1
+
+.section .tdata,"awT",@progbits
+tls:
+  .quad 1

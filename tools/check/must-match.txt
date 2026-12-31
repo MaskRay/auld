@@ -1,0 +1,37 @@
+# Links of tools/check/check.py (bench and variants parts) that must be
+# byte-identical to the oracle: here a "not supported yet" refusal fails the
+# gate. The list only grows; check.py --update-baseline (run by merge.sh) adds
+# every link that is identical.
+tools/bench/clang-release-static.rsp
+tools/bench/variants/threads3.rsp
+tools/bench/variants/z-noseparate-code.rsp
+tools/bench/variants/z-separate-code.rsp
+tools/bench/variants/buildid-fast.rsp
+tools/bench/variants/buildid-hex.rsp
+tools/bench/variants/buildid-md5.rsp
+tools/bench/variants/buildid-sha1.rsp
+clang-release/response.txt
+tools/bench/variants/nopie.rsp
+tools/bench/variants/pie-z-ibt.rsp
+tools/bench/variants/pie-z-lazy.rsp
+tools/bench/variants/pie-z-now.rsp
+tools/bench/variants/static-pie.rsp
+tools/bench/variants/strip-relr.rsp
+tools/bench/variants/android-relr.rsp
+tools/bench/variants/script-symbols.rsp
+tools/bench/variants/map.rsp
+tools/bench/variants/pie-script-sections.rsp
+tools/bench/variants/script-sections.rsp
+tools/bench/variants/pie-O2.rsp
+tools/bench/variants/gc.rsp
+tools/bench/variants/emit-relocs.rsp
+tools/bench/variants/pie-emit-relocs.rsp
+tools/bench/variants/relocatable.rsp
+tools/bench/variants/compress.rsp
+tools/bench/variants/pie-O2-b2b.rsp
+tools/bench/variants/pie-O2-emit-relocs.rsp
+tools/bench/variants/nopie-shuffle-padding.rsp
+tools/bench/variants/pie-order.rsp
+tools/bench/variants/shuffle-padding.rsp
+tools/bench/variants/icf.rsp
+tools/bench/variants/pie-gc-icf-map.rsp

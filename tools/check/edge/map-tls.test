@@ -1,0 +1,40 @@
+# Fix list 1, item 3: STT_TLS symbols without PT_TLS; the map file asks for
+# each symbol's address twice.
+# TRIPLE: x86_64
+# LINK: -T a.lds a.o -o %o
+# LINK: -T a.lds a.o -o %o --noinhibit-exec
+# LINK: -T a.lds a.o -o %o -M
+# LINK: -T a.lds a.o -o %o -M --noinhibit-exec
+# LINK: -T a.lds a.o -o %o -Map=- --noinhibit-exec --gc-sections
+# LINK: -T a.lds a.o -o %o -Map=- --noinhibit-exec --emit-relocs
+# LINK: -T a.lds a.o b.o -o %o -Map=- --noinhibit-exec
+#--- a.lds
+PHDRS {
+  text PT_LOAD FLAGS(5);
+  data PT_LOAD FLAGS(6);
+}
+
+SECTIONS {
+  . = SIZEOF_HEADERS;
+  .text : { *(.text .text.*) } :text
+  .data : { *(.data .data.*) } :data
+}
+
+#--- a.s
+.globl _start
+_start:
+  movl %fs:a@TPOFF, %eax
+  movl %fs:b@TPOFF, %eax
+
+.section .tbss,"awT"
+a:
+b:
+  .long 0
+#--- b.s
+.globl c
+.section .tbss,"awT"
+c:
+d:
+  .long 0
+.data
+  .long c@TPOFF

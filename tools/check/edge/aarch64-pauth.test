@@ -1,0 +1,361 @@
+# PRE: $LD -shared so.o -o so.so
+# LINK: a.o so.so -o %o
+# LINK: a.o so.so -o %o -pie
+# LINK: a.o so.so -o %o -shared
+# LINK: a.o so.so -o %o -shared -Bsymbolic
+# LINK: a.o so.so -o %o -z pack-relative-relocs
+# LINK: a.o so.so -o %o -pie -z pack-relative-relocs
+# LINK: a.o so.so -o %o -shared -z pack-relative-relocs
+# LINK: a.o so.so -o %o -pie --pack-dyn-relocs=android
+# LINK: a.o so.so -o %o -pie --pack-dyn-relocs=android+relr
+# LINK: a.o so.so -o %o -pie --apply-dynamic-relocs
+# LINK: a.o so.so -o %o -pie --apply-dynamic-relocs -z pack-relative-relocs
+# LINK: a.o so.so -o %o -pie -z nocombreloc
+# LINK: a.o so.so -o %o -pie -z nocombreloc -z pack-relative-relocs
+# LINK: a.o so.so -o %o -pie -z rel
+# LINK: a.o so.so -o %o -pie -z rel -z pack-relative-relocs
+# LINK: a.o so.so -o %o -pie -z notext
+# LINK: a.o so.so -o %o -pie --gc-sections -z pack-relative-relocs
+# LINK: a.o so.so -o %o -pie --emit-relocs -z pack-relative-relocs
+# LINK: a.o -o %o -r
+# LINK: a.o so.so -o %o -z pack-relative-relocs --image-base=0x100000000
+# LINK: a.o so.so -o %o -z pack-relative-relocs --image-base=0x100000000 -z nocombreloc
+# LINK: a.o so.so -o %o -z pack-relative-relocs --image-base=0x100000000 --apply-dynamic-relocs
+# LINK: a.o so.so -o %o --pack-dyn-relocs=android+relr --image-base=0x100000000
+# LINK: a.o so.so -o %o -pie -z pack-relative-relocs -T high.lds
+# LINK: a.o so.so -o %o -pie -z pack-relative-relocs -T high.lds -z nocombreloc
+# LINK: big.o -o %o -pie -z pack-relative-relocs
+# LINK: big.o -o %o -shared -z pack-relative-relocs
+# LINK: big.o -o %o -shared -z pack-relative-relocs -z nocombreloc
+# LINK: big.o -o %o -z pack-relative-relocs
+# LINK: static.o -o %o
+# LINK: static.o -o %o -static
+# LINK: static.o -o %o -z pack-relative-relocs
+# LINK: static.o -o %o -pie --no-dynamic-linker
+# LINK: static.o -o %o --apply-dynamic-relocs
+# LINK: static.o -o %o -z nocombreloc
+# LINK: static.o -o %o -pie --no-dynamic-linker --pack-dyn-relocs=android
+# LINK: static.o -o %o --image-base=0x100000000 -z pack-relative-relocs
+# LINK: merge.o -o %o -pie
+# LINK: merge.o -o %o -pie -z pack-relative-relocs
+# LINK: merge.o merge.o -o %o -pie -z pack-relative-relocs -z nocombreloc
+# LINK: merge.o -o %o -pie -z pack-relative-relocs --gc-sections
+# LINK: ro.o so.so -o %o
+# LINK: ro.o so.so -o %o -pie
+# LINK: ro.o so.so -o %o -shared
+# LINK: ro.o so.so -o %o -shared -z notext
+# LINK: got.o so.so -o %o
+# LINK: got.o so.so -o %o -pie
+# LINK: got.o so.so -o %o -shared
+# LINK: got.o so.so -o %o -pie -z pack-relative-relocs
+# LINK: got.o so.so -o %o -pie --apply-dynamic-relocs
+# LINK: got.o so.so -o %o -pie -z nocombreloc
+# LINK: got.o so.so -o %o -pie --pack-dyn-relocs=android+relr
+# LINK: got.o so.so -o %o -pie -z pac-plt
+# LINK: gotstatic.o -o %o
+# LINK: gotstatic.o -o %o -pie --no-dynamic-linker
+# LINK: goterr.o so.so -o %o
+# LINK: goterr.o so.so -o %o -pie
+# LINK: goterr.o so.so -o %o -shared
+# LINK: gotifunc.o -o %o
+# LINK: gotifunc.o -o %o -pie
+# LINK: tls.o so.so -o %o
+# LINK: tls.o so.so -o %o -pie
+# LINK: tls.o so.so -o %o -shared
+# LINK: tls.o so.so -o %o -shared -z nocombreloc
+# LINK: tls.o so.so -o %o -pie -z pack-relative-relocs
+# LINK: tls.o so.so -o %o -shared --apply-dynamic-relocs
+# LINK: tls.o so.so -o %o -pie --apply-dynamic-relocs
+# LINK: got.o so.so -o %o -shared --apply-dynamic-relocs
+# LINK: tlserr.o so.so -o %o
+# LINK: tlserr.o so.so -o %o -shared
+# LINK: pauth.o a.o so.so -o %o -pie -z pac-plt
+# LINK: pauth.o a.o so.so -o %o -pie -z pauth-report=warning
+# LINK: pauth.o a.o so.so -o %o -pie -z pauth-report=error -z pac-plt
+#--- so.s
+.globl ext, extfn, exttls
+.type ext,@object
+.type extfn,@function
+.type exttls,@object
+.text
+extfn: ret
+.data
+ext: .xword 0
+.size ext, 8
+.section .tdata,"awT",@progbits
+exttls: .xword 0
+.size exttls, 8
+#--- a.s
+.globl _start, gdef, gdata, hidden, abs
+.hidden hidden
+.weak weakundef
+.type gdef,@function
+.type hidden,@function
+abs = 0x1234
+_start:
+  bl extfn
+  ret
+gdef: ret
+hidden: ret
+.data
+.p2align 3
+gdata: .xword 0
+  .xword gdef@AUTH(ia,42)
+  .xword (gdata + 8)@AUTH(da,7,addr)
+  .xword ext@AUTH(da,1)
+  .xword (extfn + 4)@AUTH(ia,2)
+  .xword .Lloc@AUTH(da,3)
+  .xword weakundef@AUTH(da,4)
+  .xword (weakundef + 16)@AUTH(da,4)
+  .xword hidden@AUTH(ia,5)
+  .xword (hidden - 0x80000000)@AUTH(ia,5)
+  .byte 0
+  .xword gdata@AUTH(da,6)
+  .p2align 3
+.Lloc:
+  .xword abs@AUTH(da,9)
+  .xword gdata
+  .xword ext
+.section .unaligned,"aw"
+  .xword gdata@AUTH(da,10)
+  .xword .Lloc@AUTH(da,10)
+.section .data.rel.ro,"aw"
+  .p2align 3
+  .xword gdef@AUTH(da,11)
+  .xword ext@AUTH(da,12)
+  .xword .Lloc@AUTH(da,13)
+#--- high.lds
+SECTIONS {
+  . = 0x10000;
+  .text : { *(.text) }
+  . = 0x80000000 - 16;
+  .data : { *(.data) }
+  .unaligned : { *(.unaligned) }
+}
+#--- big.s
+.globl _start
+.hidden _start
+_start: ret
+.section .test, "aw"
+.p2align 3
+.Lt:
+.quad (.Lt + 0x12345678)@AUTH(da,42)
+.quad (.Lt + 0x7fffffff)@AUTH(da,42)
+.quad (.Lt + 0x80000000)@AUTH(da,42)
+.quad (_start + 0x100000000)@AUTH(ia,42)
+.quad (.Lt - 0x80000000)@AUTH(da,42)
+.quad (.Lt - 0x90000000)@AUTH(da,42)
+.quad _start@AUTH(ia,42)
+.section .test2, "aw"
+.p2align 3
+.quad (.Lt + 0x80000000)@AUTH(da,42)
+.quad _start@AUTH(ia,42)
+.quad (.Lt + 0x80000000)@AUTH(da,42)
+#--- static.s
+.globl _start, gdata, abs
+.weak weakundef
+.type ifn,@gnu_indirect_function
+.type lifn,@gnu_indirect_function
+.globl ifn
+abs = 0x1234
+_start: ret
+ifn: ret
+lifn: ret
+.data
+.p2align 3
+gdata: .xword 0
+  .xword _start@AUTH(ia,42)
+  .xword (gdata + 8)@AUTH(da,7,addr)
+  .xword weakundef@AUTH(da,4)
+  .xword (weakundef + 16)@AUTH(da,4)
+  .xword ifn@AUTH(ia,5)
+  .xword lifn@AUTH(ia,5)
+  .byte 0
+  .xword gdata@AUTH(da,6)
+  .p2align 3
+  .xword abs@AUTH(da,9)
+  .xword 0@AUTH(da,9)
+#--- ro.s
+.globl _start, gdef
+_start: ret
+gdef: ret
+.section .rodata,"a"
+.p2align 3
+  .xword gdef@AUTH(ia,42)
+  .xword ext@AUTH(da,1)
+  .xword .Lro@AUTH(da,1)
+.Lro:
+  .xword weakundef@AUTH(da,4)
+.weak weakundef
+#--- got.s
+.globl _start, gdef, gobj, hidden
+.hidden hidden
+.weak weakundef
+.type gdef,@function
+.type lfn,@function
+.type gobj,@object
+.type lobj,@object
+_start:
+  adrp x0, :got_auth:gdef
+  ldr x0, [x0, :got_auth_lo12:gdef]
+  adrp x0, :got_auth:ext
+  add x0, x0, :got_auth_lo12:ext
+  adr x0, :got_auth:extfn
+  ldr x1, :got_auth:lobj
+  adrp x0, :got_auth:weakundef
+  ldr x0, [x0, :got_auth_lo12:weakundef]
+  adrp x0, :got_auth:hidden
+  ldr x0, [x0, :got_auth_lo12:hidden]
+  adrp x0, :got_auth:lfn
+  ldr x0, [x0, :got_auth_lo12:lfn]
+  adrp x0, :got_auth:gobj
+  ldr x0, [x0, :got_auth_lo12:gobj]
+  adrp x0, :got:plain
+  ldr x0, [x0, :got_lo12:plain]
+  bl extfn
+gdef: ret
+lfn: ret
+hidden: ret
+.data
+gobj: .xword 0
+lobj: .xword 0
+plain: .xword gobj@AUTH(da,1)
+#--- gotstatic.s
+.globl _start, gobj
+.weak weakundef
+.type lfn,@function
+.type gobj,@object
+_start:
+  adrp x0, :got_auth:_start
+  ldr x0, [x0, :got_auth_lo12:_start]
+  adr x0, :got_auth:gobj
+  ldr x1, :got_auth:lfn
+  adrp x0, :got_auth:weakundef
+  ldr x0, [x0, :got_auth_lo12:weakundef]
+lfn: ret
+.data
+gobj: .xword 0
+#--- goterr.s
+.globl _start, gdef
+_start:
+  adrp x0, :got_auth:gdef
+  ldr x0, [x0, :got_auth_lo12:gdef]
+  adrp x0, :got:gdef
+  ldr x0, [x0, :got_lo12:gdef]
+  adrp x0, :got_auth:loc
+  ldr x0, [x0, :got_auth_lo12:loc]
+  adrp x0, :got:loc
+  ldr x0, [x0, :got_lo12:loc]
+  adrp x0, :got_auth:ext
+  ldr x0, [x0, :got_auth_lo12:ext]
+  adrp x0, :got:ext
+  ldr x0, [x0, :got_lo12:ext]
+  bl gdef
+  bl extfn
+gdef: ret
+.data
+loc: .xword 0
+#--- gotifunc.s
+.globl _start, ifn
+.type ifn,@gnu_indirect_function
+.type lifn,@gnu_indirect_function
+_start:
+  adrp x0, :got_auth:ifn
+  ldr x0, [x0, :got_auth_lo12:ifn]
+  adrp x0, :got_auth:lifn
+  ldr x0, [x0, :got_auth_lo12:lifn]
+  adrp x2, lifn
+ifn: ret
+lifn: ret
+#--- tls.s
+.globl _start, gtls
+.weak weaktls
+.type weaktls,@tls_object
+_start:
+  adrp x0, :tlsdesc_auth:gtls
+  ldr x16, [x0, :tlsdesc_auth_lo12:gtls]
+  add x0, x0, :tlsdesc_auth_lo12:gtls
+  .tlsauthdesccall gtls
+  nop
+  adrp x0, :tlsdesc_auth:ltls
+  ldr x16, [x0, :tlsdesc_auth_lo12:ltls]
+  add x0, x0, :tlsdesc_auth_lo12:ltls
+  .tlsauthdesccall ltls
+  nop
+  adrp x0, :tlsdesc_auth:exttls
+  ldr x16, [x0, :tlsdesc_auth_lo12:exttls]
+  add x0, x0, :tlsdesc_auth_lo12:exttls
+  .tlsauthdesccall exttls
+  nop
+  adrp x0, :tlsdesc_auth:weaktls
+  ldr x16, [x0, :tlsdesc_auth_lo12:weaktls]
+  add x0, x0, :tlsdesc_auth_lo12:weaktls
+  .tlsauthdesccall weaktls
+  nop
+  ret
+.section .tdata,"awT",@progbits
+.type gtls,@object
+gtls: .xword 1
+.type ltls,@object
+  .xword 2
+ltls: .xword 3
+#--- tlserr.s
+.globl _start, gtls
+_start:
+  adrp x0, :tlsdesc_auth:gtls
+  ldr x16, [x0, :tlsdesc_auth_lo12:gtls]
+  add x0, x0, :tlsdesc_auth_lo12:gtls
+  .tlsauthdesccall gtls
+  nop
+  adrp x0, :tlsdesc:gtls
+  ldr x1, [x0, :tlsdesc_lo12:gtls]
+  add x0, x0, :tlsdesc_lo12:gtls
+  .tlsdesccall gtls
+  blr x1
+  adrp x0, :tlsdesc_auth:ltls
+  ldr x16, [x0, :tlsdesc_auth_lo12:ltls]
+  add x0, x0, :tlsdesc_auth_lo12:ltls
+  .tlsauthdesccall ltls
+  nop
+  adrp x0, :tlsdesc:ltls
+  ldr x1, [x0, :tlsdesc_lo12:ltls]
+  add x0, x0, :tlsdesc_lo12:ltls
+  .tlsdesccall ltls
+  blr x1
+  ret
+.section .tdata,"awT",@progbits
+.type gtls,@object
+gtls: .xword 1
+ltls: .xword 3
+#--- pauth.s
+.section ".note.gnu.property", "a"
+.long 4
+.long 24
+.long 5
+.asciz "GNU"
+.long 0xc0000001
+.long 16
+.quad 0x10000002
+.quad 85
+#--- merge.s
+.globl _start
+_start: ret
+.section .rodata.str1.1,"aMS",@progbits,1
+.Ls0: .asciz "abc"
+.Ls1: .asciz "defgh"
+.Ls2: .asciz "abc"
+.section .rodata.cst8,"aM",@progbits,8
+.Lc: .xword 0x1234
+.section .text.f,"axG",@progbits,grp,comdat
+.Lf: ret
+.section .text.f2,"axG",@progbits,grp,comdat
+.Lf2: ret
+.data
+.p2align 3
+  .xword .Ls0@AUTH(da,1)
+  .xword .Ls1@AUTH(da,1)
+  .xword (.Ls2 + 2)@AUTH(da,1)
+  .xword .Lc@AUTH(da,1)
+  .xword (.Ls1 + 0x80000000)@AUTH(da,1)
+  .xword .Lf@AUTH(ia,1)
+  .xword (.Lf2 + 0x80000000)@AUTH(ia,1)

@@ -1,0 +1,178 @@
+//===- Compress.cpp - port of lld's section (de)compression ---------------===//
+
+// The output is a function of zlib's and zstd's output-buffer sizes as well as
+// their parameters: they are given the sizes of lld's SmallVectors, in arena
+// memory that has room for the largest.
+#include "Compress.h"
+#include "ELFTypes.h"
+#include "Support/Arena.h"
+#include <cstdio>
+#include <cstdlib>
+#include <zlib.h>
+#include <zstd.h>
+
+using namespace llvm::ELF;
+
+using namespace lld;
+using namespace lld::elf;
+
+constexpr size_t shardSize = 1 << 20;
+
+static void deflateShard(ArrayRef<uint8_t> in, int level, int flush,
+                         CompressedShard &shard, int &err) {
+  // 15 and 8 are default. windowBits=-15 is negative to generate raw deflate
+  // data with no zlib header or trailer.
+  z_stream s = {};
+  if (int res =
+          deflateInit2(&s, level, Z_DEFLATED, -15, 8, Z_DEFAULT_STRATEGY)) {
+    // Every shard fails alike.
+    __atomic_store_n(&err, res, __ATOMIC_RELAXED);
+    return;
+  }
+  s.next_in = const_cast<uint8_t *>(in.data());
+  s.avail_in = in.size();
+
+  // Half of the input size, grown by 1.5x if insufficient.
+  const size_t capacity = compressBound(in.size()) * 3 / 2 + 64;
+  uint8_t *out = allocN<uint8_t>(capacity);
+  size_t size = std::max<size_t>(in.size() / 2, 64), pos = 0;
+  do {
+    if (pos == size)
+      size = size * 3 / 2;
+    s.next_out = out + pos;
+    s.avail_out = size - pos;
+    (void)deflate(&s, flush);
+    pos = s.next_out - out;
+  } while (s.avail_out == 0);
+  deflateEnd(&s);
+  shard = {.data = out, .size = uint32_t(pos)};
+  arena().resizeLast(out, capacity, pos);
+}
+
+// ZSTD's streaming compression API, one frame per shard.
+static void zstdShard(ArrayRef<uint8_t> in, int level, CompressedShard &shard) {
+  ZSTD_CCtx *cctx = ZSTD_createCCtx();
+  ZSTD_CCtx_setParameter(cctx, ZSTD_c_compressionLevel, level);
+  ZSTD_inBuffer zib = {in.data(), in.size(), 0};
+  // A quarter of the input size, grown by 1.5x if insufficient.
+  const size_t capacity = ZSTD_compressBound(in.size()) * 3 / 2 + 64;
+  uint8_t *out = allocN<uint8_t>(capacity);
+  ZSTD_outBuffer zob = {out, std::max<size_t>(in.size() / 4, 64), 0};
+  while (size_t size = ZSTD_compressStream2(cctx, &zob, &zib, ZSTD_e_end)) {
+    if (ZSTD_isError(size)) {
+      fprintf(stderr, "auld: zstd: %s\n", ZSTD_getErrorName(size));
+      _Exit(1);
+    }
+    if (zob.pos == zob.size)
+      zob.size = zob.size * 3 / 2;
+  }
+  ZSTD_freeCCtx(cctx);
+  shard = {.data = out, .size = uint32_t(zob.pos)};
+  arena().resizeLast(out, capacity, zob.pos);
+}
+
+// The input is split into 1-MiB shards.
+static size_t shardInSize(const CompressedData &c, size_t i) {
+  return std::min<uint64_t>(shardSize, c.uncompressedSize - i * shardSize);
+}
+
+void elf::startCompress(CompressedData &c, uint64_t size,
+                        DebugCompressionType type, unsigned level) {
+  c.numShards = (size + shardSize - 1) / shardSize;
+  c.shards = allocN<CompressedShard>(c.numShards);
+  for (size_t i = 0; i != c.numShards; ++i)
+    c.shards[i] = {};
+  c.type =
+      type == DebugCompressionType::Zstd ? ELFCOMPRESS_ZSTD : ELFCOMPRESS_ZLIB;
+  // 1 (Z_BEST_SPEED) is the default zlib compression level.
+  c.level = c.type == ELFCOMPRESS_ZLIB && !level ? Z_BEST_SPEED : level;
+  c.uncompressedSize = size;
+}
+
+void elf::compressShard(CompressedData &c, const uint8_t *data, size_t i) {
+  ArrayRef<uint8_t> in(data + i * shardSize, shardInSize(c, i));
+  if (c.type == ELFCOMPRESS_ZSTD)
+    return zstdShard(in, c.level, c.shards[i]);
+  // Z_SYNC_FLUSH for all shards but the last flushes the output to a byte
+  // boundary to be concatenated with the next shard.
+  deflateShard(in, c.level, i != c.numShards - 1 ? Z_SYNC_FLUSH : Z_FINISH,
+               c.shards[i], c.deflateInitError);
+  c.shards[i].adler = adler32(1, in.data(), in.size());
+}
+
+bool elf::finishCompress(CompressedData &c) {
+  const bool zlib = c.type == ELFCOMPRESS_ZLIB;
+  // Update section size and combine Adler-32 checksums.
+  uint32_t checksum = 1; // Initial Adler-32 value
+  uint64_t compressedSize =
+      (c.is64 ? sizeof(ELF64LE::Chdr) : sizeof(ELF32LE::Chdr)) +
+      (zlib ? 2 : 0); // zlib header
+  for (size_t i = 0; i != c.numShards; ++i) {
+    c.shards[i].offset = compressedSize;
+    compressedSize += c.shards[i].size;
+    if (zlib)
+      checksum =
+          adler32_combine(checksum, c.shards[i].adler, shardInSize(c, i));
+  }
+  if (zlib)
+    compressedSize += 4; // checksum
+  c.checksum = checksum;
+  c.compressedSize = compressedSize;
+  return compressedSize < c.uncompressedSize;
+}
+
+template <class E>
+static size_t writeChdrT(const CompressedData &c, uint8_t *buf) {
+  // maybeCompress set the output section's alignment to 1.
+  auto *h = reinterpret_cast<typename E::Chdr *>(buf);
+  *h = {};
+  h->ch_type = c.type;
+  h->ch_size = c.uncompressedSize;
+  h->ch_addralign = 1;
+  return sizeof(*h);
+}
+
+void elf::writeChdr(const CompressedData &c, uint8_t *buf) {
+  size_t n = c.is64 ? (c.isBE ? writeChdrT<ELF64BE>(c, buf)
+                              : writeChdrT<ELF64LE>(c, buf))
+                    : (c.isBE ? writeChdrT<ELF32BE>(c, buf)
+                              : writeChdrT<ELF32LE>(c, buf));
+  if (c.type == ELFCOMPRESS_ZLIB) {
+    buf[n] = 0x78;     // CMF
+    buf[n + 1] = 0x01; // FLG: best speed
+    uint8_t *p = buf + c.compressedSize - 4;
+    for (int i = 0; i != 4; ++i)
+      p[i] = c.checksum >> (24 - 8 * i);
+  }
+}
+
+void elf::writeShard(const CompressedData &c, uint8_t *buf, size_t i) {
+  if (c.shards[i].size)
+    memcpy(buf + c.shards[i].offset, c.shards[i].data, c.shards[i].size);
+}
+
+static const char *convertZlibCodeToString(int code) {
+  switch (code) {
+  case Z_MEM_ERROR:
+    return "zlib error: Z_MEM_ERROR";
+  case Z_BUF_ERROR:
+    return "zlib error: Z_BUF_ERROR";
+  case Z_STREAM_ERROR:
+    return "zlib error: Z_STREAM_ERROR";
+  case Z_DATA_ERROR:
+    return "zlib error: Z_DATA_ERROR";
+  default:
+    return "zlib error";
+  }
+}
+
+const char *elf::decompress(uint32_t type, ArrayRef<uint8_t> in, uint8_t *out,
+                            size_t size) {
+  if (type == ELFCOMPRESS_ZLIB) {
+    uLongf n = size;
+    int res = ::uncompress(out, &n, in.data(), in.size());
+    return res ? convertZlibCodeToString(res) : nullptr;
+  }
+  size_t res = ZSTD_decompress(out, size, in.data(), in.size());
+  return ZSTD_isError(res) ? ZSTD_getErrorName(res) : nullptr;
+}

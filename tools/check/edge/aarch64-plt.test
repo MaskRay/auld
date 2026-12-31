@@ -1,0 +1,88 @@
+# PRE: $LD -shared so.o -o so.so
+# PRE: $LD -shared so.o -o sobti.so -z force-bti
+# LINK: a.o so.so -o %o
+# LINK: a.o so.so -o %o -pie
+# LINK: a.o so.so -o %o -shared
+# LINK: a.o so.so -o %o -z force-bti
+# LINK: a.o so.so -o %o -z force-bti -pie
+# LINK: a.o so.so -o %o -z force-bti -shared
+# LINK: a.o so.so -o %o -z pac-plt
+# LINK: a.o so.so -o %o -z pac-plt -z force-bti -pie
+# LINK: a.o so.so -o %o -z pac-plt -z force-bti -shared -z now
+# LINK: a.o so.so -o %o --execute-only -z force-bti
+# LINK: a.o so.so -o %o -z execute-only-report=warning
+# LINK: a.o so.so -o %o -z execute-only-report=error
+# LINK: a.o so.so -o %o -z bti-report=warning -z pauth-report=warning -z gcs-report=warning
+# LINK: a.o so.so -o %o -z gcs=always
+# LINK: a.o so.so -o %o -z gcs=always -z gcs-report-dynamic=error
+# LINK: a.o so.so -o %o --pack-dyn-relocs=android -pie
+# LINK: a.o so.so -o %o --pack-dyn-relocs=android+relr -pie -z force-bti
+# LINK: a.o so.so -o %o -z pack-relative-relocs -pie
+# LINK: a.o so.so -o %o -z nocombreloc -pie
+# LINK: a.o so.so -o %o -z notext
+# LINK: a.o -o %o --unresolved-symbols=ignore-all
+# LINK: a.o -o %o --unresolved-symbols=ignore-all -pie -z force-bti
+# LINK: xo.o so.so -o %o
+# LINK: xo.o so.so -o %o --execute-only
+# LINK: xo.o a.o so.so -o %o
+# LINK: xo.o a.o so.so -o %o --execute-only
+# LINK: xo.o a.o so.so -o %o -z execute-only-report=warning
+#--- a.s
+.globl _start, lfunc, vpcs, addrtaken, datasym
+.variant_pcs vpcs
+_start:
+  bl func
+  b func2
+  b.ne func
+  tbnz x0, #3, func
+  bl vpcs
+  bl ifn
+  bl lifn
+  bl lfunc
+  adrp x0, addrtaken
+  add x0, x0, :lo12:addrtaken
+  adrp x0, :got:func2
+  ldr x0, [x0, :got_lo12:func2]
+  adrp x0, :got:lifn
+  ldr x0, [x0, :got_lo12:lifn]
+  adrp x1, :got:datasym
+  ldr x1, [x1, :got_lo12:datasym]
+  ldr x1, :got:datasym
+  ldr x2, [x1, :gotpage_lo15:datasym]
+  adrp x3, ifn2
+  add x3, x3, :lo12:ifn2
+  bl ifn2
+lfunc: ret
+.type ifn, @gnu_indirect_function
+ifn: ret
+.type ifn2, @gnu_indirect_function
+ifn2: ret
+.type lifn, @gnu_indirect_function
+lifn: ret
+.data
+  .word %pltpcrel(func3)
+  .word %pltpcrel(lfunc)
+  .word %gotpcrel(func3)
+  .word %gotpcrel(lfunc + 4)
+  .xword lifn
+  .xword ifn
+.section .rodata,"a"
+  .word %pltpcrel(func)
+#--- xo.s
+.section .text,"axy",@progbits,unique,0
+.globl xofn
+xofn:
+  bl func
+  ret
+#--- so.s
+.globl func, func2, func3, vpcs, addrtaken, datasym
+.type func, @function
+.type func2, @function
+.type func3, @function
+.type vpcs, @function
+.type addrtaken, @function
+func: func2: func3: vpcs: addrtaken: ret
+.data
+.type datasym, @object
+datasym: .xword 0
+.size datasym, 8

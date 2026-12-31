@@ -1,0 +1,174 @@
+## .ARM.exidx with what lld's tests combine less: big-endian and --be8,
+## -shared/-pie, --gc-sections with --icf=all and --emit-relocs, a /DISCARD/
+## that takes one input .ARM.exidx (with its relocation section), symbols
+## defined in an .ARM.exidx section, dynamic relocations from one, undefined
+## symbols referenced from .ARM.exidx and from text (error order), and an
+## .ARM.exidx that lld leaves unscanned.
+# TRIPLE: armv7a-linux-gnueabi
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=armv7aeb-linux-gnueabi fn.s -o fn.be.o
+# LINK: fn.o -o %o
+# LINK: fn.o -o %o --no-merge-exidx-entries --gc-sections
+# LINK: fn.o -o %o -shared
+# LINK: fn.o -o %o -pie --gc-sections --icf=all --emit-relocs
+# LINK: fn.o -o %o -r
+# LINK: fn.be.o -o %o
+# LINK: fn.be.o -o %o --be8 --emit-relocs
+# LINK: fn.o -o %o -T discard.lds --emit-relocs
+# LINK: fn.o -o %o -T place.lds
+# LINK: fn.o -o %o -T far.lds
+# LINK: fn.o -o %o -T far.lds --noinhibit-exec
+# LINK: fn.o sym.o -o %o
+# LINK: sym.o -o %o -r
+# LINK: fn.o sym.o -o %o -pie
+# XFAIL-LINK: fn.o sym.o -o %o -shared -z notext
+# XFAIL-LINK: fn.o sym.o -o %o -pie -z notext
+# LINK: fn.o undef.o -o %o
+# LINK: fn.o undef.o -o %o --noinhibit-exec
+
+#--- discard.lds
+SECTIONS {
+  .text : { *(.text .text.*) }
+  /DISCARD/ : { *(.ARM.exidx.text.f2) }
+  .ARM.exidx : { *(.ARM.exidx) }
+}
+
+#--- far.lds
+## A function with an entry beyond the range of R_ARM_PREL31: lld names the
+## place in its .ARM.exidx, not in the input section.
+SECTIONS {
+  .far 0x50000000 : { *(.text.f3) }
+  .ARM.exidx 0x1000 : { *(.ARM.exidx*) }
+  .text 0x2000 : { *(.text .text.*) }
+}
+
+#--- place.lds
+SECTIONS {
+  .ARM.exidx 0x1000 : { *(.ARM.exidx*) }
+  .text 0x2000 : { *(.text .text.*) }
+  .ARM.extab : { *(.ARM.extab*) }
+  .data : { *(.data) }
+}
+
+#--- fn.s
+## Inline unwind entries (two equal, then another), CANTUNWIND, an .ARM.extab
+## entry with a personality, a section without an entry, a dead function and
+## an empty one.
+.syntax unified
+.globl _start, f1, f2, f3, f4, noent, empty
+.section .text._start,"ax",%progbits
+.type _start,%function
+_start:
+.fnstart
+  bl f1
+  bx lr
+.fnend
+
+.section .text.f1,"ax",%progbits
+.type f1,%function
+f1:
+.fnstart
+  bx lr
+.fnend
+
+.section .text.f2,"ax",%progbits
+.type f2,%function
+f2:
+.fnstart
+  push {r4, lr}
+  pop {r4, pc}
+.save {r4, lr}
+.fnend
+
+.section .text.f3,"ax",%progbits
+.type f3,%function
+f3:
+.fnstart
+  bx lr
+.cantunwind
+.fnend
+
+.section .text.f4,"ax",%progbits
+.type f4,%function
+f4:
+.fnstart
+.personality __gxx_personality_v0
+.handlerdata
+.word 0x12345678
+.text
+  bx lr
+.fnend
+
+.section .text.noent,"ax",%progbits
+noent:
+  bx lr
+
+.section .text.pers,"ax",%progbits
+.globl __gxx_personality_v0
+__gxx_personality_v0:
+  bx lr
+
+.section .text.dead,"ax",%progbits
+dead:
+.fnstart
+  bx lr
+.fnend
+
+.section .text.empty,"ax",%progbits
+empty:
+.fnstart
+.fnend
+
+.data
+.word __exidx_start
+.word __exidx_end
+.word f2
+.word f3
+.word f4
+
+#--- sym.s
+## A global and a local symbol in an .ARM.exidx section, which data refers to,
+## and an .ARM.exidx section with a word that needs a dynamic relocation.
+.syntax unified
+.section .text.w,"ax",%progbits
+.globl w
+w:
+  bx lr
+.section .ARM.exidx.text.w,"ao",%0x70000001,.text.w
+.globl inexidx
+inexidx:
+.reloc ., R_ARM_PREL31, .text.w
+.word 0
+lexidx:
+.word 1
+.section .text.x,"ax",%progbits
+x:
+  bx lr
+.section .ARM.exidx.text.x,"ao",%0x70000001,.text.x
+.reloc ., R_ARM_PREL31, .text.x
+.word 0
+.reloc ., R_ARM_ABS32, w
+.word 0
+.reloc ., R_ARM_ABS32, x
+.word 0
+.data
+.word inexidx
+.word lexidx
+
+#--- undef.s
+## undef1 from a live .ARM.exidx, undef2 from text, undef3 from the .ARM.exidx
+## of an empty section, which lld leaves unscanned.
+.syntax unified
+.section .text.u,"ax",%progbits
+.globl u
+u:
+  bl undef2
+.section .ARM.exidx.text.u,"ao",%0x70000001,.text.u
+.reloc ., R_ARM_PREL31, .text.u
+.word 0
+.reloc ., R_ARM_ABS32, undef1
+.word 0
+.section .text.e,"ax",%progbits
+.section .ARM.exidx.text.e,"ao",%0x70000001,.text.e
+.reloc ., R_ARM_ABS32, undef3
+.word 0
+.word 1

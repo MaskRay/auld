@@ -1,0 +1,57 @@
+# The dynamic relocations of a section that no task writes, SHT_NOBITS or in a
+# (NOLOAD) output section: .rela.dyn has the records.
+# TRIPLE: x86_64
+# PRE: $TOOLS/yaml2obj bss.yaml -o bss.o
+# PRE: $TOOLS/llvm-objcopy --set-section-flags .eh_frame=alloc,data eh.o ehw.o
+# LINK: -shared -T data.lds a.o -o %o
+# LINK: -shared -T data.lds a.o -o %o -z pack-relative-relocs
+# LINK: -shared -T data.lds a.o -o %o --pack-dyn-relocs=android
+# LINK: -shared -T data.lds a.o -o %o --apply-dynamic-relocs --emit-relocs
+# LINK: -shared -T far.lds far.o -o %o
+# LINK: -shared -T eh.lds ehw.o -o %o
+# LINK: -shared bss.o a.o -o %o
+# LINK: -pie bss.o -o %o --unresolved-symbols=ignore-all
+# LINK: -shared -T data.lds bss.o a.o -o %o
+#--- a.s
+.globl d
+.data
+d: .quad ext
+  .quad loc
+loc: .quad 0
+.section .data.b,"aw"
+  .quad ext2 + 8
+  .quad loc
+#--- far.s
+## The PC8 is out of range: no error, as the section is not written.
+.text
+far: ret
+.section .far,"aw"
+  .quad far
+  .reloc ., R_X86_64_PC8, far
+  .byte 0
+#--- eh.s
+foo:
+  .cfi_startproc
+  .cfi_personality 0, foo
+  ret
+  .cfi_endproc
+#--- bss.yaml
+--- !ELF
+FileHeader: { Class: ELFCLASS64, Data: ELFDATA2LSB, Type: ET_REL, Machine: EM_X86_64 }
+Sections:
+  - { Name: .bss, Type: SHT_NOBITS, Flags: [ SHF_ALLOC, SHF_WRITE ], Size: 32 }
+  - Name: .rela.bss
+    Type: SHT_RELA
+    Info: .bss
+    Relocations:
+      - { Offset: 8, Symbol: _start, Type: R_X86_64_64, Addend: 1 }
+      - { Offset: 16, Symbol: ext, Type: R_X86_64_64 }
+Symbols:
+  - { Name: _start, Section: .bss, Binding: STB_GLOBAL }
+  - { Name: ext, Binding: STB_GLOBAL }
+#--- data.lds
+SECTIONS { .text : { *(.text) } .t1 (NOLOAD) : { *(.data) } .t2 : { *(.data.b) } }
+#--- eh.lds
+SECTIONS { .text : { *(.text) } .eh_frame (NOLOAD) : { *(.eh_frame) } }
+#--- far.lds
+SECTIONS { .text : { *(.text) } . = 0x10000; .far (NOLOAD) : { *(.far) } }

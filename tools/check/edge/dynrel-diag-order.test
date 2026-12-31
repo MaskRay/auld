@@ -1,0 +1,19 @@
+# The diagnostics of computing the addends of .rela.dyn: each once, in an order
+# that does not depend on the thread count (lld's is that of the scan).
+# TRIPLE: x86_64
+# SELF-LINK: -pie -z notext a.o b.o -o %o => a.o:(.rodata.str1.1): offset 0x64 is outside the section => b.o:(.rodata.str1.1): offset 0xc8 is outside the section
+# SELF-LINK: -pie -z notext a.o b.o -o %o --apply-dynamic-relocs --noinhibit-exec => a.o:(.rodata.str1.1): offset 0x64 is outside the section => b.o:(.rodata.str1.1): offset 0xc8 is outside the section
+# SELF-LINK: -shared -z notext a.o b.o -o %o => a.o:(.rodata.str1.1): offset 0x64 is outside the section => b.o:(.rodata.str1.1): offset 0xc8 is outside the section
+# SELF-LINK: -pie -z notext a.o b.o -o %o --pack-dyn-relocs=android --noinhibit-exec => a.o:(.rodata.str1.1): offset 0x64 is outside the section => b.o:(.rodata.str1.1): offset 0xc8 is outside the section
+#--- a.s
+.globl _start
+_start: ret
+.section .rodata.str1.1,"aMS",@progbits,1
+.asciz "abc"
+.section .data2,"aw"
+.dc.a .rodata.str1.1 + 100
+#--- b.s
+.section .rodata.str1.1,"aMS",@progbits,1
+.asciz "xyz"
+.section .rodata2,"a"
+.dc.a .rodata.str1.1 + 200

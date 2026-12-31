@@ -1,0 +1,20 @@
+# A discarded .eh_frame does not keep a function with an LSDA from folding.
+# TRIPLE: x86_64
+# LINK: -shared --icf=all --print-icf-sections a.o -o %o
+# LINK: -shared --icf=all --print-icf-sections a.o -o %o -T discard.lds
+#--- a.s
+.section .text.h1,"ax",@progbits
+h1: .cfi_startproc
+  .cfi_lsda 0x1b, .Llsda1
+  nop
+  ret
+  .cfi_endproc
+.section .gcc_except_table.h1,"a",@progbits
+.Llsda1: .long 1
+.section .text.h2,"ax",@progbits
+h2: .cfi_startproc
+  nop
+  ret
+  .cfi_endproc
+#--- discard.lds
+SECTIONS { .text : { *(.text .text.*) } /DISCARD/ : { *(.eh_frame) } }

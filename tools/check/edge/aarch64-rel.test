@@ -1,0 +1,240 @@
+## SHT_REL input on AArch64 (as armasm writes it): the .reloc directives have
+## no addends and the instructions hold them; obj2yaml, sed and yaml2obj change
+## the section type. lit/ is lld's aarch64-reloc-implicit-addend.test, which
+## has every type that getImplicitAddend reads.
+# PRE: for f in a far bad; do $TOOLS/obj2yaml $f.o | sed 's/\.rela/.rel/;s/SHT_RELA/SHT_REL/' > $f.yaml && $TOOLS/yaml2obj $f.yaml -o ${f}r.o || exit 1; done
+# PRE: $TOOLS/split-file $LLVM_SRC/lld/test/ELF/aarch64-reloc-implicit-addend.test lit
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=aarch64 lit/relocs.s -o lit.o && $TOOLS/llvm-mc -filetype=obj -triple=aarch64 lit/symbols.s -o syms.o
+# PRE: $TOOLS/obj2yaml lit.o | sed 's/\.rela/.rel/;s/SHT_RELA/SHT_REL/' > lit.yaml && $TOOLS/yaml2obj lit.yaml -o litr.o
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=aarch64 -crel b.s -o bc.o
+# PRE: $LD -r ar.o -o rr.o
+# LINK: litr.o syms.o -o %o --image-base=0x80000 --section-start=.data=0x100000 --section-start=.text=0x200000
+# LINK: litr.o syms.o -o %o --image-base=0x80000 --section-start=.data=0x100000 --section-start=.text=0x200000 --emit-relocs
+# LINK: litr.o syms.o -o %o --image-base=0x80000 --section-start=.data=0x100000 --section-start=.text=0x200000 --gc-sections
+# LINK: litr.o syms.o -o %o -pie
+# LINK: litr.o -o %o -r
+# LINK: ar.o -o %o
+# LINK: ar.o -o %o --no-relax
+# LINK: ar.o -o %o -pie
+# LINK: ar.o -o %o -pie -z rel
+# LINK: ar.o -o %o -shared
+# LINK: ar.o -o %o -shared -Bsymbolic
+# LINK: ar.o -o %o -shared -Bsymbolic -z pack-relative-relocs
+# LINK: ar.o -o %o --gc-sections --print-gc-sections
+# LINK: ar.o -o %o -e unused --gc-sections --print-gc-sections
+# LINK: ar.o farr.o -o %o --section-start=.far=0x10000000
+# LINK: ar.o farr.o -o %o --section-start=.far=0x10000000 -pie
+# LINK: ar.o farr.o -o %o --section-start=.far=0x10000000 --emit-relocs
+# LINK: ar.o farr.o -o %o --section-start=.far=0x8200000 --gc-sections
+# LINK: ar.o farr.o -o %o -r
+# LINK: ar.o -o %o -r
+# LINK: ar.o -o %o -r -S
+# LINK: ar.o b.o -o %o -r
+# LINK: ar.o bc.o -o %o -r
+# LINK: ar.o -o %o --emit-relocs
+# LINK: ar.o -o %o --emit-relocs -pie --gc-sections
+# LINK: rr.o -o %o
+# LINK: rr.o -o %o -pie --emit-relocs
+# LINK: ar.o b.o -o %o
+# LINK: ar.o bc.o -o %o -shared -Bsymbolic
+# LINK: ar.o badr.o -o %o
+## -r adds the section's address to the second word of an R_AARCH64_TLSDESC.
+# PRE: $TOOLS/yaml2obj td.yaml -o td.o
+# LINK: ar.o td.o -o %o -r
+# LINK: ar.o badr.o -o %o --gc-sections
+# LINK: ar.o badr.o -o %o --emit-relocs --noinhibit-exec
+# LINK: ar.o badr.o -o %o --emit-relocs --noinhibit-exec --branch-to-branch
+#--- a.s
+.globl _start, kept, data, tls, unused, ext
+.weak ext
+.text
+_start:
+  .reloc ., R_AARCH64_CALL26, kept
+  bl .+8
+  .reloc ., R_AARCH64_JUMP26, .text.local
+  b .+4
+  .reloc ., R_AARCH64_CALL26, ext
+  bl .
+  // ADRP+ADD, relaxed to ADR; the ADD holds the addend 8.
+  .reloc ., R_AARCH64_ADR_PREL_PG_HI21, data
+  adrp x0, 0
+  .reloc ., R_AARCH64_ADD_ABS_LO12_NC, data
+  add x0, x0, #8
+  .reloc ., R_AARCH64_ADR_PREL_LO21, .rodata.str1.1
+  adr x3, .+6
+  .reloc ., R_AARCH64_LD_PREL_LO19, data
+  ldr x4, .+16
+  .reloc ., R_AARCH64_CONDBR19, kept
+  b.eq .+4
+  .reloc ., R_AARCH64_TSTBR14, kept
+  tbz x0, #3, .+8
+  .reloc ., R_AARCH64_NONE, unused
+  ret
+
+.section .text.kept,"ax",@progbits
+kept:
+  .cfi_startproc
+  ret
+  .cfi_endproc
+
+.section .text.local,"ax",@progbits
+  .cfi_startproc
+  nop
+  ret
+  .cfi_endproc
+
+.section .text.unused,"ax",@progbits
+unused:
+  .cfi_startproc
+  .reloc ., R_AARCH64_ADR_PREL_LO21, .rodata.str1.1
+  adr x0, .+19
+  ret
+  .cfi_endproc
+
+.data
+data:
+  .reloc ., R_AARCH64_ABS64, kept
+  .xword 0x10
+  .reloc ., R_AARCH64_ABS64, .rodata.str1.1
+  .xword 6
+  .reloc ., R_AARCH64_ABS64, .rodata.str1.1
+  .xword 12
+  .reloc ., R_AARCH64_PREL32, .text
+  .word 2
+  .reloc ., R_AARCH64_PREL64, .text.kept
+  .xword -9
+  .reloc ., R_AARCH64_ABS64, .data
+  .xword 0x100
+  .reloc ., R_AARCH64_PREL16, data
+  .hword 0x7f
+  .hword 0
+  .reloc ., R_AARCH64_ABS64, ext
+  .xword 4
+
+.section .rodata.str1.1,"aMS",@progbits,1
+  .asciz "hello"
+  .asciz "world"
+  .asciz "unused"
+  .asciz "never referenced by a live section"
+
+.section .tdata,"awT",@progbits
+tls:
+  .xword 1, 2
+
+.section .init_array,"aw",@init_array
+  .reloc ., R_AARCH64_ABS64, .text.kept
+  .xword 0
+
+.section .debug_foo,"",@progbits
+  .reloc ., R_AARCH64_ABS64, kept
+  .xword 5
+  .reloc ., R_AARCH64_ABS64, .text.kept
+  .xword 1
+  .reloc ., R_AARCH64_ABS64, unused
+  .xword 2
+  .reloc ., R_AARCH64_ABS64, .text.unused
+  .xword 3
+  .reloc ., R_AARCH64_ABS32, .debug_str
+  .word 2
+.section .debug_str,"MS",@progbits,1
+  .asciz "dbg"
+.section .debug_ranges,"",@progbits
+  .reloc ., R_AARCH64_ABS64, .text.unused
+  .xword 7
+.section nonalloc,"",@progbits
+  .reloc ., R_AARCH64_ABS64, .text.kept
+  .xword 0x20
+  .reloc ., R_AARCH64_ABS32, .rodata.str1.1
+  .word 7
+  .reloc ., R_AARCH64_PREL32, data
+  .word 4
+
+#--- far.s
+## Branches that need range extension thunks; the second has the addend 8.
+.globl farfn
+.section .text.near,"ax",@progbits
+  .reloc ., R_AARCH64_CALL26, farfn
+  bl .
+  .reloc ., R_AARCH64_JUMP26, farfn
+  b .+8
+  .reloc ., R_AARCH64_CALL26, kept
+  bl .
+  ret
+.section .far,"ax",@progbits
+farfn:
+  nop
+  nop
+  nop
+  .reloc ., R_AARCH64_CALL26, kept
+  bl .
+  ret
+
+#--- bad.s
+## Types without an implicit addend: lld reads none for the GOT and TLS types.
+.text
+  .reloc ., R_AARCH64_ADR_GOT_PAGE, kept
+  adrp x1, 0
+  .reloc ., R_AARCH64_LD64_GOT_LO12_NC, kept
+  ldr x1, [x1]
+  .reloc ., R_AARCH64_ADR_GOT_PAGE, ext
+  adrp x2, 0
+  .reloc ., R_AARCH64_LD64_GOT_LO12_NC, ext
+  ldr x2, [x2]
+  .reloc ., R_AARCH64_TLSIE_ADR_GOTTPREL_PAGE21, tls
+  adrp x5, 0
+  .reloc ., R_AARCH64_TLSIE_LD64_GOTTPREL_LO12_NC, tls
+  ldr x5, [x5]
+  .reloc ., R_AARCH64_TLSLE_ADD_TPREL_HI12, tls
+  add x6, x6, #0, lsl #12
+  .reloc ., R_AARCH64_TLSLE_ADD_TPREL_LO12_NC, tls
+  add x6, x6, #0
+  .reloc ., R_AARCH64_COPY, kept
+  .xword 0
+  .reloc ., R_AARCH64_MOVW_SABS_G0, .text.kept2
+  movz x0, #1
+  .word 0
+.section .text.kept2,"ax",@progbits
+  ret
+.data
+  .reloc ., R_AARCH64_LDST64_ABS_LO12_NC, .text.kept2
+  .xword 0
+.section .debug_foo,"",@progbits
+  .reloc ., R_AARCH64_COPY, kept
+  .xword 0
+  .reloc ., R_AARCH64_MOVW_SABS_G0, .text.kept2
+  .xword 0
+
+#--- b.s
+## SHT_RELA, for the links that mix formats.
+.globl bfn, bdata
+.text
+bfn:
+  .cfi_startproc
+  bl kept
+  adrp x0, bdata
+  add x0, x0, :lo12:bdata
+  ret
+  .cfi_endproc
+.data
+bdata:
+  .xword kept
+  .xword .Lbstr
+.section .rodata.str1.1,"aMS",@progbits,1
+  .asciz "world"
+.Lbstr:
+  .asciz "hello"
+
+#--- td.yaml
+--- !ELF
+FileHeader: { Class: ELFCLASS64, Data: ELFDATA2LSB, Type: ET_REL, Machine: EM_AARCH64 }
+Sections:
+  - { Name: .text, Type: SHT_PROGBITS, Flags: [SHF_ALLOC, SHF_EXECINSTR], AddressAlign: 4, Content: "1f2003d5" }
+  - { Name: .data, Type: SHT_PROGBITS, Flags: [SHF_ALLOC, SHF_WRITE], AddressAlign: 8, Content: "00000000000000000400000000000000" }
+  - Name: .rel.data
+    Type: SHT_REL
+    Info: .data
+    Link: .symtab
+    Relocations:
+      - { Offset: 0, Symbol: .text, Type: R_AARCH64_TLSDESC }
+Symbols:
+  - { Name: .text, Type: STT_SECTION, Section: .text }

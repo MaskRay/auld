@@ -1,0 +1,20 @@
+## A spill location in the region that overflowed is passed over: it must not
+## stay in the list of its output section.
+# TRIPLE: x86_64
+# LINK: a.o -T later.lds --enable-non-contiguous-regions --emit-relocs -M -o %o
+
+#--- a.s
+.section .one,"a",@progbits
+.byte 1
+.section .two,"a",@progbits
+.byte 2, 2
+.section .three,"a",@progbits
+.byte 3
+
+#--- later.lds
+MEMORY { a : ORIGIN = 0, LENGTH = 2  b : ORIGIN = 8, LENGTH = 16 }
+SECTIONS {
+  .first : { *(.one) *(.two) } > a
+  .second : { *(.two) *(.three) } > a
+  .last : { *(.two .three) } > b
+}

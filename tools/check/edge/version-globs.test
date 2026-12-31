@@ -1,0 +1,43 @@
+# Version-script globs: segments that overlap or start alike, their order, and
+# scripts of 8 or more, where three bytes of a glob rule it out (many.ver).
+# TRIPLE: x86_64
+# LINK: -shared a.o -o %o --version-script=overlap.ver
+# LINK: -shared a.o -o %o --version-script=kinds.ver
+# LINK: -shared a.o -o %o --version-script=cxx.ver
+# LINK: -shared a.o -o %o --version-script=many.ver
+# LINK: -pie a.o -o %o --dynamic-list=dyn.list
+# LINK: -shared a.o -o %o --dynamic-list=dyn.list -Bsymbolic
+#--- a.s
+.globl _start, abab, xababy, bab, ba, aXb, a.b, _ZN3foo3barEv, _ZN3foo3bazEi, _ZTV3foo
+.globl an_even_longer_name_one, an_even_longer_name_two
+_start:
+abab:
+xababy:
+bab:
+ba:
+aXb:
+a.b:
+_ZN3foo3barEv:
+_ZN3foo3bazEi:
+_ZTV3foo:
+an_even_longer_name_one:
+an_even_longer_name_two:
+  ret
+#--- overlap.ver
+V1 { global: *baba*; *ab*; };
+V2 { global: *bab*; *b*; local: *a*; };
+V3 { global: *ababy*; *xab*; };
+#--- kinds.ver
+V1 { global: *a?b*; ba*; };
+V2 { global: *[.]b*; *ab; *b*a*; };
+V3 { global: *\.b*; ?ab; **ba**; local: *; };
+#--- cxx.ver
+V1 { global: *3foo*; extern "C++" { *foo::ba?*; }; };
+V2 { global: extern "C++" { *vtable*; *::baz*; }; *bab*; };
+V3 { global: *bar*; local: *ZN*; };
+#--- many.ver
+V1 { global: *baby*; ?ab?; *[a-c]X*; *\\.b; };
+V2 { global: xa*by; b*; *Xb; *foo?baz*; local: *_name_*; };
+V3 { global: *ZTV*; extern "C++" { *::ba*; }; *an_even*two; local: *; };
+#--- dyn.list
+{ *bab*; *_name_*; *a?b*; extern "C++" { *baz*; }; };

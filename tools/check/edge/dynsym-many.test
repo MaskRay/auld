@@ -1,0 +1,41 @@
+# Many dynamic symbols and relocations for the orders of .gnu.hash, .rela.dyn
+# and .relr.dyn: undefined symbols, records of one symbol and offset (dup).
+# TRIPLE: x86_64
+# LINK: -shared a.o -o %o
+# LINK: -shared a.o b.o -o %o
+# LINK: -shared a.o b.o dup.o -o %o -z combreloc
+# LINK: -shared a.o b.o -o %o -z nocombreloc --hash-style=both
+# LINK: -shared a.o b.o -o %o -z pack-relative-relocs
+# LINK: -shared a.o b.o ifunc.o -o %o
+#--- a.s
+.data
+.balign 8
+.rept 5000
+.globl f\+
+f\+:
+.quad u\+
+.quad f\+
+.quad .data+8
+.endr
+#--- b.s
+.section .data.b,"aw"
+.rept 5000
+.quad f\+
+.quad u\+
+.endr
+.quad .data
+#--- dup.s
+.section .data.dup,"aw"
+.rept 3000
+.reloc ., R_X86_64_64, f\+ + 2
+.reloc ., R_X86_64_64, f\+ + 1
+.reloc ., R_X86_64_64, f\+ + 3
+.quad 0
+.endr
+#--- ifunc.s
+.globl g
+.type g,@gnu_indirect_function
+g:
+  ret
+.data
+.quad g

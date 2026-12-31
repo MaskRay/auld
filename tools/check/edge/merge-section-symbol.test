@@ -1,0 +1,72 @@
+# Fix list 1, item 6: a named (global) STT_SECTION symbol in a mergeable
+# section. Its addend selects the piece, offset == size has the value 0, and
+# -r maps a section symbol to the last STT_SECTION symbol of the output section.
+# TRIPLE: x86_64
+# PRE: $TOOLS/yaml2obj a.yaml -o a.o
+# PRE: sed 's/Addend: 4}/Addend: 5}/' a.yaml | $TOOLS/yaml2obj -o b.o
+# LINK: c.o a.o -o %o
+# LINK: a.o c.o -o %o -O2
+# LINK: c.o a.o -o %o -O0
+# LINK: c.o a.o -o %o --gc-sections -M
+# LINK: c.o a.o -o %o -pie -z notext
+# LINK: c.o a.o -o %o -shared
+# LINK: c.o a.o -o %o -r
+# LINK: c.o a.o -o %o --emit-relocs
+# LINK: c.o a.o -o %o --emit-relocs --gc-sections -pie -z notext
+# LINK: c.o b.o -o %o
+# LINK: c.o b.o -o %o --noinhibit-exec
+# LINK: c.o b.o -o %o -r
+#--- c.s
+.section .rodata.str,"aMS",@progbits,1
+.asciz "zz"
+.asciz "abc"
+.asciz "c"
+.text
+.quad .rodata.str + 3
+.quad .rodata.str + 9
+# 70 strings: more than the piece array starts with.
+.section .rodata.many,"aMS",@progbits,1
+.irpc i,0123456
+.irpc j,0123456789
+.asciz "s\i\j"
+.endr
+.endr
+#--- a.yaml
+--- !ELF
+FileHeader: {Class: ELFCLASS64, Data: ELFDATA2LSB, Type: ET_REL, Machine: EM_X86_64}
+Sections:
+  - Name: .text
+    Type: SHT_PROGBITS
+    Flags: [SHF_ALLOC, SHF_EXECINSTR]
+    AddressAlign: 8
+    Content: "00000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  - Name: .rela.text
+    Type: SHT_RELA
+    Info: .text
+    Link: .symtab
+    Relocations:
+      - {Offset: 0, Symbol: gend, Type: R_X86_64_64}
+      - {Offset: 8, Symbol: gstart, Type: R_X86_64_64, Addend: 4}
+      - {Offset: 16, Symbol: gmid, Type: R_X86_64_64, Addend: 2}
+      - {Offset: 24, Symbol: gmid, Type: R_X86_64_64, Addend: 1}
+      - {Offset: 32, Symbol: gend, Type: R_X86_64_PC32, Addend: 0}
+  - Name: .rodata.str
+    Type: SHT_PROGBITS
+    Flags: [SHF_ALLOC, SHF_MERGE, SHF_STRINGS]
+    EntSize: 1
+    Content: "61626300"
+  - Name: .debug_x
+    Type: SHT_PROGBITS
+    Content: "00000000000000000000000000000000"
+  - Name: .rela.debug_x
+    Type: SHT_RELA
+    Info: .debug_x
+    Link: .symtab
+    Relocations:
+      - {Offset: 0, Symbol: gend, Type: R_X86_64_64}
+      - {Offset: 8, Symbol: gstart, Type: R_X86_64_64, Addend: 4}
+Symbols:
+  - {Name: gstart, Type: STT_SECTION, Section: .rodata.str, Value: 0, Binding: STB_GLOBAL}
+  - {Name: gmid, Type: STT_SECTION, Section: .rodata.str, Value: 2, Binding: STB_GLOBAL}
+  - {Name: gend, Type: STT_SECTION, Section: .rodata.str, Value: 4, Binding: STB_GLOBAL}
+  - {Name: _start, Section: .text, Binding: STB_GLOBAL}

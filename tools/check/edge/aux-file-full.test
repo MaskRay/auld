@@ -1,0 +1,15 @@
+# An auxiliary file that cannot be written ends the link with exit status 1.
+# TRIPLE: x86_64
+# LINK: a.o -o %o -Map=/dev/full
+# LINK: a.o -o %o --cref -Map=/dev/full
+# LINK: a.o -o %o --dependency-file=/dev/full
+# LINK: a.o -o %o --time-trace=/dev/full
+# LINK: a.o -o %o --why-extract=/dev/full
+# LINK: a.o -o %o --gc-sections --print-gc-sections=/dev/full
+# LINK: a.o -o %o --print-archive-stats=/dev/full
+# LINK: a.o -o %o -M > /dev/full
+#--- a.s
+.globl _start
+_start: ret
+.section .text.dead,"ax"
+  ret

@@ -1,0 +1,178 @@
+# TRIPLE: x86_64
+# PRE: python3 gen.py > rnd.s && $TOOLS/llvm-mc -filetype=obj -triple=x86_64 rnd.s -o rnd.o
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=x86_64 --compress-debug-sections=zlib a.s -o zlib.o
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=x86_64 --compress-debug-sections=zstd rnd.s -o zstd.o
+# LINK: a.o rnd.o -o %o --compress-debug-sections=zlib
+# LINK: a.o rnd.o -o %o --compress-debug-sections=zstd
+# LINK: a.o rnd.o -o %o --compress-debug-sections=zstd --compress-debug-sections=none
+# LINK: a.o rnd.o -o %o --compress-debug-sections=zlib -O2 --no-branch-to-branch -M
+# LINK: a.o rnd.o -o %o --compress-debug-sections=zstd -pie --build-id -z nosectionheader
+# LINK: a.o rnd.o -o %o --compress-debug-sections=zlib -shared --build-id=sha1
+# LINK: a.o rnd.o -o %o --compress-debug-sections=zlib -S
+# LINK: a.o rnd.o -o %o --compress-debug-sections=zstd -s
+# LINK: zlib.o zstd.o -o %o
+# LINK: zlib.o zstd.o -o %o --compress-debug-sections=zlib
+# LINK: zlib.o zstd.o -o %o --compress-debug-sections=zstd -M
+# LINK: a.o rnd.o -o %o --compress-debug-sections=zlib --compress-sections '.debug_i*=none' --compress-sections 'cident*=zstd:19' --compress-sections nb=zlib:9 --compress-sections '.debug_rnd=zlib:6'
+# LINK: a.o rnd.o -o %o --compress-sections '.debug_rnd=zstd:1' --compress-sections '.debug_info=zlib:4294967295'
+# LINK: a.o rnd.o -o %o --compress-sections '.debug_rnd=zstd:22' --compress-sections '.debug_info=zstd:4294967295'
+# LINK: a.o rnd.o -o %o --compress-sections '.debug_rnd=zstd:23' --compress-sections '.debug_info=zstd:100'
+# LINK: a.o -o %o --compress-sections '*=zlib'
+# LINK: a.o -o %o --compress-sections '*=zstd' --noinhibit-exec
+# LINK: a.o -o %o --compress-sections '*=zstd' -shared --noinhibit-exec -M
+# LINK: a.o rnd.o -o %o --compress-sections '.debug_*=zlib:10'
+# LINK: a.o rnd.o -o %o --compress-sections '.debug_*=zlib:10' --noinhibit-exec
+# LINK: a.o rnd.o -o %o --compress-sections '.debug_*=zlib:10' --error-limit=2
+# LINK: a.o -o %o --compress-sections '{cident,cident2,.symtab,.strtab,.shstrtab,.comment}=zstd:1'
+# LINK: a.o -o %o --compress-sections 'cident=zlib' --compress-sections '.debug_info=zstd'
+# LINK: a.o -o %o --compress-sections 'cident2=zlib' --compress-sections '.symtab=zstd'
+# LINK: a.o -o %o --compress-sections '.strtab=zlib'
+# LINK: tls.o -o %o -T tls.lds --compress-sections '.symtab=zlib' --noinhibit-exec
+# LINK: tls.o -o %o -T tls.lds --compress-sections '.strtab=zstd' --noinhibit-exec
+# LINK: tls.o -o %o -T tls.lds --compress-sections '.s*tab=zlib' --noinhibit-exec
+# LINK: a.o -o %o --compress-sections 'cident*=zlib' --compress-sections '.debug_info=zstd' -T order.lds
+# LINK: a.o -o %o --compress-sections 'cident*=zlib' --compress-sections '.debug_info=zstd' -T order2.lds
+# LINK: a.o -o %o --compress-debug-sections=zlib -T script.lds
+# LINK: a.o -o %o --compress-debug-sections=zstd -T script.lds --compress-sections 'cident=zlib' -M
+# LINK: a.o -o %o --compress-sections '*=zlib' -T script.lds --noinhibit-exec
+# LINK: a.o err.o -o %o --compress-debug-sections=zlib --defsym far=0x1234567890
+# LINK: a.o err.o -o %o --compress-debug-sections=zlib --defsym far=0x1234567890 --noinhibit-exec
+# LINK: a.o err.o -o %o --compress-debug-sections=zstd --defsym far=0x1234567890 --noinhibit-exec --compress-sections '.debug_oor*=none'
+# LINK: a.o undef.o -o %o --compress-debug-sections=zlib
+# LINK: a.o undef.o -o %o --compress-debug-sections=zlib --noinhibit-exec
+# LINK: a.o undef.o -o %o --compress-debug-sections=zstd -T script.lds
+# LINK: a.o rnd.o -o %o --compress-debug-sections=zlib --oformat binary
+# LINK: a.o -o %o --compress-sections '*=zstd' --oformat binary
+# LINK: a.o -o %o --compress-sections=.debug_info
+# LINK: a.o -o %o --compress-sections=.debug_info=
+# LINK: a.o -o %o --compress-sections=.debug_info=zlib:
+# LINK: a.o -o %o --compress-sections=.debug_info=zlib:-1
+# LINK: a.o -o %o --compress-sections=.debug_info=lzma --compress-debug-sections=bz
+# LINK: a.o -o %o --compress-sections='[=zlib'
+# LINK: a.o rnd.o -o %o -r --compress-debug-sections=zlib
+# LINK: a.o rnd.o -o %o -r --compress-debug-sections=zstd --compress-sections '.rela*=zlib'
+# LINK: a.o rnd.o -o %o --emit-relocs --compress-debug-sections=zstd
+# LINK: a.o rnd.o -o %o --emit-relocs --compress-sections '.rela.debug_*=zstd' --compress-sections '.debug_rnd=zlib' -M
+# LINK: zlib.o zstd.o -o %o -r
+# LINK: zlib.o zstd.o -o %o -r --compress-debug-sections=zstd
+# LINK: zlib.o zstd.o -o %o --emit-relocs --compress-debug-sections=zlib
+# LINK: a.o err.o -o %o --emit-relocs --compress-debug-sections=zlib --defsym far=0x1234567890 --noinhibit-exec
+# LINK: a.o err.o -o %o -r --compress-debug-sections=zlib --defsym far=0x1234567890
+# LINK: a.o -o %o -r --compress-sections '*=zstd'
+# LINK: a.o -o %o -r --compress-sections '*=zstd' --noinhibit-exec
+# LINK: a.o -o %o --emit-relocs --compress-sections '{.symtab,.strtab,.rela.debug_info}=zlib'
+# LINK: a.o -o %o --emit-relocs --compress-sections '.rela.debug_info=zlib' --compress-sections '.debug_info=zstd' -T script.lds
+# LINK: a.o -o %o -r --oformat binary
+#--- gen.py
+# About 3.3 MiB of mildly compressible bytes with relocations: four shards.
+x = 1
+print('.section .debug_rnd,"",@progbits')
+for i in range(210000):
+    x = (x * 6364136223846793005 + 1442695040888963407) & (2**64 - 1)
+    print(f".quad {x >> 40 & 0xffff0f}\n.quad _start+{x >> 60}")
+print(".byte 1")
+#--- a.s
+.globl _start
+_start:
+  lea __stop_cident(%rip), %rax
+  lea __start_cident(%rip), %rax
+  lea __stop_cident2(%rip), %rax
+  ret
+.data
+d: .quad __stop_cident
+
+# 1.4 MiB with relocations: two shards.
+.section .debug_info,"",@progbits
+.rept 50000
+.quad _start+1
+.long d
+.byte 1,2,3,4,5,6,7,8,9
+.quad 0x1122334455667788
+.endr
+.quad __stop_cident
+.quad __stop_cident2
+
+# Does not shrink.
+.section .debug_tiny,"",@progbits
+.p2align 3
+.long 1
+
+.section .debug_empty,"",@progbits
+.p2align 4
+
+.section .debug_str,"MS",@progbits,1
+.asciz "hello world string"
+.asciz "world string"
+.asciz "another string"
+.asciz "hello world string hello world string hello world string"
+
+.section cident,"",@progbits
+.rept 100
+.quad _start
+.endr
+.quad __stop_cident2
+
+.section cident2,"",@progbits
+.p2align 5
+.rept 100
+.quad d
+.endr
+.quad __stop_cident
+
+.section nb,"",@nobits
+.space 5000
+
+.section .debug_alloc,"a",@progbits
+.rept 100
+.quad 7
+.endr
+#--- tls.s
+# A TLS symbol without a PT_TLS: writing .symtab warns.
+.globl _start
+_start: mov tls2@gottpoff(%rip), %rax
+.section .tdata,"awT",@progbits
+tls1: .long 5
+.section .tbss,"awT",@nobits
+tls2: .space 8
+#--- tls.lds
+PHDRS { text PT_LOAD; }
+SECTIONS { .text : { *(.text) } :text  .tdata : { *(.tdata) } .tbss : { *(.tbss) } }
+#--- err.s
+.section .debug_oor,"",@progbits
+.long far
+.section .debug_oor2,"",@progbits
+.rept 100
+.long far
+.long 0
+.endr
+#--- undef.s
+.text
+  call missing
+.section .debug_info,"",@progbits
+.quad missing
+.quad missing2
+#--- order.lds
+SECTIONS {
+  .text : { *(.text) }
+  .data : { *(.data) }
+  cident2 0 : { *(cident2) }
+  .debug_info 0 : { *(.debug_info) }
+  cident 0 : { *(cident) }
+}
+#--- order2.lds
+SECTIONS {
+  .text : { *(.text) }
+  .data : { *(.data) }
+  .debug_info 0 : { *(.debug_info) }
+  cident 0 : { *(cident) }
+  cident2 0 : { *(cident2) }
+}
+#--- script.lds
+SECTIONS {
+  .text : { *(.text) }
+  .data : { *(.data) }
+  .debug_info 0 : { BYTE(0x11) *(.debug_info) LONG(0x22334455) dbg_end = .; . = ALIGN(64); *(.debug_tiny) QUAD(_start) } =0xaabbccdd
+  cident 0 : { *(cident) . += 100; *(.debug_str) cend = .; }
+  cident2 0 : { *(cident2) }
+  .debug_script 0 : { QUAD(dbg_end) QUAD(cend) QUAD(SIZEOF(cident)) . += 1000; }
+}

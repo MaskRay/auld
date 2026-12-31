@@ -1,0 +1,88 @@
+# Fix list 1, item 14: R_X86_64_SIZE* against a symbol whose section
+# --gc-sections dropped, or whose DSO is not needed: lld's demoted symbol
+# still has its size.
+# TRIPLE: x86_64
+# PRE: $LD -shared so.o -o so.so
+# PRE: $TOOLS/llvm-objcopy --localize-symbol=gdata --localize-symbol=gcom b.o bl.o
+# PRE: $TOOLS/llvm-ar rc lz.a lzdef.o
+# LINK: b.o so.so -o %o
+# LINK: b.o so.so -o %o --gc-sections
+# LINK: b.o so.so -o %o --gc-sections -pie
+# LINK: b.o so.so -o %o --gc-sections --emit-relocs
+# LINK: b.o so.so -o %o --gc-sections --as-needed
+# LINK: b.o so.so -o %o --as-needed
+# LINK: b.o so.so -o %o --gc-sections -z dead-reloc-in-nonalloc=nonalloc=0xaa
+# LINK: b.o so.so -o %o -shared --gc-sections
+# LINK: b.o so.so -o %o --gc-sections --icf=all
+# LINK: bl.o so.so -o %o
+# LINK: bl.o so.so -o %o --gc-sections
+# LINK: bl.o so.so -o %o --gc-sections -pie --icf=all
+# LINK: bl.o so.so -o %o -T disc.lds
+# LINK: bl.o so.so -o %o -T disc.lds --noinhibit-exec
+# LINK: b.o so.so -o %o -T disc.lds --noinhibit-exec
+# LINK: ifunc.o -o %o
+# LINK: ifunc.o -o %o -pie
+# LINK: lz.o lz.a -o %o
+# LINK: lz.o --start-lib lzdef.o --end-lib -o %o --gc-sections
+#--- b.s
+.globl _start
+_start: ret
+.section .data.g,"aw"
+.globl gdata
+.type gdata, @object
+gdata:
+  .quad 1, 2
+  .size gdata, 16
+.section .text.c,"axG",@progbits,grp,comdat
+.globl gcom
+.type gcom, @function
+gcom: ret; ret; ret
+  .size gcom, 3
+.weak wundef
+.section nonalloc,"",@progbits
+  .quad gdata@SIZE + 2
+  .quad gcom@SIZE + 0x200
+  .quad wundef@SIZE + 0x300
+  .quad shr@SIZE + 0x400
+  .long gdata@SIZE + 4
+.section .debug_x,"",@progbits
+  .quad gdata@SIZE + 6
+.data
+  .quad gdata@SIZE + 7
+#--- so.s
+.globl shr
+.type shr, @object
+.data
+shr: .quad 1, 2, 3, 4
+.size shr, 32
+#--- disc.lds
+SECTIONS { /DISCARD/ : { *(.data.g) *(.text.c) } }
+#--- ifunc.s
+## The size of an ifunc is 0 once a direct reference makes it its .iplt entry.
+.globl _start
+_start:
+  movabs $direct@size, %rax
+  call called
+.type direct,@gnu_indirect_function
+direct: ret
+.size direct, 1
+.type called,@gnu_indirect_function
+called: ret; ret
+.size called, 2
+.section nonalloc,"",@progbits
+  .quad direct@SIZE + 0x100
+  .quad called@SIZE + 0x200
+#--- lz.s
+## A lazy symbol that stays undefined has no size.
+.globl _start
+_start: ret
+.weak lz
+.section nonalloc,"",@progbits
+  .quad lz@SIZE + 0x100
+  .quad lz
+#--- lzdef.s
+.globl lz
+.type lz,@object
+.data
+lz: .quad 1,2,3
+.size lz, 24

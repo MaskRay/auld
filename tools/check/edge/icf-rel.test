@@ -1,0 +1,102 @@
+# Fix list 1, item 18: --icf with SHT_REL and SHT_CREL relocation sections.
+# lld's ICF takes the addend of an Elf_Rel as 0 (the implicit one is in the
+# bytes it compares), so br.o's f4 folds into f1 although its string differs;
+# sections with relocations of two formats are never equal.
+# TRIPLE: x86_64
+# PRE: for f in a b; do $TOOLS/obj2yaml $f.o | sed 's/\.rela/.rel/;s/SHT_RELA/SHT_REL/' > $f.yaml && $TOOLS/yaml2obj $f.yaml -o ${f}r.o && $TOOLS/llvm-mc -filetype=obj -triple=x86_64 -crel $f.s -o ${f}c.o || exit 1; done
+# LINK: a.o b.o -o %o --icf=all --print-icf-sections
+# LINK: ar.o br.o -o %o --icf=all --print-icf-sections
+# LINK: ac.o bc.o -o %o --icf=all --print-icf-sections
+# LINK: ar.o b.o -o %o --icf=all --print-icf-sections
+# LINK: ac.o br.o -o %o --icf=all --print-icf-sections
+# LINK: a.o bc.o -o %o --icf=all --print-icf-sections
+# LINK: ar.o br.o -o %o --icf=safe --print-icf-sections
+# LINK: ar.o br.o -o %o --icf=all --gc-sections -M
+# LINK: ar.o br.o -o %o --icf=all --emit-relocs
+# LINK: ac.o bc.o -o %o --icf=all --emit-relocs -pie
+# LINK: ar.o br.o -o %o --icf=all -shared -Bsymbolic
+# LINK: ac.o bc.o -o %o --icf=all -O2 --print-icf-sections
+#--- a.s
+.globl _start, f1, f2, f3, f4, g1, h1, h2
+.section .rodata.str1.1,"aMS",@progbits,1
+.asciz "aaa"
+.asciz "bbb"
+.asciz "aaa"
+.section .text.f1,"ax",@progbits
+f1: .byte 0xb8
+  .reloc ., R_X86_64_32, .rodata.str1.1
+  .long 4
+  ret
+.section .text.f2,"ax",@progbits
+f2: .byte 0xb8
+  .reloc ., R_X86_64_32, .rodata.str1.1
+  .long 4
+  ret
+## Other bytes at the place, the same string: never equal.
+.section .text.f3,"ax",@progbits
+f3: .byte 0xb8
+  .reloc ., R_X86_64_32, .rodata.str1.1
+  .long 8
+  ret
+## A call of a candidate.
+.section .text.h1,"ax",@progbits
+h1: .byte 0xe8
+  .reloc ., R_X86_64_PLT32, f1
+  .long -4
+  ret
+.section .text.h2,"ax",@progbits
+h2: .byte 0xe8
+  .reloc ., R_X86_64_PLT32, f2
+  .long -4
+  ret
+## An absolute symbol and a section symbol with an implicit addend.
+.section .text.g1,"ax",@progbits
+g1: .byte 0xb8
+  .reloc ., R_X86_64_32, abs1
+  .long 3
+  .byte 0xe8
+  .reloc ., R_X86_64_PC32, .text.f1
+  .long -3
+  ret
+.text
+_start:
+  .byte 0xe8
+  .reloc ., R_X86_64_PLT32, h1
+  .long -4
+  .byte 0xe8
+  .reloc ., R_X86_64_PLT32, h2
+  .long -4
+  .byte 0xe8
+  .reloc ., R_X86_64_PLT32, g1
+  .long -4
+  .byte 0xe8
+  .reloc ., R_X86_64_PLT32, g2
+  .long -4
+  .byte 0xe8
+  .reloc ., R_X86_64_PLT32, f3
+  .long -4
+  .byte 0xe8
+  .reloc ., R_X86_64_PLT32, f4
+  .long -4
+abs1 = 0x1000
+#--- b.s
+.globl f4, g2
+## The string at offset 0 is a.o's, the one at offset 4 is not: with SHT_REL
+## lld compares offset 0 and folds f4 into f1.
+.section .rodata.str1.1,"aMS",@progbits,1
+.asciz "aaa"
+.asciz "ccc"
+.section .text.f4,"ax",@progbits
+f4: .byte 0xb8
+  .reloc ., R_X86_64_32, .rodata.str1.1
+  .long 4
+  ret
+.section .text.g2,"ax",@progbits
+g2: .byte 0xb8
+  .reloc ., R_X86_64_32, abs2
+  .long 3
+  .byte 0xe8
+  .reloc ., R_X86_64_PC32, .text.f4
+  .long -3
+  ret
+abs2 = 0x1000

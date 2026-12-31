@@ -1,0 +1,60 @@
+## /DISCARD/ takes the sections that depend on a discarded one (SHF_LINK_ORDER)
+## along when lld processes it: an ONLY_IF_RO or ONLY_IF_RW description after
+## it does not see them, one before it does.
+# TRIPLE: x86_64
+# LINK: a.o -T ro-after.lds -o %o
+# LINK: a.o -T rw-after.lds -o %o
+# LINK: a.o -T ro-before.lds -o %o
+# LINK: a.o -T rw-before.lds -o %o
+# LINK: a.o -T two.lds -o %o
+# LINK: a.o -T chain.lds -o %o
+# LINK: a.o b.o -T ro-after.lds -o %o
+# LINK: a.o -T ro-after.lds -o %o --enable-non-contiguous-regions
+# LINK: a.o -T ro-after.lds -o %o -r
+
+#--- a.s
+.globl _start
+_start: ret
+.section .t,"ax"
+t: ret
+.section .x,"awo",@progbits,.t
+.quad 1
+.section .ro,"a"
+.quad 2
+.section .y,"ao",@progbits,.t
+.quad 3
+.section .z,"awo",@progbits,.x
+.quad 4
+.section .u,"ax"
+u: ret
+.section .w,"awo",@progbits,.u
+.quad 5
+
+#--- b.s
+.section .x,"aw"
+.quad 6
+
+#--- ro-after.lds
+SECTIONS { /DISCARD/ : { *(.t) } .foo : ONLY_IF_RO { *(.x) *(.ro) } .text : { *(.text) } }
+
+#--- rw-after.lds
+SECTIONS { /DISCARD/ : { *(.t) } .foo : ONLY_IF_RW { *(.x) *(.ro) } .text : { *(.text) } }
+
+#--- ro-before.lds
+SECTIONS { .foo : ONLY_IF_RO { *(.x) *(.ro) } /DISCARD/ : { *(.t) } .text : { *(.text) } }
+
+#--- rw-before.lds
+SECTIONS { .foo : ONLY_IF_RW { *(.x) *(.ro) } .bar : ONLY_IF_RW { *(.z) *(.ro) } /DISCARD/ : { *(.t) } .text : { *(.text) } }
+
+#--- two.lds
+SECTIONS {
+  /DISCARD/ : { *(.t) }
+  .foo : ONLY_IF_RO { *(.x) *(.ro) }
+  .bar : ONLY_IF_RW { *(.w) *(.z) }
+  /DISCARD/ : { *(.u) }
+  .baz : ONLY_IF_RO { *(.w) *(.y) }
+  .text : { *(.text) }
+}
+
+#--- chain.lds
+SECTIONS { /DISCARD/ : { *(.t) } .foo : ONLY_IF_RO { *(.z) *(.ro) } .bar : ONLY_IF_RW { *(.z) *(.w) } .text : { *(.text) } }

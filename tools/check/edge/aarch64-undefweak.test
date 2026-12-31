@@ -1,0 +1,45 @@
+# LINK: a.o -o %o
+# LINK: a.o -o %o -pie
+# LINK: a.o -o %o -shared
+# LINK: a.o -o %o -static --no-relax
+# LINK: a.o -o %o -static --strip-all
+# LINK: a.o -o %o --strip-all -pie
+# PRE: $LD -shared so.o -o so.so
+# LINK: a.o so.so -o %o
+# LINK: a.o so.so -o %o -pie
+# LINK: a.o so.so -o %o -z nodynamic-undefined-weak
+#--- a.s
+.weak undef
+.hidden hid
+.weak hid
+.globl _start
+_start:
+  bl undef
+  b undef
+  b.eq undef
+  cbz x0, undef
+  tbz x0, #1, undef
+  adr x0, undef
+  ldr x1, undef
+  adrp x0, undef
+  add x0, x0, :lo12:undef
+  adrp x0, undef+0x12345
+  bl hid
+  b hid+8
+  adr x0, hid
+  ldr x1, hid
+  adrp x0, hid
+  add x0, x0, :lo12:hid
+  adrp x2, :got:undef
+  ldr x2, [x2, :got_lo12:undef]
+  movz x0, #:abs_g0:undef
+.data
+  .word %pltpcrel(undef)
+  .word undef - .
+  .xword undef - . + 3
+  .hword undef - .
+  .word %pltpcrel(hid + 2)
+  .xword hid - .
+#--- so.s
+.globl foo
+foo: ret

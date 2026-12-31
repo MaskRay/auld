@@ -1,0 +1,94 @@
+## Relocation tables that are not sorted by offset: the relaxations pair a
+## record with the next one, thunks are created in table order. lld sorts its
+## records under --branch-to-branch (on at -O2); auld does not (niche option).
+# PRE: $LD -shared so.o -o so.so -soname so.so
+# LINK: relax.o -o %o --branch-to-branch --no-relax
+# LINK: relax.o -o %o --no-branch-to-branch
+# LINK: relax.o -o %o -r
+## Two thunks, the second in the table first.
+# LINK: far.o -o %o --no-branch-to-branch -Ttext=0x210000 --section-start=.far=0x20000000 --section-start=.far2=0x30000000
+## Dynamic relocations, R_AARCH64_AUTH_RELATIVE and .relr.auth.dyn entries.
+# LINK: dyn.o so.so -o %o --branch-to-branch -pie
+# LINK: dyn.o so.so -o %o --branch-to-branch -pie -z pack-relative-relocs
+# LINK: dyn.o so.so -o %o --branch-to-branch -pie --pack-dyn-relocs=android
+# LINK: dyn.o so.so -o %o --branch-to-branch -shared --apply-dynamic-relocs
+# LINK: dyn.o so.so -o %o --no-branch-to-branch -pie -z pack-relative-relocs
+## Two range errors.
+# LINK: errs.o -o %o
+
+#--- so.s
+.globl ext
+ext: ret
+
+#--- relax.s
+.globl _start
+_start:
+  adrp x0, 0
+  ldr x0, [x0]
+  adrp x1, 0
+  add x1, x1, 0
+  ret
+.reloc _start+4, R_AARCH64_LD64_GOT_LO12_NC, foo
+.reloc _start+0, R_AARCH64_ADR_GOT_PAGE, foo
+.reloc _start+12, R_AARCH64_ADD_ABS_LO12_NC, bar
+.reloc _start+8, R_AARCH64_ADR_PREL_PG_HI21, bar
+.data
+.hidden foo
+foo: .quad 0
+bar: .quad 0
+
+#--- far.s
+.globl _start, far1, far2
+_start:
+  bl 0
+  bl 0
+  b 0
+  ret
+.reloc _start+8, R_AARCH64_JUMP26, far2
+.reloc _start+4, R_AARCH64_CALL26, far2
+.reloc _start+0, R_AARCH64_CALL26, far1
+.section .far,"ax"
+far1: ret
+.section .far2,"ax"
+far2: ret
+
+#--- dyn.s
+.globl _start, g1
+_start: ret
+.data
+.p2align 3
+g1: .quad 0
+y:
+.rept 48
+  .quad 0
+.endr
+z:
+.rept 6
+  .quad 0
+.endr
+.reloc y+80, R_AARCH64_ABS64, ext+1
+.reloc y+160, R_AARCH64_ABS64, g1+1
+.irp i,47,46,45,44,43,42,41,40,39,38,37,36,35,34,33,32,31,30,29,28,27,26,25,24,23,22,21,20,19,18,17,16,15,14,13,12,11,10,9,8,7,6,5,4,3,2,1,0
+  .reloc y+8*\i, R_AARCH64_ABS64, ext
+  .reloc y+8*\i, R_AARCH64_ABS64, g1
+.endr
+.reloc y+80, R_AARCH64_ABS64, ext+2
+.reloc y+160, R_AARCH64_ABS64, g1+2
+.reloc z+40, R_AARCH64_AUTH_ABS64, g1
+.reloc z+33, R_AARCH64_AUTH_ABS64, _start
+.reloc z+16, R_AARCH64_AUTH_ABS64, ext
+.reloc z+8, R_AARCH64_AUTH_ABS64, g1+8
+.reloc z+1, R_AARCH64_AUTH_ABS64, g1+16
+.reloc z+0, R_AARCH64_AUTH_ABS64, _start
+
+#--- errs.s
+.globl _start
+_start: ret
+.section .data.x,"aw"
+x: .quad 0
+   .quad 0
+.reloc x+8, R_AARCH64_ABS32, abs1
+.reloc x+0, R_AARCH64_ABS32, abs2
+.reloc x+4, R_AARCH64_ABS16, abs1
+abs1 = 0x333333333
+abs2 = 0x1111111122222222

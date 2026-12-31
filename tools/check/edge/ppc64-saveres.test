@@ -1,0 +1,119 @@
+## PowerPC64 linker-made code: the _savegpr0_*/_restgpr0_* &c. sequences
+## (placement before the files' sections and COMMON, symbol table order, a
+## definition in the input, an archive or a DSO, --gc-sections, -r, scripts)
+## and the split-stack prologue adjustment with relaxed TLS calls.
+# TRIPLE: powerpc64le-linux-gnu
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=powerpc64-linux-gnu sr.s -o sr.be.o
+# PRE: $TOOLS/llvm-ar rc def.a def.o && $LD -shared def.o -o def.so -soname def.so
+# LINK: sr.o -o %o
+# LINK: sr.be.o -o %o -shared
+# LINK: sr.o -o %o -r
+# LINK: sr.o def.a -o %o -T common.lds
+# LINK: sr.o def.so -o %o -pie --symbol-ordering-file=order.txt
+# LINK: sr.o -o %o -T orphan.lds --orphan-handling=warn
+# LINK: gc.o -o %o --gc-sections --print-gc-sections --why-live=_restgpr1_*
+# LINK: ss.o nss.o -o %o --defsym __morestack=0x10010000
+# LINK: ss.o nss.o -o %o --defsym __morestack=0x10010000 --emit-relocs --branch-to-branch
+# LINK: ss.o nss.o -o %o --defsym __morestack=0x10010000 -shared --emit-relocs --branch-to-branch
+
+#--- common.lds
+SECTIONS { .text : { *(.text COMMON) } }
+
+#--- orphan.lds
+SECTIONS { .data : { *(.data) } }
+
+#--- order.txt
+_start
+_savegpr0_20
+local
+
+#--- sr.s
+.abiversion 2
+.globl _start, _savegpr1_14
+.text
+_start:
+  bl _savegpr0_20
+  bl _restgpr0_15
+  bl _restgpr0_14
+  bl _restgpr1_31
+  bl _savegpr1_15
+  bl _savegpr1_14
+local:
+  blr
+_savegpr1_14:
+  blr
+.section .text.hid,"ax",@progbits
+.globl hid
+.hidden hid
+hid:
+  blr
+.data
+.quad cv
+.comm cv, 8, 8
+
+#--- def.s
+.globl _savegpr0_20, _restgpr0_14, other
+_savegpr0_20:
+_restgpr0_14:
+other:
+  blr
+
+## A reference from a dead section makes a dead section.
+#--- gc.s
+.globl _start
+.text
+_start:
+  bl _restgpr1_20
+.section .text.dead,"ax",@progbits
+  bl _savegpr0_31
+
+## A relaxed GD call to a function without -fsplit-stack is no call; the IE
+## R_PPC64_TLS is no relocation when -shared.
+#--- ss.s
+.abiversion 2
+.text
+.globl caller
+.p2align 2
+.type caller, @function
+caller:
+.Lg:
+  addis 2, 12, .TOC.-.Lg@ha
+  addi 2, 2, .TOC.-.Lg@l
+  .localentry caller, .-caller
+  ld 0, -0x7040(13)
+  addi 12, 1, -32
+  nop
+  cmpld 7, 12, 0
+  blt- 7, .Lmore
+  addis 3, 2, x@got@tlsgd@ha
+  addi 3, 3, x@got@tlsgd@l
+  bl __tls_get_addr(x@tlsgd)
+  nop
+  addis 4, 2, y@got@tprel@ha
+  ld 4, y@got@tprel@l(4)
+  add 4, 4, y@tls
+  blr
+.Lmore:
+  mflr 0
+  std 0, 16(1)
+  bl __morestack
+  nop
+  ld 0, 16(1)
+  mtlr 0
+  blr
+  .size caller, .-caller
+.section .tbss,"awT",@nobits
+.globl x, y
+.hidden x, y
+x: .quad 0
+y: .quad 0
+.section .note.GNU-split-stack,"",@progbits
+
+#--- nss.s
+.abiversion 2
+.text
+.globl __tls_get_addr
+.hidden __tls_get_addr
+.type __tls_get_addr, @function
+__tls_get_addr:
+  blr

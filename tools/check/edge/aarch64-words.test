@@ -1,0 +1,73 @@
+## Words the linker writes or reads in section contents, which follow the
+## output's byte order under edge.py --be: version needs, Rel and Rela, the
+## GOT, .eh_frame and its header, data commands, notes, compression headers,
+## a group's flag word, and the AArch64 data relocations.
+# PRE: printf 'V1 { foo; };\nV2 { bar; dat; } V1;\n' > v.txt && $LD -shared lib.o --version-script=v.txt -soname lib.so -o lib.so
+# PRE: printf 'SECTIONS { .data : { *(.data) BYTE(1) SHORT(0x203) LONG(0x4050607) QUAD(0x8090a0b0c0d0e0f) } }' > data.lds
+# PRE: $LD -r main.o --compress-debug-sections=zlib -o mainz.o
+# LINK: main.o lib.so -o %o
+# LINK: main.o lib.so -o %o -pie -z rel
+# LINK: main.o lib.so -o %o -pie --apply-dynamic-relocs -z pack-relative-relocs
+# LINK: main.o lib.so -o %o -shared -z rel --apply-dynamic-relocs
+# LINK: main.o lib.so -o %o -T data.lds
+# LINK: main.o lib.so -o %o --package-metadata=pkg --build-id
+# LINK: main.o lib.so -o %o --compress-debug-sections=zlib
+# LINK: mainz.o lib.so -o %o
+# LINK: main.o -o %o -r
+# LINK: main.o lib.so -o %o --emit-relocs
+
+#--- lib.s
+.globl foo, bar
+.type foo,@function
+.type bar,@function
+foo: ret
+bar: ret
+.data
+.globl dat
+.type dat,@object
+.size dat, 8
+dat: .quad 42
+
+#--- main.s
+.globl _start
+.type _start,@function
+_start:
+  .cfi_startproc
+  bl foo
+  bl bar
+  adrp x0, :got:dat
+  ldr x0, [x0, :got_lo12:dat]
+  adrp x1, :got:loc
+  ldr x1, [x1, :got_lo12:loc]
+  adrp x2, :gottprel:tv
+  ldr x2, [x2, :gottprel_lo12:tv]
+  adrp x0, :tlsdesc:tv
+  ldr x1, [x0, :tlsdesc_lo12:tv]
+  add x0, x0, :tlsdesc_lo12:tv
+  .tlsdesccall tv
+  blr x1
+  ret
+  .cfi_endproc
+
+.section .text.g,"axG",@progbits,grp,comdat
+.globl grp
+grp: ret
+
+.data
+loc:
+.quad foo
+.quad dat + 3
+.quad loc
+.word loc - .
+.hword 7
+.hword loc - .
+.xword loc - .
+
+.section .tdata,"awT",@progbits
+.globl tv
+tv: .quad 5
+
+.section .debug_x,"",@progbits
+.quad loc
+.word 0x01020304
+.space 64

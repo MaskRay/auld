@@ -1,0 +1,78 @@
+## ARM TLS: GD, LD, IE and LE (lld does not relax them) against local,
+## global, hidden, preemptible and undefined weak symbols, in executables,
+## PIEs, shared objects and static links, little- and big-endian; LE in a
+## shared object is an error; TLS_LDO32 in debug sections.
+# TRIPLE: armv7a-linux-gnueabi
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=armv7aeb-linux-gnueabi a.s -o a.be.o
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=armv7aeb-linux-gnueabi so.s -o so.be.o
+# PRE: $LD -shared so.o -o so.so -soname so.so
+# PRE: $LD -shared so.be.o -o so.be.so -soname so.be.so
+# LINK: a.o so.so -o %o
+# LINK: a.o so.so -o %o -pie
+# LINK: a.o so.so -o %o -shared
+# LINK: a.o so.so -o %o -shared -z rela --emit-relocs
+# LINK: a.o so.o -o %o -static
+# LINK: a.o so.o -o %o -static -pie --gc-sections
+# LINK: a.o so.o -o %o -r
+# LINK: a.be.o so.be.so -o %o -pie
+# LINK: a.be.o so.be.o -o %o -static
+# LINK: le.o -o %o
+# LINK: le.o -o %o -pie
+# LINK: le.o -o %o -shared
+# LINK: le.o -o %o -shared --noinhibit-exec
+
+#--- so.s
+.globl ext
+.section .tbss,"awT",%nobits
+.p2align 2
+ext: .space 4
+
+#--- a.s
+.syntax unified
+.eabi_attribute 6, 10
+.globl _start, gv, hv
+.hidden hv
+.weak uw
+.text
+.type _start,%function
+_start:
+  bx lr
+.L0:
+  .word ext(TLSGD) + (. - .L0 - 8)
+  .word gv(TLSGD) + (. - .L0 - 8)
+  .word lv(TLSGD) + (. - .L0 - 8)
+  .word hv(TLSGD) + (. - .L0 - 8)
+  .word uw(TLSGD) + (. - .L0 - 8)
+  .word lv(TLSLDM) + (. - .L0 - 8)
+  .word lv(TLSLDO)
+  .word hv(TLSLDO)
+  .word ext(gottpoff) + (. - .L0 - 8)
+  .word gv(gottpoff) + (. - .L0 - 8)
+  .word lv(gottpoff) + (. - .L0 - 8)
+  .word uw(gottpoff) + (. - .L0 - 8)
+.section .tdata,"awT",%progbits
+.p2align 3
+lv: .word 1
+gv: .word 2
+.section .tbss,"awT",%nobits
+.p2align 4
+hv: .space 8
+.section .debug_info,"",%progbits
+  .word lv(TLSLDO)
+  .word gv(TLSLDO)
+  .word ext
+
+#--- le.s
+.syntax unified
+.globl _start
+_start:
+  bx lr
+  .word lv(TPOFF)
+  .word lv(TPOFF) + 4
+  .word gv(TPOFF)
+.section .tdata,"awT",%progbits
+.p2align 4
+  .word 0
+lv: .word 1
+.globl gv
+gv: .word 2

@@ -1,0 +1,91 @@
+{
+ "benchmarks": [
+  "clang-release",
+  "godot-debug"
+ ],
+ "counts": {
+  "lit": {
+   "DIFFERENT": 15,
+   "identical": 46,
+   "prefix": 975
+  },
+  "matrix/clang-release": {
+   "DIFFERENT": 10,
+   "identical": 30,
+   "prefix": 66
+  },
+  "matrix/godot-debug": {
+   "DIFFERENT": 12,
+   "identical": 6,
+   "prefix": 40
+  },
+  "repro": {
+   "DIFFERENT": 0,
+   "identical": 0,
+   "prefix": 2
+  },
+  "symvector": {
+   "DIFFERENT": 0,
+   "identical": 2,
+   "prefix": 0
+  },
+  "symvector-lit": {
+   "DIFFERENT": 0,
+   "identical": 566,
+   "prefix": 0
+  },
+  "threads": {
+   "DIFFERENT": 0,
+   "identical": 1,
+   "prefix": 0
+  }
+ },
+ "dirty": false,
+ "expected_fail": [],
+ "failed_parts": [],
+ "frozen_from": 3,
+ "head": "79d8485eca4acc5fd74c1e6b72e83647a0047510",
+ "items": {
+  "repro/comdat-growth": [
+   "DIFFERENT",
+   "30 DIFFERENT (3 timeouts) of 30 runs"
+  ],
+  "repro/dup-group": [
+   "DIFFERENT",
+   "30 DIFFERENT (0 timeouts) of 30 runs"
+  ],
+  "symvector/clang-release": [
+   "identical",
+   "symVector=150397 globals=63380 missing=0 inversions=0"
+  ],
+  "symvector/godot-debug": [
+   "identical",
+   "symVector=514220 globals=493638 missing=0 inversions=0"
+  ],
+  "threads/clang-release": [
+   "identical",
+   "12 runs, 1 distinct outputs"
+  ]
+ },
+ "oracle": "/tmp/out/custom1/bin/ld.lld",
+ "parts": [
+  "matrix",
+  "threads",
+  "symvector",
+  "lit",
+  "repro"
+ ],
+ "seconds": {
+  "lit": 5.2,
+  "matrix/clang-release": 14.5,
+  "matrix/godot-debug": 164.3,
+  "repro": 15.8,
+  "symdump build": 2.3,
+  "symvector/clang-release": 0.3,
+  "symvector/godot-debug": 1.3,
+  "threads": 2.3,
+  "total": 206.0
+ },
+ "auld": "/data/code/auld/build/release/auld",
+ "auld_sha256": "f453776e3db680b257deac060d1d53950de41775bac9519e77249ef134972285"
+}

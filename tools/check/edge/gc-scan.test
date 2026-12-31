@@ -1,0 +1,76 @@
+# --gc-sections decides while marking which sections the relocation scan can
+# skip: names that a DSO defines and the linker redefines after the marking
+# (__start_foo, _DYNAMIC), an ifunc, a TLS symbol, weak and absolute symbols,
+# an unrelaxable GOT load, and a call to a function that only a dead section
+# makes.
+# TRIPLE: x86_64
+# PRE: $LD -shared b.o -soname=b.so -o b.so && $TOOLS/llvm-mc -filetype=obj -triple=x86_64 --crel a.s -o crel.o
+# LINK: a.o b.so -o %o --gc-sections
+# LINK: a.o b.so -o %o --gc-sections -pie
+# LINK: a.o b.so -o %o --gc-sections -u dead -u abs --as-needed
+# LINK: a.o b.so -o %o --gc-sections -u dead -pie -z pack-relative-relocs
+# LINK: a.o b.so -o %o --gc-sections --icf=all --export-dynamic
+# LINK: a.o b.so -o %o --gc-sections -shared
+# LINK: a.o b.so -o %o --gc-sections --no-relax -z now
+# LINK: crel.o b.so -o %o --gc-sections -u dead -pie
+# LINK: a.o b.so -o %o --gc-sections --defsym=f=_start
+#--- a.s
+.globl _start, dead, ifn, abs
+.section .text._start,"ax",@progbits
+_start:
+  call f
+  call __start_foo
+  call __stop_foo
+.section .text.1,"axR",@progbits
+  call _DYNAMIC
+.section .text.2,"axR",@progbits
+  call ifn
+.section .text.3,"axR",@progbits
+  movq f@GOTPCREL(%rip), %rax
+  movq _start@GOTPCREL(%rip), %rax
+.section .text.4,"axR",@progbits
+  .weak w
+  call w
+  call weakf
+  .weak weakf
+.section .text.5,"axR",@progbits
+  pushq _start@GOTPCREL(%rip)
+.section .text.6,"axR",@progbits
+  movq tls@GOTTPOFF(%rip), %rax
+.section .text.dead,"ax",@progbits
+dead:
+  call onlydead
+  jmp loc
+.section .text.ifn,"ax",@progbits
+.type ifn,@gnu_indirect_function
+ifn:
+  ret
+.section .text.loc,"ax",@progbits
+loc:
+  leaq d(%rip), %rax
+.section foo,"awR",@progbits
+  .quad 0
+.section .data.d,"aw",@progbits
+d:
+  .quad f
+  .quad d
+.section .tdata,"awT",@progbits
+.globl tls
+tls:
+  .long 1
+abs = 0x1234
+#--- b.s
+.globl f, __start_foo, __stop_foo, _DYNAMIC, onlydead, weakf
+.type f,@function
+.type __start_foo,@function
+.type __stop_foo,@function
+.type _DYNAMIC,@function
+.type onlydead,@function
+.type weakf,@function
+f:
+__start_foo:
+__stop_foo:
+_DYNAMIC:
+onlydead:
+weakf:
+  ret

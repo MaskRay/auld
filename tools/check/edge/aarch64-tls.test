@@ -1,0 +1,124 @@
+# PRE: $LD -shared so.o -o so.so
+# LINK: a.o -o %o
+# LINK: a.o -o %o -pie
+# LINK: a.o -o %o -shared
+# LINK: a.o so.so -o %o
+# LINK: a.o so.so -o %o -pie
+# LINK: a.o -o %o --no-relax
+# LINK: le.o -o %o
+# LINK: le.o -o %o -pie
+# LINK: le.o -o %o -shared
+# LINK: le.o so.so -o %o
+# LINK: a.o -o %o -shared -z pack-relative-relocs
+# LINK: a.o -o %o -shared --apply-dynamic-relocs
+# LINK: a.o so.so -o %o -pie --apply-dynamic-relocs -z now
+# LINK: a.o -o %o -shared --pack-dyn-relocs=android
+# LINK: nontls.o -o %o
+# LINK: nontls.o -o %o -pie
+# LINK: big.o -o %o
+# LINK: mb.o -o %o
+# LINK: mb.o -o %o -shared
+#--- a.s
+.globl _start, ext, def
+_start:
+  // TLSDESC, local symbol
+  adrp x0, :tlsdesc:loc
+  ldr x1, [x0, :tlsdesc_lo12:loc]
+  add x0, x0, :tlsdesc_lo12:loc
+  .tlsdesccall loc
+  blr x1
+  // TLSDESC, global
+  adrp x0, :tlsdesc:def
+  ldr x1, [x0, :tlsdesc_lo12:def]
+  add x0, x0, :tlsdesc_lo12:def
+  .tlsdesccall def
+  blr x1
+  // TLSDESC, maybe in a DSO
+  adrp x0, :tlsdesc:ext
+  ldr x1, [x0, :tlsdesc_lo12:ext]
+  add x0, x0, :tlsdesc_lo12:ext
+  .tlsdesccall ext
+  blr x1
+  // IE
+  adrp x3, :gottprel:loc
+  ldr x3, [x3, :gottprel_lo12:loc]
+  adrp x4, :gottprel:def+8
+  ldr x4, [x4, :gottprel_lo12:def+8]
+  adrp x5, :gottprel:ext
+  ldr x5, [x5, :gottprel_lo12:ext]
+.section .tdata,"awT",@progbits
+.p2align 5
+loc: .xword 1
+def: .xword 2
+     .xword 3
+.section .tbss,"awT",@nobits
+.p2align 6
+z: .space 100
+.section .debug_info,"",@progbits
+  .xword %dtprel(def)
+  .xword %dtprel(loc+4)
+.weak ext
+#--- mb.s
+.globl _start
+_start:
+  adrp x0, :tlsdesc:_TLS_MODULE_BASE_
+  ldr x1, [x0, :tlsdesc_lo12:_TLS_MODULE_BASE_]
+  add x0, x0, :tlsdesc_lo12:_TLS_MODULE_BASE_
+  .tlsdesccall _TLS_MODULE_BASE_
+  blr x1
+.section .tbss,"awT",@nobits
+q: .space 8
+#--- le.s
+.globl _start
+_start:
+  add x0, x0, :tprel_hi12:v
+  add x0, x0, :tprel_lo12_nc:v
+  add x0, x0, :tprel_lo12:v
+  add w1, w1, :tprel_hi12:v
+  add x2, x1, :tprel_hi12:v
+  ldrb w0, [x0, :tprel_lo12_nc:v]
+  ldrh w0, [x0, :tprel_lo12_nc:v]
+  ldr w0, [x0, :tprel_lo12_nc:v]
+  ldr x0, [x0, :tprel_lo12_nc:v]
+  ldr q0, [x0, :tprel_lo12_nc:v]
+  ldrb w0, [x0, :tprel_lo12:v]
+  ldr x0, [x0, :tprel_lo12:v]
+  movz x0, #:tprel_g2:v
+  movk x0, #:tprel_g1_nc:v
+  movk x0, #:tprel_g0_nc:v
+  movz x0, #:tprel_g1:v
+  movz x0, #:tprel_g0:v
+  add x0, x0, :tprel_hi12:w
+  add x0, x0, :tprel_lo12_nc:w
+.section .tbss,"awT",@nobits
+.p2align 4
+v: .space 16
+.weak w
+#--- nontls.s
+.globl _start
+_start:
+  add x0, x0, :tprel_hi12:x
+  adrp x3, :gottprel:x
+  ldr x3, [x3, :gottprel_lo12:x]
+.data
+x: .xword 0
+#--- big.s
+.globl _start
+_start:
+  add x0, x0, :tprel_hi12:v+0x1000000
+  add x0, x0, :tprel_lo12:v+0x1000
+  movz x0, #:tprel_g0:v+0x100000
+  ldr x0, [x0, :tprel_lo12_nc:v+3]
+  adrp x0, :tlsdesc:v+0x100000000
+  ldr x1, [x0, :tlsdesc_lo12:v+0x100000000]
+  add x0, x0, :tlsdesc_lo12:v+0x100000000
+  .tlsdesccall v
+  blr x1
+  adrp x3, :gottprel:v+0x100000000
+  ldr x3, [x3, :gottprel_lo12:v+0x100000000]
+.section .tbss,"awT",@nobits
+v: .space 16
+#--- so.s
+.globl ext
+.section .tbss,"awT",@nobits
+ext: .space 8

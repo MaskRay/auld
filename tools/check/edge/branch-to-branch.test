@@ -1,0 +1,408 @@
+# TRIPLE: x86_64
+# PRE: $LD -shared so.o -o so.so -soname so.so
+# LINK: chain.o -o %o --branch-to-branch
+# An archive member starts at offset 68: its symbol table is misaligned.
+# PRE: $TOOLS/llvm-ar rcS chain.a chain.o user.o
+# LINK: --whole-archive chain.a -o %o --branch-to-branch
+# LINK: chain.o -o %o -O2
+# LINK: chain.o -o %o -O2 --no-branch-to-branch
+# LINK: chain.o -o %o --branch-to-branch -r
+# LINK: chain.o -o %o --branch-to-branch -pie
+# LINK: chain.o -o %o --branch-to-branch -shared
+# LINK: chain.o -o %o --branch-to-branch -shared -Bsymbolic
+# LINK: chain.o -o %o --branch-to-branch --emit-relocs
+# LINK: chain.o -o %o --branch-to-branch --emit-relocs -pie
+# LINK: chain.o -o %o --branch-to-branch --emit-relocs -shared -Bsymbolic
+# LINK: chain.o -o %o --branch-to-branch --gc-sections -e c0 -M
+# LINK: rchain.o -o %o --branch-to-branch
+# LINK: rchain.o -o %o --branch-to-branch --emit-relocs
+# LINK: user.o chain.o -o %o --branch-to-branch
+# LINK: chain.o user.o -o %o --branch-to-branch
+# LINK: user.o rchain.o -o %o --branch-to-branch --emit-relocs
+# LINK: rchain.o user.o -o %o --branch-to-branch --emit-relocs
+# LINK: cycle.o -o %o --branch-to-branch
+# LINK: cycle.o -o %o --branch-to-branch --emit-relocs
+# LINK: cycle.o -o %o --branch-to-branch --emit-relocs -pie
+# LINK: cycle.o -o %o --branch-to-branch --emit-relocs -shared -Bsymbolic
+# LINK: dest.o so.so -o %o --branch-to-branch
+# LINK: dest.o so.so -o %o --branch-to-branch --emit-relocs
+# LINK: dest.o so.so -o %o --branch-to-branch -pie
+# LINK: dest.o so.so -o %o --branch-to-branch -pie --emit-relocs
+# LINK: dest.o so.so -o %o --branch-to-branch -shared
+# LINK: dest.o so.so -o %o --branch-to-branch -shared -Bsymbolic --emit-relocs
+# LINK: dest.o so.so -o %o --branch-to-branch -pie -z ifunc-noplt -z notext
+# XFAIL-LINK: dest.o so.so -o %o --branch-to-branch -pie -z ifunc-noplt -z notext --apply-dynamic-relocs
+# LINK: weakpc.o so.so -o %o --branch-to-branch
+# LINK: weakpc.o so.so -o %o --branch-to-branch --emit-relocs
+# LINK: weakpc.o so.so -o %o --branch-to-branch -z nodynamic-undefined-weak -pie
+# LINK: local1.o local2.o -o %o --branch-to-branch
+# LINK: local1.o local2.o -o %o --branch-to-branch --emit-relocs
+# LINK: local2.o local1.o -o %o --branch-to-branch --emit-relocs
+# LINK: local1.o local2.o -o %o --branch-to-branch --emit-relocs --discard-all
+# LINK: local1.o local2.o -o %o --branch-to-branch --emit-relocs -pie --discard-locals
+# LINK: kept.o -o %o --branch-to-branch --emit-relocs
+# LINK: kept.o -o %o --branch-to-branch --emit-relocs -pie
+# LINK: kept.o -o %o --branch-to-branch --emit-relocs -pie -z pack-relative-relocs
+# LINK: kept.o -o %o --branch-to-branch --emit-relocs -pie --apply-dynamic-relocs
+# LINK: kept.o -o %o --branch-to-branch --emit-relocs -shared
+# LINK: kept.o -o %o --branch-to-branch --emit-relocs -shared --apply-dynamic-relocs -z pack-relative-relocs
+# LINK: kept.o -o %o --branch-to-branch --emit-relocs --gc-sections
+# XFAIL-LINK: icf.o -o %o --branch-to-branch --emit-relocs --icf=all
+# XFAIL-LINK: icf.o -o %o --branch-to-branch --icf=all --print-icf-sections
+# LINK: eh.o -o %o --branch-to-branch --emit-relocs
+# LINK: eh.o -o %o --branch-to-branch --emit-relocs --gc-sections -e g2
+# LINK: eh.o -o %o --emit-relocs --gc-sections -e g2
+
+#--- chain.s
+## A chain of jump-only functions: lld follows five more hops per relocation,
+## so the result depends on the order in which relocations are processed.
+.globl _start, c0, c1, c2, c3, c4, c5, c6, c7, c8, c9, end
+.section .text._start,"ax"
+_start:
+  call c0
+  jmp c0
+  call c3
+  call c9
+  .long c0@PLT - .
+  .long c0@PLT - . + 8
+  jmp .Lmid
+.section .text.c0,"ax"
+c0: jmp c1
+.section .text.c1,"ax"
+c1: jmp c2
+.section .text.c2,"ax"
+c2: jmp c3
+.section .text.c3,"ax"
+c3: jmp c4
+.section .text.c4,"ax"
+c4: jmp c5
+.section .text.c5,"ax"
+c5: jmp c6
+.section .text.c6,"ax"
+c6: jmp c7
+.section .text.c7,"ax"
+c7: jmp c8
+.section .text.c8,"ax"
+c8: jmp c9
+.section .text.c9,"ax"
+c9: jmp end
+.section .text.end,"ax"
+  nop
+.Lmid:
+  jmp c5
+end:
+  ret
+.section .rodata.vt,"a"
+  .long c0@PLT - .
+  .long c7@PLT - . + 4
+
+#--- rchain.s
+## The same chain with the sections in reverse order.
+.globl _start, c0, c1, c2, c3, c4, c5, c6, c7, c8, c9, end
+.section .text.end,"ax"
+end:
+  ret
+.section .text.c9,"ax"
+c9: jmp end
+.section .text.c8,"ax"
+c8: jmp c9
+.section .text.c7,"ax"
+c7: jmp c8
+.section .text.c6,"ax"
+c6: jmp c7
+.section .text.c5,"ax"
+c5: jmp c6
+.section .text.c4,"ax"
+c4: jmp c5
+.section .text.c3,"ax"
+c3: jmp c4
+.section .text.c2,"ax"
+c2: jmp c3
+.section .text.c1,"ax"
+c1: jmp c2
+.section .text.c0,"ax"
+c0: jmp c1
+.section .text._start,"ax"
+_start:
+  call c0
+  jmp c0
+  call c3
+  call c9
+
+#--- user.s
+.globl u
+.section .text.u,"ax"
+u:
+  call c0
+  call c1
+  call c4
+  jmp c8
+.section .data.rel.ro,"aw"
+  .long c0@PLT - .
+  .quad c0
+
+#--- cycle.s
+## Cycles of one to four jumps, and chains that end in one.
+.globl _start, s1, a2, b2, a3, b3, c3, a4, b4, c4, d4, t0, t1, t2
+.section .text._start,"ax"
+_start:
+  call s1
+  call a2
+  call b2
+  call a3
+  call c3
+  call a4
+  call d4
+  call t0
+  call t1
+  call t2
+.section .text.s1,"ax"
+s1: jmp s1
+.section .text.a2,"ax"
+a2: jmp b2
+.section .text.b2,"ax"
+b2: jmp a2
+.section .text.a3,"ax"
+a3: jmp b3
+.section .text.b3,"ax"
+b3: jmp c3
+.section .text.c3,"ax"
+c3: jmp a3
+.section .text.a4,"ax"
+a4: jmp b4
+.section .text.b4,"ax"
+b4: jmp c4
+.section .text.c4,"ax"
+c4: jmp d4
+.section .text.d4,"ax"
+d4: jmp a4
+.section .text.t0,"ax"
+t0: jmp t1
+.section .text.t1,"ax"
+t1: jmp t2
+.section .text.t2,"ax"
+t2: jmp a3
+.section .text.z,"ax"
+  call t0
+  call a4
+  call b2
+
+#--- so.s
+.globl ext, extdata
+.type ext, @function
+ext: ret
+.data
+.type extdata, @object
+.size extdata, 8
+extdata: .quad 0
+
+#--- dest.s
+## Jumps whose destination is preemptible, an ifunc, undefined weak, in a
+## shared object, absolute, in a writable or a non-executable section, or
+## reached by a PC32 relocation.
+.globl _start, toext, toifunc, toweak, topre, pre, ifn, toabs, viapc32, viapc32ext, wr, ro, tosec, toaddend, hid
+.weak weakundef
+.hidden hid
+.set absolute, 0x1234
+.section .text._start,"ax"
+_start:
+  call toext
+  call toifunc
+  call toweak
+  call topre
+  call toabs
+  call viapc32
+  call viapc32ext
+  call wr
+  call ro
+  call tosec
+  call toaddend
+  call tolocalifunc
+  jmp tohid
+  .long toext@PLT - .
+  .long toifunc@PLT - . + 4
+.section .text.toext,"ax"
+toext: jmp ext
+.section .text.toifunc,"ax"
+toifunc: jmp ifn
+.section .text.toweak,"ax"
+toweak: jmp weakundef
+.section .text.topre,"ax"
+topre: jmp pre
+.section .text.pre,"ax"
+pre: ret
+.section .text.toabs,"ax"
+toabs: jmp absolute
+.section .text.viapc32,"ax"
+viapc32:
+  .byte 0xe9
+  .reloc ., R_X86_64_PC32, hid - 4
+  .long 0
+.section .text.viapc32ext,"ax"
+viapc32ext:
+  .byte 0xe9
+  .reloc ., R_X86_64_PC32, lifn - 4
+  .long 0
+.section .text.hid,"ax"
+hid: ret
+tohid: jmp hid
+.section .wtext,"awx"
+wr: jmp hid
+.section .rodata.ro,"a"
+ro: jmp hid
+.section .text.tosec,"ax"
+tosec: jmp .text.hid
+.section .text.toaddend,"ax"
+toaddend: jmp hid + 1
+.section .text.ifn,"ax"
+.type ifn, @gnu_indirect_function
+ifn: ret
+.type lifn, @gnu_indirect_function
+lifn: ret
+tolocalifunc: jmp lifn
+
+#--- weakpc.s
+## The jump has a PC32 against an undefined weak symbol that has a PLT entry:
+## a branch that is redirected to it does not use the entry either.
+.globl _start, j1, j2
+.weak weakundef
+.section .text._start,"ax"
+_start:
+  call j1
+  call j2
+  call weakundef
+.section .text.j1,"ax"
+j1:
+  .byte 0xe9
+  .reloc ., R_X86_64_PC32, weakundef - 4
+  .long 0
+.section .text.j2,"ax"
+j2: jmp j1
+
+#--- local1.s
+## The destination is a local symbol or a section symbol of another file.
+.globl _start
+.section .text._start,"ax"
+_start:
+  call f1
+  call f2
+  call f3
+  .long f1@PLT - .
+.section .data,"aw"
+  .quad f1
+
+#--- local2.s
+.globl f1, f2, f3
+.section .text.f1,"ax"
+f1: jmp .Llocal
+.section .text.f2,"ax"
+f2: jmp named
+.section .text.f3,"ax"
+f3: jmp f1
+.section .text.l,"ax"
+  nop
+.Llocal:
+  ret
+named:
+  ret
+
+#--- kept.s
+## Relocations that lld's scan drops are not copied by --emit-relocs.
+.globl _start, f1, f2, tlsv, __tls_get_addr, pre
+.section .text._start,"ax"
+_start:
+.cfi_startproc
+  call f1
+  .reloc ., R_X86_64_NONE, f1
+  leaq tlsv@tlsgd(%rip), %rdi
+  call __tls_get_addr@PLT
+  leaq tlsl@tlsld(%rip), %rdi
+  call __tls_get_addr@PLT
+  jmp f1
+  movq tlsv@gottpoff(%rip), %rax
+  leaq tlsv@tlsdesc(%rip), %rax
+  call *tlsv@tlscall(%rax)
+  movq f2@GOTPCREL(%rip), %rax
+.cfi_endproc
+.section .text.f1,"ax"
+f1:
+.cfi_startproc
+  jmp f2
+.cfi_endproc
+.section .text.f2,"ax"
+.type f2, @function
+f2:
+  ret
+.size f2, . - f2
+.section .text.tga,"ax"
+__tls_get_addr:
+  jmp f1
+.section .data,"aw"
+d:
+  .quad f1
+  .quad d
+  .quad f1 + 8
+  .byte 0
+  .quad d + 1
+  .quad pre
+  .quad f2@SIZE
+pre:
+  .long f1@PLT - .
+.section .tdata,"awT"
+tlsv: .quad 0
+tlsl: .quad 0
+.section .nonalloc,"",@progbits
+  .quad f1
+  .long .nonalloc2
+.section .nonalloc2,"",@progbits
+  .byte 0
+
+#--- icf.s
+## A folded section has no records: lld follows a jump only in the kept one.
+.globl _start, i1, i2, t1, t2, d1
+.section .text._start,"ax"
+_start:
+  call i1
+  call i2
+  call t1
+  call t2
+.section .text.i1,"ax"
+i1: jmp d1
+.section .text.i2,"ax"
+i2: jmp d1
+.section .text.t1,"ax"
+t1: jmp i1
+.section .text.t2,"ax"
+t2: jmp i2
+.section .text.d1,"ax"
+d1: ret
+
+#--- eh.s
+## .eh_frame under --emit-relocs --branch-to-branch: lld copies what its scan
+## recorded, whose offsets are those of the output section.
+.globl _start, g1, g2, g3
+.section .text._start,"ax"
+_start:
+.cfi_startproc
+  call g1
+.cfi_endproc
+.section .text.g1,"ax"
+g1:
+.cfi_startproc
+.cfi_personality 0x1b, g3
+.cfi_lsda 0x1b, .Lexc
+  jmp g2
+.cfi_endproc
+.section .text.g2,"ax"
+g2:
+.cfi_startproc
+  ret
+.cfi_endproc
+.section .text.g3,"ax"
+g3:
+.cfi_startproc
+  jmp g2
+.cfi_endproc
+.section .gcc_except_table,"a"
+.Lexc:
+  .long 0

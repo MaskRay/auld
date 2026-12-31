@@ -1,0 +1,357 @@
+# Fix list 1, item 19: --branch-to-branch (-O2) splits SHT_LLVM_CFI_JUMP_TABLE
+# sections and moves small functions into them (lld's relaxCFIJumpTables).
+# a.s and eh.s are the inputs of lld's x86-64-relax-jump-tables*.s; b.s has
+# tables that are less or more aligned than their entries, a last function
+# that needs padding, an entry with two relocations, a target that is a jump
+# and a preemptible one. A table with dynamic relocations is refused.
+# TRIPLE: x86_64
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=x86_64 -crel a.s -o ac.o
+# PRE: $TOOLS/obj2yaml b.o | sed 's/\.rela/.rel/;s/SHT_RELA/SHT_REL/' > b.yaml && $TOOLS/yaml2obj b.yaml -o br.o
+# LINK: a.o -shared -o %o --branch-to-branch
+# LINK: a.o -shared -o %o -O2
+# LINK: a.o -shared -o %o
+# LINK: a.o -pie -o %o -O2 -M
+# LINK: a.o -o %o -O2 --emit-relocs
+# LINK: a.o -o %o -O2 --gc-sections --print-gc-sections -e f1
+# LINK: a.o -o %o -O2 --icf=all --print-icf-sections
+# LINK: a.o -o %o -O2 -r
+# LINK: a.o -shared -o %o -O2 -T s.lds -M
+# LINK: ac.o -shared -o %o -O2
+# LINK: eh.o -shared -o %o -O2 --eh-frame-hdr
+# LINK: eh.o -o %o -O2 --eh-frame-hdr --emit-relocs -M
+# LINK: a.o eh.o -shared -o %o -O2 --eh-frame-hdr --build-id
+# LINK: a.o -shared -o %o -O2 -z separate-code --randomize-section-padding=3
+# LINK: a.o -shared -o %o -O2 --optimize-bb-jumps
+# LINK: a.o -shared -o %o -O2 -z force-ibt
+# LINK: b.o -shared -o %o --branch-to-branch
+# LINK: b.o -o %o -O2
+# LINK: b.o -pie -o %o -O2 -M
+# LINK: b.o -o %o -O2 --emit-relocs
+# LINK: b.o -o %o -O2 -r
+# LINK: b.o a.o -shared -o %o -O2
+# LINK: a.o b.o -o %o -O2 --gc-sections -M
+# LINK: b.o -shared -o %o -O2 -T s.lds -M
+# LINK: b.o a.o -o %o -O2 --icf=all -M
+# LINK: b.o -o %o -O2 --no-branch-to-branch
+# LINK: br.o -shared -o %o --branch-to-branch
+# LINK: br.o -o %o -O2 -M
+# LINK: d.o -o %o -O2
+# XFAIL-LINK: d.o -o %o -O2 -pie -z notext
+#--- s.lds
+SECTIONS { .text : { *(.text .text.f*) } .jt : { *(.text.jt*) } .rest : { *(.text.*) } }
+#--- a.s
+
+## Mostly positive cases, except for f2.
+.section .text.jt1,"ax",@llvm_cfi_jump_table,8
+## Function fits.
+f1:
+jmp f1.cfi
+.balign 8, 0xcc
+
+## Function too large.
+f2:
+jmp f2.cfi
+.balign 8, 0xcc
+
+## Function too large, but may be placed at the end.
+## Because this causes the jump table to move, it is tested below.
+f3:
+jmp f3.cfi
+.balign 8, 0xcc
+
+## Mostly negative cases, except for f4.
+.section .text.jt2,"ax",@llvm_cfi_jump_table,16
+## Function already moved into jt1.
+f1a:
+jmp f1.cfi
+.balign 16, 0xcc
+
+## Function already moved into jt1.
+f3a:
+jmp f3.cfi
+.balign 16, 0xcc
+
+## Function too large for jt1 but small enough for jt2.
+f4:
+jmp f4.cfi
+.balign 16, 0xcc
+
+## Function too large for jt2.
+f5:
+jmp f5.cfi
+.balign 16, 0xcc
+
+## Branch target not at start of section.
+f6:
+jmp f6.cfi
+.balign 16, 0xcc
+
+## Overaligned section.
+f7:
+jmp f7.cfi
+.balign 16, 0xcc
+
+## Branch to IFUNC.
+f8:
+jmp f8.cfi
+.balign 16, 0xcc
+
+## Unexpected number of relocations in entry.
+f9:
+jmp f9.cfi
+jmp f9.cfi
+.balign 16, 0xcc
+
+## Branch to different output section.
+f10:
+jmp f10.cfi
+.balign 16, 0xcc
+
+## Branch via PLT to STB_GLOBAL symbol.
+f11:
+jmp f11.cfi
+.balign 16, 0xcc
+
+## Invalid jumptable: entsize unset.
+.section .text.jt3,"ax",@0x6fff4c0e
+f12:
+jmp f12.cfi
+.balign 8, 0xcc
+
+## Invalid jumptable: size not a multiple of entsize.
+.section .text.jt4,"ax",@llvm_cfi_jump_table,8
+f13:
+jmp f13.cfi
+
+## Jumptable alignment > entsize prevents it from being moved before last
+## function, but moving non-last functions into the jumptable should work.
+.section .text.jt5,"ax",@llvm_cfi_jump_table,8
+.balign 16
+f14:
+jmp f14.cfi
+.balign 8, 0xcc
+
+## Empty target section.
+f15:
+jmp f15.cfi
+.balign 8, 0xcc
+
+f16:
+jmp f16.cfi
+.balign 8, 0xcc
+
+## Invalid last jumptable entry: no relocations at all.
+
+.section .text.jt6,"ax",@llvm_cfi_jump_table,16
+f17:
+ret $17
+.balign 16, 0xcc
+
+.section .text.f18,"ax",@progbits
+f18.cfi:
+ret $18
+
+## Invalid last jumptable entry: no relocations covering entry.
+
+.section .text.jt7,"ax",@llvm_cfi_jump_table,16
+f18:
+jmp f18.cfi
+.balign 16, 0xcc
+
+f19:
+ret $19
+.balign 16, 0xcc
+
+.section .text.f20,"ax",@progbits
+f20.cfi:
+ret $20
+
+## Invalid last jumptable entry: unexpected number of relocations.
+
+.section .text.jt8,"ax",@llvm_cfi_jump_table,16
+f20:
+jmp f20.cfi
+jmp f20.cfi
+.balign 16, 0xcc
+
+## Similar case to f3, but without a padding section.
+.section .text.jt9,"ax",@llvm_cfi_jump_table,8
+.zero 4096
+f21:
+jmp f21.cfi
+.balign 8, 0xcc
+
+.section .text.f21,"ax",@progbits
+.balign 4096
+f21.cfi:
+ret $21
+
+.section .text.f1,"ax",@progbits
+f1.cfi:
+ret $1
+
+.section .text.f2,"ax",@progbits
+f2.cfi:
+ret $2
+.zero 16
+
+## Overalignment should trigger emitting enough padding behind the jump table to
+## make these appear at the same address.
+.section .text.f3,"ax",@progbits
+.balign 64
+f3.cfi:
+ret $3
+.zero 16
+
+.section .text.f4,"ax",@progbits
+f4.cfi:
+ret $4
+.zero 13
+
+.section .text.f5,"ax",@progbits
+f5.cfi:
+ret $5
+.zero 14
+
+.section .text.f6,"ax",@progbits
+nop
+f6.cfi:
+ret $6
+
+.section .text.f7,"ax",@progbits
+.balign 32
+f7.cfi:
+ret $7
+
+.section .text.f8,"ax",@progbits
+.type f8.cfi,@gnu_indirect_function
+f8.cfi:
+ret $8
+
+.section .text.f9,"ax",@progbits
+f9.cfi:
+ret $9
+
+.section foo,"ax",@progbits
+f10.cfi:
+ret $10
+
+.section .text.f11,"ax",@progbits
+.globl f11.cfi
+f11.cfi:
+ret $11
+
+.section .text.f12,"ax",@progbits
+f12.cfi:
+ret $12
+
+.section .text.f13,"ax",@progbits
+f13.cfi:
+ret $13
+
+.section .text.f14,"ax",@progbits
+f14.cfi:
+ret $14
+
+.section .text.f15,"ax",@progbits
+f15.cfi:
+
+.section .text.f16,"ax",@progbits
+.balign 64
+f16.cfi:
+ret $16
+.zero 16
+
+#--- eh.s
+## CFI jump table relaxation moves f.cfi. .eh_frame_hdr uses the new address.
+
+
+
+.section .text.jt,"ax",@llvm_cfi_jump_table,8
+.globl _start
+_start:
+  jmp f.cfi
+  .balign 8, 0xcc
+
+.section .text.f,"ax",@progbits
+f.cfi:
+  .cfi_startproc
+  ret
+  .cfi_endproc
+#--- b.s
+## Table less aligned than its entries; the last function more aligned.
+.section .text.jt3,"ax",@llvm_cfi_jump_table,8
+.balign 4
+g1:
+jmp g1.cfi
+.balign 4, 0xcc
+.byte 0xcc, 0xcc, 0xcc, 0xcc
+g2:
+jmp g2.cfi
+.byte 0xcc, 0xcc, 0xcc
+## Two relocations in one entry.
+g3:
+.long g1.cfi - .
+.long g2.cfi - .
+## The target is a jump itself.
+g4:
+jmp g4.cfi
+.byte 0xcc, 0xcc, 0xcc
+## A preemptible target.
+g5:
+jmp gpre@PLT
+.byte 0xcc, 0xcc, 0xcc
+g6:
+jmp g6.cfi
+.byte 0xcc, 0xcc, 0xcc
+
+.section .text.g1,"ax",@progbits
+g1.cfi: ret $1
+.section .text.g2,"ax",@progbits
+g2.cfi: ret $2
+.section .text.g4,"ax",@progbits
+g4.cfi: jmp g4.real
+.section .text.g4r,"ax",@progbits
+g4.real: ret $4
+.section .text.gpre,"ax",@progbits
+.globl gpre
+gpre: ret $5
+.section .text.g6,"ax",@progbits
+.balign 32
+g6.cfi:
+  ret $6
+  .fill 40, 1, 0x90
+
+## More aligned than its entries.
+.section .text.jt4,"ax",@llvm_cfi_jump_table,8
+.balign 16
+h1:
+jmp h1.cfi
+.balign 8, 0xcc
+h2:
+jmp h2.cfi
+.balign 8, 0xcc
+.section .text.h1,"ax",@progbits
+h1.cfi: ret $7
+.section .text.h2,"ax",@progbits
+h2.cfi: ret $8
+
+.text
+.globl _start
+_start:
+  call g1; call g2; call g4; call g5; call g6; call h1; call h2
+  leaq g3(%rip), %rax
+#--- d.s
+.section .text.jt5,"ax",@llvm_cfi_jump_table,8
+k1:
+.quad k1.cfi
+k2:
+jmp k2.cfi
+.byte 0xcc, 0xcc, 0xcc
+.section .text.k1,"ax",@progbits
+k1.cfi: ret $1
+.section .text.k2,"ax",@progbits
+k2.cfi: ret $2
+.text
+.globl _start
+_start: call k2

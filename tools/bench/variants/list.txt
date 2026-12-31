@@ -1,0 +1,32 @@
+# Written by make.py: name, --threads values, link args, what it covers.
+gc	8,1		--gc-sections
+icf	8,1		--icf=all
+map	8,1	-Map={out}.map	-Map (the map file is compared)
+emit-relocs	8,1		--emit-relocs
+relocatable	8,1		-r of the driver objects and three whole archives
+script-sections	8,1	-T {dir}/sections.lds	SECTIONS script: PROVIDE, KEEP, SORT, DATA_SEGMENT_*, /DISCARD/, orphans
+script-symbols	8,1	-T {dir}/symbols.lds	default layout plus symbol assignments, PROVIDE, HIDDEN, ASSERT
+buildid-fast	8,1		--build-id=fast
+buildid-md5	8,1		--build-id=md5
+buildid-sha1	8,1		--build-id=sha1
+buildid-hex	8,1		--build-id=0x...
+compress	8,1		--compress-sections zstd and zlib (no debug info to compress)
+z-separate-code	8,1		-z separate-code, max-page-size, stack-size, execstack
+z-noseparate-code	8,1		-z noseparate-code, norelro, page sizes, nosectionheader
+threads3	3		--threads=3
+static-pie	8,1		-pie without shared libraries
+nopie	8,1		the real link without -pie
+pie-gc-icf-map	8,1	-Map={out}.map	the real link with --gc-sections --icf=all -Map
+pie-emit-relocs	8		the real link with --emit-relocs
+pie-script-sections	8,1	-T {dir}/sections.lds	the real link under the SECTIONS script
+strip-relr	8,1		-s -z pack-relative-relocs
+android-relr	8,1		--strip-all --pack-dyn-relocs=android+relr
+pie-z-lazy	8,1		-z lazy, norelro, nocombreloc, rodynamic and DT_FLAGS options
+pie-z-now	8,1		-z now relro with separate-loadable-segments, retpolineplt, shstk, rel
+pie-z-ibt	8		-z separate-code, force-ibt, nosectionheader
+pie-O2	8,1		the real link with -O2 tail merging of strings, without --branch-to-branch
+pie-O2-b2b	8,1		the real link with plain -O2: --branch-to-branch
+pie-O2-emit-relocs	8		the real link with -O2 --emit-relocs: the relocations that the scan recorded
+pie-order	8,1	--symbol-ordering-file={dir}/order.txt	the real link with --symbol-ordering-file: ties of local names, warnings
+shuffle-padding	8,1		--shuffle-sections with dead sections, --randomize-section-padding, --package-metadata
+nopie-shuffle-padding	8,1		the real link without -pie, shuffled and padded: copy relocations

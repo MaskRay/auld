@@ -1,0 +1,101 @@
+# --gc-sections scans the relocations while marking. What is left to the scan,
+# or must not be done for a section that ICF folds: a R_AARCH64_PLT32 (BTI), a
+# GOT load in a folded section, a section that a non-SHF_ALLOC one keeps, a
+# type that .eh_frame does not support, and undefined symbols with a
+# diagnostic; a weak reference to a DSO that is not needed.
+# PRE: $LD -shared b.o -soname=b.so --version-script=b.ver -o b.so
+# LINK: a.o b.so -o %o --gc-sections -shared --icf=all
+# LINK: a.o b.so -o %o --gc-sections -pie -z force-bti
+# LINK: a.o -o %o --gc-sections -shared -z defs
+# LINK: v.o -o %o --gc-sections -shared
+# LINK: w.o --as-needed b.so -o %o --gc-sections
+# LINK: x.o --as-needed b.so -o %o --gc-sections
+# LINK: w.o --as-needed b.so -o %o --gc-sections -shared
+# LINK: e.o -o %o --gc-sections
+#--- a.s
+.globl _start, g1, g2
+.section .text._start,"ax",@progbits
+_start:
+  bl f1
+  bl f2
+  bl ext
+.section .text.f1,"ax",@progbits
+f1:
+  adrp x0, :got:g1
+  ldr x0, [x0, :got_lo12:g1]
+.section .text.f2,"ax",@progbits
+f2:
+  adrp x0, :got:g2
+  ldr x0, [x0, :got_lo12:g2]
+.hidden g1, g2
+.section .text.g1,"ax",@progbits
+g1:
+  mov x0, #1
+.section .text.g2,"ax",@progbits
+g2:
+  mov x0, #1
+.section .rodata.plt,"aR",@progbits
+  .word %pltpcrel(ext2)
+.section nonalloc,"",@progbits
+  .word 0
+.section dep,"awo",@progbits,nonalloc
+  .quad ext3
+#--- v.s
+.globl _start
+_start:
+  bl vext
+  bl vweak
+.symver vext, vext@V1
+.weak vweak
+.symver vweak, vweak@V1
+#--- w.s
+.globl _start
+_start:
+  bl ext
+  adrp x0, :got:ext2
+  ldr x0, [x0, :got_lo12:ext2]
+.weak ext, ext2
+#--- x.s
+.globl _start
+_start:
+  bl vweak
+.weak vweak
+.symver vweak, vweak@V1
+#--- e.s
+.globl _start
+.section .text._start,"ax",@progbits
+_start:
+  ret
+.section .eh_frame,"a",@progbits
+.Lcie:
+  .long .Lcend - .Lcbeg
+.Lcbeg:
+  .long 0
+  .byte 1
+  .asciz "zR"
+  .byte 1, 1, 30, 1, 0x1b
+  .balign 4
+.Lcend:
+  .long .Lfend - .Lfbeg
+.Lfbeg:
+  .long .Lfbeg - .Lcie
+  .long .text._start - .
+  .long 4
+  .long 0
+  .reloc ., R_AARCH64_ADR_PREL_LO21, _start
+  .long 0
+.Lfend:
+#--- b.s
+.globl ext, ext2, ext3, vweak
+.type ext,@function
+.type ext2,@function
+.type vweak,@function
+ext:
+ext2:
+vweak:
+  ret
+.data
+ext3:
+  .quad 0
+#--- b.ver
+V1 { global: *; };

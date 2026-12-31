@@ -1,0 +1,7 @@
+# Inputs whose .debug_names augmentation strings differ: the merged table has
+# an empty one (lit's debug-names-different-aug-string.s).
+# TRIPLE: x86_64
+# PRE: sed 's/LLVM0700/LLVM9999/' $LLVM_SRC/lld/test/ELF/Inputs/debug-names-a.s | $TOOLS/llvm-mc -filetype=obj -triple=x86_64 -o a.o
+# PRE: $TOOLS/llvm-mc -filetype=obj -triple=x86_64 $LLVM_SRC/lld/test/ELF/Inputs/debug-names-b.s -o b.o
+# LINK: a.o b.o --debug-names -o %o
+# LINK: a.o b.o --debug-names -o %o -pie --gc-sections

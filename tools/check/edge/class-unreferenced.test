@@ -1,0 +1,298 @@
+## "section class ... is unreferenced": lld walks a DenseMap keyed by the
+## class name, 64 buckets that double at a load of 3/4.
+# TRIPLE: x86_64
+# LINK: two.o -T two.lds -o %o
+# LINK: ten.o -T ten.lds -o %o
+# LINK: ten.o -T ten.lds -o %o --error-limit=0 --noinhibit-exec
+# LINK: ten.o -T some.lds -o %o
+# LINK: many.o -T many.lds -o %o --error-limit=0
+# LINK: many.o -T many.lds -o %o
+
+#--- two.s
+.globl _start
+_start: ret
+.section .rodata.alpha,"a"
+.byte 1
+.section .rodata.theta,"a"
+.byte 1
+
+#--- two.lds
+SECTIONS {
+  CLASS(alpha) { *(.rodata.alpha) }
+  CLASS(theta) { *(.rodata.theta) }
+  .text : { *(.text) }
+}
+
+#--- ten.s
+.globl _start
+_start: ret
+.section .rodata.alpha,"a"
+.byte 1
+.section .rodata.beta,"a"
+.byte 1
+.section .rodata.gamma,"a"
+.byte 1
+.section .rodata.delta,"a"
+.byte 1
+.section .rodata.epsilon,"a"
+.byte 1
+.section .rodata.zeta,"a"
+.byte 1
+.section .rodata.eta,"a"
+.byte 1
+.section .rodata.theta,"a"
+.byte 1
+.section .rodata.iota,"a"
+.byte 1
+.section .rodata.kappa,"a"
+.byte 1
+
+#--- ten.lds
+SECTIONS {
+  CLASS(alpha) { *(.rodata.alpha) }
+  CLASS(beta) { *(.rodata.beta) }
+  CLASS(gamma) { *(.rodata.gamma) }
+  CLASS(delta) { *(.rodata.delta) }
+  CLASS(epsilon) { *(.rodata.epsilon) }
+  CLASS(zeta) { *(.rodata.zeta) }
+  CLASS(eta) { *(.rodata.eta) }
+  CLASS(theta) { *(.rodata.theta) }
+  CLASS(iota) { *(.rodata.iota) }
+  CLASS(kappa) { *(.rodata.kappa) }
+  .text : { *(.text) }
+}
+
+#--- some.lds
+SECTIONS {
+  CLASS(alpha) { *(.rodata.alpha) }
+  CLASS(beta) { *(.rodata.beta) }
+  CLASS(gamma) { *(.rodata.gamma) }
+  CLASS(delta) { *(.rodata.delta) }
+  CLASS(epsilon) { *(.rodata.epsilon) }
+  CLASS(zeta) { *(.rodata.zeta) }
+  CLASS(eta) { *(.rodata.eta) }
+  CLASS(theta) { *(.rodata.theta) }
+  CLASS(iota) { *(.rodata.iota) }
+  CLASS(kappa) { *(.rodata.kappa) }
+  .text : { *(.text) }
+  .ro : { CLASS(beta) CLASS(iota) CLASS(alpha) }
+}
+
+#--- many.s
+.globl _start
+_start: ret
+.section .rodata.c0,"a"
+.byte 1
+.section .rodata.c1,"a"
+.byte 1
+.section .rodata.c2,"a"
+.byte 1
+.section .rodata.c3,"a"
+.byte 1
+.section .rodata.c4,"a"
+.byte 1
+.section .rodata.c5,"a"
+.byte 1
+.section .rodata.c6,"a"
+.byte 1
+.section .rodata.c7,"a"
+.byte 1
+.section .rodata.c8,"a"
+.byte 1
+.section .rodata.c9,"a"
+.byte 1
+.section .rodata.c10,"a"
+.byte 1
+.section .rodata.c11,"a"
+.byte 1
+.section .rodata.c12,"a"
+.byte 1
+.section .rodata.c13,"a"
+.byte 1
+.section .rodata.c14,"a"
+.byte 1
+.section .rodata.c15,"a"
+.byte 1
+.section .rodata.c16,"a"
+.byte 1
+.section .rodata.c17,"a"
+.byte 1
+.section .rodata.c18,"a"
+.byte 1
+.section .rodata.c19,"a"
+.byte 1
+.section .rodata.c20,"a"
+.byte 1
+.section .rodata.c21,"a"
+.byte 1
+.section .rodata.c22,"a"
+.byte 1
+.section .rodata.c23,"a"
+.byte 1
+.section .rodata.c24,"a"
+.byte 1
+.section .rodata.c25,"a"
+.byte 1
+.section .rodata.c26,"a"
+.byte 1
+.section .rodata.c27,"a"
+.byte 1
+.section .rodata.c28,"a"
+.byte 1
+.section .rodata.c29,"a"
+.byte 1
+.section .rodata.c30,"a"
+.byte 1
+.section .rodata.c31,"a"
+.byte 1
+.section .rodata.c32,"a"
+.byte 1
+.section .rodata.c33,"a"
+.byte 1
+.section .rodata.c34,"a"
+.byte 1
+.section .rodata.c35,"a"
+.byte 1
+.section .rodata.c36,"a"
+.byte 1
+.section .rodata.c37,"a"
+.byte 1
+.section .rodata.c38,"a"
+.byte 1
+.section .rodata.c39,"a"
+.byte 1
+.section .rodata.c40,"a"
+.byte 1
+.section .rodata.c41,"a"
+.byte 1
+.section .rodata.c42,"a"
+.byte 1
+.section .rodata.c43,"a"
+.byte 1
+.section .rodata.c44,"a"
+.byte 1
+.section .rodata.c45,"a"
+.byte 1
+.section .rodata.c46,"a"
+.byte 1
+.section .rodata.c47,"a"
+.byte 1
+.section .rodata.c48,"a"
+.byte 1
+.section .rodata.c49,"a"
+.byte 1
+.section .rodata.c50,"a"
+.byte 1
+.section .rodata.c51,"a"
+.byte 1
+.section .rodata.c52,"a"
+.byte 1
+.section .rodata.c53,"a"
+.byte 1
+.section .rodata.c54,"a"
+.byte 1
+.section .rodata.c55,"a"
+.byte 1
+.section .rodata.c56,"a"
+.byte 1
+.section .rodata.c57,"a"
+.byte 1
+.section .rodata.c58,"a"
+.byte 1
+.section .rodata.c59,"a"
+.byte 1
+.section .rodata.c60,"a"
+.byte 1
+.section .rodata.c61,"a"
+.byte 1
+.section .rodata.c62,"a"
+.byte 1
+.section .rodata.c63,"a"
+.byte 1
+.section .rodata.c64,"a"
+.byte 1
+.section .rodata.c65,"a"
+.byte 1
+.section .rodata.c66,"a"
+.byte 1
+.section .rodata.c67,"a"
+.byte 1
+.section .rodata.c68,"a"
+.byte 1
+.section .rodata.c69,"a"
+.byte 1
+
+#--- many.lds
+SECTIONS {
+  CLASS(c0) { *(.rodata.c0) }
+  CLASS(c1) { *(.rodata.c1) }
+  CLASS(c2) { *(.rodata.c2) }
+  CLASS(c3) { *(.rodata.c3) }
+  CLASS(c4) { *(.rodata.c4) }
+  CLASS(c5) { *(.rodata.c5) }
+  CLASS(c6) { *(.rodata.c6) }
+  CLASS(c7) { *(.rodata.c7) }
+  CLASS(c8) { *(.rodata.c8) }
+  CLASS(c9) { *(.rodata.c9) }
+  CLASS(c10) { *(.rodata.c10) }
+  CLASS(c11) { *(.rodata.c11) }
+  CLASS(c12) { *(.rodata.c12) }
+  CLASS(c13) { *(.rodata.c13) }
+  CLASS(c14) { *(.rodata.c14) }
+  CLASS(c15) { *(.rodata.c15) }
+  CLASS(c16) { *(.rodata.c16) }
+  CLASS(c17) { *(.rodata.c17) }
+  CLASS(c18) { *(.rodata.c18) }
+  CLASS(c19) { *(.rodata.c19) }
+  CLASS(c20) { *(.rodata.c20) }
+  CLASS(c21) { *(.rodata.c21) }
+  CLASS(c22) { *(.rodata.c22) }
+  CLASS(c23) { *(.rodata.c23) }
+  CLASS(c24) { *(.rodata.c24) }
+  CLASS(c25) { *(.rodata.c25) }
+  CLASS(c26) { *(.rodata.c26) }
+  CLASS(c27) { *(.rodata.c27) }
+  CLASS(c28) { *(.rodata.c28) }
+  CLASS(c29) { *(.rodata.c29) }
+  CLASS(c30) { *(.rodata.c30) }
+  CLASS(c31) { *(.rodata.c31) }
+  CLASS(c32) { *(.rodata.c32) }
+  CLASS(c33) { *(.rodata.c33) }
+  CLASS(c34) { *(.rodata.c34) }
+  CLASS(c35) { *(.rodata.c35) }
+  CLASS(c36) { *(.rodata.c36) }
+  CLASS(c37) { *(.rodata.c37) }
+  CLASS(c38) { *(.rodata.c38) }
+  CLASS(c39) { *(.rodata.c39) }
+  CLASS(c40) { *(.rodata.c40) }
+  CLASS(c41) { *(.rodata.c41) }
+  CLASS(c42) { *(.rodata.c42) }
+  CLASS(c43) { *(.rodata.c43) }
+  CLASS(c44) { *(.rodata.c44) }
+  CLASS(c45) { *(.rodata.c45) }
+  CLASS(c46) { *(.rodata.c46) }
+  CLASS(c47) { *(.rodata.c47) }
+  CLASS(c48) { *(.rodata.c48) }
+  CLASS(c49) { *(.rodata.c49) }
+  CLASS(c50) { *(.rodata.c50) }
+  CLASS(c51) { *(.rodata.c51) }
+  CLASS(c52) { *(.rodata.c52) }
+  CLASS(c53) { *(.rodata.c53) }
+  CLASS(c54) { *(.rodata.c54) }
+  CLASS(c55) { *(.rodata.c55) }
+  CLASS(c56) { *(.rodata.c56) }
+  CLASS(c57) { *(.rodata.c57) }
+  CLASS(c58) { *(.rodata.c58) }
+  CLASS(c59) { *(.rodata.c59) }
+  CLASS(c60) { *(.rodata.c60) }
+  CLASS(c61) { *(.rodata.c61) }
+  CLASS(c62) { *(.rodata.c62) }
+  CLASS(c63) { *(.rodata.c63) }
+  CLASS(c64) { *(.rodata.c64) }
+  CLASS(c65) { *(.rodata.c65) }
+  CLASS(c66) { *(.rodata.c66) }
+  CLASS(c67) { *(.rodata.c67) }
+  CLASS(c68) { *(.rodata.c68) }
+  CLASS(c69) { *(.rodata.c69) }
+  .text : { *(.text) }
+}

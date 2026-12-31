@@ -1,0 +1,58 @@
+# Invalid SHT_GROUP sections: the load phase checks them silently, parse()
+# reports a header error in lld's order (after a bad .deplibs), and
+# initializeSections() the name of a kept group under -r and the members of a
+# dropped group.
+# TRIPLE: x86_64
+# PRE: v() { n=$1; shift; sed "$@" t.yaml > $n.yaml && $TOOLS/yaml2obj $n.yaml -o $n.o; }; D='  - Name: .deplibs\n    Type: SHT_LLVM_DEPENDENT_LIBRARIES\n    Content: "6162"'; v ok -e '' && v stname -e 's/#S2/    StName: 0x1000/' && v entsize -e 's/#G2/    EntSize: 8/' && v size -e 's/#G2/    ShSize: 6/' && v offset -e 's/#G2/    ShOffset: 0xFFFFFFF/' && v name -e 's/#G1/    ShName: 0xFFFF/' && v member -e 's/#M1/      - SectionOrType: 12345\n      - SectionOrType: 12346/' && v deplibs1 -e "s/#D0/$D/" -e 's/#G2/    ShSize: 6/' && v deplibs2 -e "s/#D2/$D/" -e 's/#G2/    ShSize: 6/'
+# LINK: ok.o ok.o -o %o
+# LINK: stname.o -o %o
+# LINK: entsize.o -o %o
+# LINK: size.o -o %o
+# LINK: offset.o -o %o
+# LINK: name.o -o %o
+# LINK: name.o -o %o -r
+# LINK: member.o -o %o
+# LINK: member.o member.o -o %o
+# LINK: deplibs1.o -o %o
+# LINK: deplibs2.o -o %o
+#--- t.yaml
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2LSB
+  Type:    ET_REL
+  Machine: EM_X86_64
+Sections:
+#D0
+  - Name:  .text.foo
+    Type:  SHT_PROGBITS
+    Flags: [ SHF_ALLOC, SHF_EXECINSTR, SHF_GROUP ]
+  - Name:  .group
+    Type:  SHT_GROUP
+    Link:  .symtab
+    Info:  foo
+#G1
+    Members:
+      - SectionOrType: GRP_COMDAT
+      - SectionOrType: .text.foo
+#M1
+  - Name:  .text.bar
+    Type:  SHT_PROGBITS
+    Flags: [ SHF_ALLOC, SHF_EXECINSTR, SHF_GROUP ]
+  - Name:  .group.bar
+    Type:  SHT_GROUP
+    Link:  .symtab
+    Info:  bar
+#G2
+    Members:
+      - SectionOrType: GRP_COMDAT
+      - SectionOrType: .text.bar
+#D2
+Symbols:
+  - Name:    foo
+    Section: .text.foo
+    Binding: STB_GLOBAL
+  - Name:    bar
+    Section: .text.bar
+    Binding: STB_GLOBAL
+#S2
